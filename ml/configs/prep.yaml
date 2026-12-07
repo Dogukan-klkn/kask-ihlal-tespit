@@ -1,0 +1,71 @@
+# Data preparation config (PROJE.md 18.2). All paths are relative to the repo root.
+raw_root: datasets_raw
+out_root: ml/datasets
+
+# Target class list of the 6-class detector (PROJE.md 6.1). Order = YOLO class id.
+classes: [motorcycle, bicycle, rider, helmet, no_helmet, plate]
+
+frame_sampling:
+  every_n_frames: 10        # must be a multiple of the annotation step (RideSafe: 5); 25 fps -> 2.5 fps
+  max_long_side: 1280
+  jpeg_quality: 90
+  max_empty_ratio: 0.10
+  min_box_px: 2             # boxes smaller than this (original pixels, either side) are dropped
+
+prelabel:
+  coco_model: models/pretrained/yolo26s.pt
+  v1_model: models/yolo26s-helmet6-v1.pt
+  conf_min: 0.50
+  iou_dedup: 0.50
+  review_samples: 50
+  imgsz: 1280
+  device: 0                 # GPU index or "cpu"
+  # Which target classes each prelabel run may add, and which existing classes suppress a prediction
+  # (IoU > iou_dedup with an existing box of any listed class -> prediction dropped).
+  jobs:
+    ridesafe_bicycle:
+      model: coco_model
+      class_map: coco_pretrained_model
+      add_classes: [bicycle]
+      suppress_against:
+        bicycle: [bicycle, motorcycle]
+
+split:
+  train: 0.70
+  val: 0.15
+  test: 0.15
+  by: video                 # video | source
+  seed: 0
+
+# Two DIFFERENT COCO id spaces (PROJE.md 13.6). Never use one in place of the other.
+class_maps:
+  # datasets_raw/coco_subset export (re-indexed by the exporter)
+  coco_subset_export:
+    0: bicycle
+    1: motorcycle
+  # Pretrained COCO model (models/pretrained/yolo26s.pt) uses original COCO ids; person (0) is not used.
+  coco_pretrained_model:
+    1: bicycle
+    3: motorcycle
+
+ridesafe:
+  dir: ridesafe400
+  videosets: [videoset1]    # add videoset2.. once their videos are downloaded
+  xml_zip: "{videoset}_xml_annots_with_rider_motor_poly.zip"
+  video_zips: ["{videoset}_videos_part1.zip", "{videoset}_videos_part2.zip"]
+  split_file: ml/configs/ridesafe_split.json
+  angles_file: ml/configs/ridesafe_test_angles.csv
+  annotation_step: 5        # CVAT job frame_filter "step=5"
+  label_map:                # CVAT label -> target class; polylines are ignored
+    motorcycle: motorcycle
+    rider: rider
+    helmet: helmet
+    no_helmet: no_helmet
+    no-helmet: no_helmet
+    license_plate: plate
+    license plate: plate
+
+package:
+  name: helmet6_v1
+  sources: [ridesafe]
+  visualize_samples: 30
