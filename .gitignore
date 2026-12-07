@@ -1,0 +1,44 @@
+# --- Data (never committed) ---
+datasets_raw/
+ml/datasets/
+samples/
+
+# --- Model weights ---
+models/**/*.pt
+models/**/*.engine
+models/**/*.onnx
+runs/
+
+# --- Runtime evidence (privacy: never committed) ---
+edge/evidence_tmp/
+edge/outbox/
+backend/storage/
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.ipynb_checkpoints/
+
+# --- Node ---
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
