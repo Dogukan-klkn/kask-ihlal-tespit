@@ -1,0 +1,19 @@
+# MediaMTX config for RTSP camera simulation (PROJE.md 20.1).
+# Only RTSP is needed; other protocols are disabled. No recording (privacy: NFR-03).
+logLevel: info
+
+api: yes
+apiAddress: :9997
+
+rtsp: yes
+rtspAddress: :8554
+
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+moq: no
+
+paths:
+  # Any stream name (cam01, cam02, ...) can be published and read.
+  all_others:

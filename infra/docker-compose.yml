@@ -1,0 +1,42 @@
+# Server-side infrastructure. Backend and frontend services are added in a later phase.
+# Usage (from repo root): docker compose -f infra/docker-compose.yml up -d
+name: kask-ihlal
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-traffic}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  mediamtx:
+    # The -ffmpeg variant ships a shell + wget, which the healthcheck needs.
+    image: bluenviron/mediamtx:${MEDIAMTX_VERSION:-1.22.1}-ffmpeg
+    restart: unless-stopped
+    ports:
+      - "${MEDIAMTX_RTSP_PORT:-8554}:8554"   # RTSP (TCP)
+    # The control API (:9997) is not published: MediaMTX only allows it from
+    # localhost inside the container, which is all the healthcheck needs.
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9997/v3/paths/list || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  pgdata:
