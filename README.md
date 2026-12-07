@@ -36,7 +36,7 @@ docker compose -f infra/docker-compose.yml ps   # iki servis de "healthy" olmal�
 ```
 
 - PostgreSQL: `localhost:5432`, kullanıcı/parola `app/app`, veritabanı `traffic`
-- MediaMTX RTSP: `rtsp://localhost:8554/<yayın_adı>`, API: `http://127.0.0.1:9997`
+- MediaMTX RTSP: `rtsp://localhost:8554/<yayın_adı>` (yayın ve okuma TCP ile yapılır)
 
 ### 2. Kamera simülasyonu (video → RTSP)
 
