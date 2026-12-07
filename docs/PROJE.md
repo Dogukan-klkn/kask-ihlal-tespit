@@ -754,7 +754,7 @@ Hazırlama **iteratif** yapılır: önce etiketleri en eksiksiz olan veriyle ilk
 **v1 — RideSafe-400 tabanlı veri seti (`helmet6_v1`)**
 
 1. **XML → YOLO dönüştürme** (`convert_ridesafe.py`): CVAT video XML'i okunur; `outside="1"` olan kutular atlanır; sınıflar 13.6'daki tabloya göre eşlenir; poligonlar yok sayılır. Rider–motor eşleşmeleri ayrı bir `associations.json` dosyasına yazılır (değerlendirme için).
-2. **Kare örnekleme** (`extract_frames.py`): Ardışık neredeyse aynı kareleri önlemek için her `every_n_frames` karede bir kare alınır (hedef: video başına ~2–3 FPS). Kareler uzun kenarı en fazla 1280 px olacak şekilde küçültülür, JPEG kalite 90 ile kaydedilir. Etiket koordinatları normalize olduğundan küçültmeden etkilenmez.
+2. **Kare örnekleme** (`extract_frames.py`): Ardışık neredeyse aynı kareleri önlemek için her `every_n_frames` karede bir kare alınır (hedef: video başına ~2–3 FPS). Kareler uzun kenarı en fazla 1280 px olacak şekilde küçültülür, JPEG kalite 85 ile kaydedilir. Etiket koordinatları normalize olduğundan küçültmeden etkilenmez.
 3. **Boş kare dengesi:** Hiç nesne içermeyen kareler toplam karelerin en fazla ~%10'u kadar tutulur.
 4. **Geometri kontrolü** (`visualize_samples.py`): Rastgele 30 kare kutularla çizilip incelenir (özellikle `helmet` / `no_helmet` kutu kapsamı).
 5. **Bisiklet ön-etiketleme** (`prelabel.py`): RideSafe karelerinde `bicycle` sınıfı etiketsizdir. Model bu bisikletleri "arka plan" olarak öğrenirse COCO'dan eklenen bisiklet etiketleriyle çelişir. Bu yüzden kareler **COCO ile eğitilmiş hazır `yolo26s.pt`** ile taranır; COCO sınıf 1 (`bicycle`) güven ≥ 0.5 olan kutular `bicycle` olarak eklenir. Mevcut `motorcycle` kutularıyla IoU > 0.5 çakışan bisiklet tahminleri atılır. Ardından 50 örnek görsel olarak kontrol edilir.
@@ -1195,7 +1195,7 @@ out_root: ml/datasets
 frame_sampling:
   every_n_frames: 10        # video FPS'ine göre ~2-3 FPS hedeflenir
   max_long_side: 1280
-  jpeg_quality: 90
+  jpeg_quality: 85
   max_empty_ratio: 0.10
 prelabel:
   coco_model: models/pretrained/yolo26s.pt
@@ -1428,6 +1428,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 38 | Kafa sayımı / güven eşiği | Tek `no_helmet_conf_min` | `head_count_conf` (sayım, varsayılan = `det_conf`) + `no_helmet_mean_conf_min` (ortalama, 0.60) | Tek eşikle ortalama koşulu anlamsızlaşıyordu |
 | 39 | OCR düzeltme ve uzlaşma sırası | Örnek, düzeltmeyle çelişiyordu | Önce konuma göre düzeltme, sonra uzlaşma; 7.6 örneği ve güveni formülle yeniden hesaplandı, 8.3 manifest örneği de aynı değerlere çekildi (`34ARC12`, 0.96) | 7.1 ile tutarlılık; testler formülü esas alır |
 | 40 | Ultralytics sürümü | `<sabit_sürüm>` | **8.4.183** (edge, Colab ve `weights/final/*.json`) | Dizüstünde kurulu, YOLO26 destekli; ağırlık uyumu |
+| 41 | Kare JPEG kalitesi | 90 | **85** (`every_n_frames` 10 korunur, ~2,5 FPS) | 90 ile `helmet6_v1` ≈ 3,7 GB, 85 ile ≈ 2,9 GB: 13.7'deki ≤ 2–3 GB hedefine girer, kare hızı hedefi korunur |
 
 ---
 

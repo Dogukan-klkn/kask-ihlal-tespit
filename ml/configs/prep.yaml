@@ -8,7 +8,7 @@ classes: [motorcycle, bicycle, rider, helmet, no_helmet, plate]
 frame_sampling:
   every_n_frames: 10        # must be a multiple of the annotation step (RideSafe: 5); 25 fps -> 2.5 fps
   max_long_side: 1280
-  jpeg_quality: 90
+  jpeg_quality: 85          # 90 -> 85 to keep helmet6_v1 within the 2-3 GB budget (PROJE.md 22 #41)
   max_empty_ratio: 0.10
   min_box_px: 2             # boxes smaller than this (original pixels, either side) are dropped
 
