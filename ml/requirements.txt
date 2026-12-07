@@ -1,0 +1,15 @@
+# Data preparation / pre-labelling environment (laptop, Python 3.11).
+# Setup:
+#   py -3.11 -m venv ml/.venv
+#   ml/.venv/Scripts/python -m pip install -r ml/requirements.txt
+# CUDA builds of torch come from the PyTorch index:
+--extra-index-url https://download.pytorch.org/whl/cu124
+
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+ultralytics==8.4.183          # same version as edge and the Colab notebooks (PROJE.md 22 #40)
+opencv-python==5.1.0.95
+numpy==2.4.6
+PyYAML==6.0.4
+tqdm==4.70.1
+pytest==9.2.0
