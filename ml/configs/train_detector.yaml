@@ -1,0 +1,27 @@
+# Colab training config (PROJE.md 18.3). Read by ml/notebooks/01_train_detector.ipynb.
+# Currently set for the v1 model (helmet6_v1). Paths are relative to drive_root.
+drive_root: /content/drive/MyDrive/kask_ihlal
+dataset_zip: datasets/helmet6_v1.zip
+pretrained: weights/pretrained/yolo26s.pt
+run_name: yolo26s_helmet6_v1_e100
+final_name: yolo26s-helmet6-v1        # weights/final/<final_name>.pt + .json
+ultralytics_version: "8.4.183"
+train:
+  imgsz: 960
+  epochs: 100
+  patience: 20
+  batch: -1
+  amp: true
+  cos_lr: true
+  close_mosaic: 10
+  fliplr: 0.5
+  flipud: 0.0
+  save_period: 5
+  seed: 0
+  deterministic: true
+  workers: 2
+# Quick end-to-end check of the notebook (PROJE.md 20.2): small subset, one epoch.
+quick_test:
+  fraction: 0.05
+  epochs: 1
+  run_suffix: _quicktest
