@@ -1,0 +1,68 @@
+# Yapay Zeka Destekli Motosiklet Kask İhlali Tespiti ve Kanıt Yönetim Platformu
+
+Trafik kamerası görüntüsünde motosikletleri ve üzerindeki tüm kişileri takip eden, kasksız kişi bulunan motosikletler için **çoklu kare kararıyla** ihlal üreten, iki satırlı Türk motosiklet plakasını **karakter bazlı uzlaşma** ile okuyan ve SHA-256 ile doğrulanabilir bir **kanıt paketi** oluşturup web paneline anında ileten bir ders projesi.
+
+- **Tek doğru kaynak:** [docs/PROJE.md](docs/PROJE.md)
+- **Fazlar ve iş planı:** [docs/PLAN.md](docs/PLAN.md)
+
+## Bileşenler
+
+| Klasör | İçerik | Çalıştığı yer |
+|---|---|---|
+| `edge/` | Python 3.11 + FastAPI edge servisi: YOLO26 tespit + ByteTrack, karar, OCR, kanıt, MJPEG | Dizüstü (host, GPU) |
+| `backend/` | NestJS + Prisma + Socket.IO API | Docker |
+| `frontend/` | React + Vite + TypeScript dashboard | Docker / dev sunucusu |
+| `ml/` | Veri hazırlama script'leri, Colab notebook'ları, değerlendirme | Dizüstü (hazırlama), Google Colab (eğitim) |
+| `infra/` | Docker Compose (PostgreSQL, MediaMTX), RTSP yayın script'leri | Docker |
+| `models/` | Drive'dan indirilen ağırlıklar (git dışı) | — |
+| `datasets_raw/` | Ham veri setleri (git dışı) | — |
+
+## Gereksinimler
+
+- Windows 10/11, Docker Desktop (Compose v2+)
+- Python 3.11 (`py -3.11`)
+- Node.js 20+ (backend/frontend fazlarında)
+- ffmpeg (kamera simülasyonu için): `winget install Gyan.FFmpeg`
+- NVIDIA GPU + güncel sürücü (edge çıkarımı için)
+
+## Hızlı başlangıç
+
+### 1. Altyapı (PostgreSQL + MediaMTX)
+
+```powershell
+copy infra\.env.example infra\.env      # isteğe bağlı; varsayılanlar aynıdır
+docker compose -f infra/docker-compose.yml up -d
+docker compose -f infra/docker-compose.yml ps   # iki servis de "healthy" olmalı
+```
+
+- PostgreSQL: `localhost:5432`, kullanıcı/parola `app/app`, veritabanı `traffic`
+- MediaMTX RTSP: `rtsp://localhost:8554/<yayın_adı>`, API: `http://127.0.0.1:9997`
+
+### 2. Kamera simülasyonu (video → RTSP)
+
+Örnek videolar `samples/` klasörüne konur (git dışı).
+
+```powershell
+.\infra\scripts\publish_video.ps1 -Video samples\cam01.mp4 -Stream cam01
+.\infra\scripts\publish_video.ps1 -Video samples\cam02.mp4 -Stream cam02
+```
+
+```bash
+infra/scripts/publish_video.sh samples/cam01.mp4 cam01
+```
+
+### 3. Ortam dosyaları
+
+Her bileşendeki `.env.example` dosyası `.env` olarak kopyalanıp düzenlenir (`backend/`, `frontend/`, `edge/`, `infra/`). `.env` dosyaları git dışındadır.
+
+### 4. Backend, frontend, edge ve ML
+
+Bu bileşenlerin kurulum ve çalıştırma adımları ilgili fazlarda eklenecektir (bkz. [docs/PLAN.md](docs/PLAN.md)).
+
+## Gizlilik
+
+Sistem sürekli kayıt yapmaz. Kareler yalnızca bellekte işlenir, diske yalnızca ihlal anının kanıtı yazılır. Ham veri, model ağırlıkları, kanıt dosyaları ve `.env` dosyaları depoya eklenmez.
+
+## Lisans notu
+
+RideSafe-400 veri seti CC BY-NC-SA lisanslıdır ve yalnızca ticari olmayan amaçlarla, atıf yapılarak kullanılır.
