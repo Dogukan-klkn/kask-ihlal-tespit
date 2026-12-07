@@ -3,7 +3,9 @@
 Rules (13.3 note):
  1. Only classes listed in the job's `add_classes` are added, and only if the source has none of them.
  2. A prediction is dropped if IoU > iou_dedup with an existing box of any class in
-    `suppress_against[<class>]` (e.g. bicycle vs. existing bicycle/motorcycle).
+    `suppress_against[<class>]` (e.g. bicycle vs. existing bicycle/motorcycle), or if at least
+    `contain_against[<class>][<existing class>]` of its area lies inside such a box.
+    A job may override the global `conf_min` (13.3 rule 4: raise it when the error rate is high).
  3. `review_samples` images with added boxes are drawn for visual review; the result is recorded
     with the `review` sub-command and ends up in the package manifest.
 Existing label lines are never rewritten: new lines are appended.
@@ -14,6 +16,7 @@ The model's class ids are translated with the job's `class_map` (e.g. coco_pretr
 Usage:
   python ml/scripts/prelabel.py run --job ridesafe_bicycle [--config ...] [--limit N]
   python ml/scripts/prelabel.py review --job ridesafe_bicycle --checked 50 --wrong 2 --notes "..."
+  python ml/scripts/prelabel.py undo --job ridesafe_bicycle
 """
 from __future__ import annotations
 
@@ -47,15 +50,31 @@ def map_predictions(raw: list[tuple[int, float, tuple]], id_map: dict[int, int],
     return [(id_map[m], c, tuple(b)) for m, c, b in raw if m in id_map and c >= conf_min]
 
 
+def containment(inner, outer) -> float:
+    """Fraction of `inner`'s area that lies inside `outer` (xyxy)."""
+    iw = max(0.0, min(inner[2], outer[2]) - max(inner[0], outer[0]))
+    ih = max(0.0, min(inner[3], outer[3]) - max(inner[1], outer[1]))
+    area = (inner[2] - inner[0]) * (inner[3] - inner[1])
+    return iw * ih / area if area > 0 else 0.0
+
+
 def merge(existing: list[Box], preds: list[Pred], suppress_against: dict[int, set[int]],
-          iou_dedup: float) -> list[Box]:
-    """Return the boxes to ADD (existing boxes are never modified)."""
+          iou_dedup: float, contain_against: dict[int, dict[int, float]] | None = None) -> list[Box]:
+    """Return the boxes to ADD (existing boxes are never modified).
+
+    contain_against[c][e] = f: drop a class-c prediction if >= f of its area lies inside an
+    existing class-e box (e.g. a "bicycle" that is really the lower part of a labelled motorcycle).
+    """
     ex = [(c, yolo_to_xyxy(*b)) for c, *b in existing]
+    contain_against = contain_against or {}
     added: list[Box] = []
     kept: list[tuple[int, tuple]] = []
     for c, conf, xyxy in sorted(preds, key=lambda p: -p[1]):
         blockers = suppress_against.get(c, {c})
         if any(ec in blockers and iou(xyxy, eb) > iou_dedup for ec, eb in ex):
+            continue
+        limits = contain_against.get(c, {})
+        if any(ec in limits and containment(xyxy, eb) >= limits[ec] for ec, eb in ex):
             continue
         if any(kc == c and iou(xyxy, kb) > iou_dedup for kc, kb in kept):
             continue  # duplicate prediction
@@ -73,6 +92,31 @@ def append_labels(path: Path, boxes: list[Box]) -> None:
     prefix = "" if text == "" or text.endswith("\n") else "\n"
     with open(path, "a", encoding="utf-8", newline="\n") as f:
         f.write(prefix + "\n".join(format_yolo(b) for b in boxes) + "\n")
+
+
+def remove_appended(path: Path, n: int, allowed: set[int]) -> None:
+    """Undo `append_labels`: drop the last n lines after checking they are pre-label classes."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    tail = lines[len(lines) - n:] if n else []
+    if n > len(lines) or any(int(l.split()[0]) not in allowed for l in tail):
+        fail(f"{path.name}: last {n} lines are not pre-label boxes; refusing to undo")
+    keep = lines[: len(lines) - n]
+    path.write_text("\n".join(keep) + ("\n" if keep else ""), encoding="utf-8", newline="\n")
+
+
+def cmd_undo(cfg: dict, job_name: str) -> None:
+    import shutil
+
+    work, report_path, review_dir = job_paths(cfg, job_name)
+    report = read_json(require_file(report_path, f"Prelabel report of {job_name}"))
+    cls = class_ids(cfg)
+    allowed = {cls[n] for n in report["add_classes"]}
+    for key, n in report["added"].items():
+        split, stem = key.split("/")
+        remove_appended(work / "labels" / split / f"{stem}.txt", n, allowed)
+    report_path.unlink()
+    shutil.rmtree(review_dir, ignore_errors=True)
+    print(f"Removed {sum(report['added'].values())} pre-label boxes from {len(report['added'])} files.")
 
 
 def draw_review(img_path: Path, existing: list[Box], added: list[Box], names: list[str], out: Path) -> None:
@@ -110,6 +154,9 @@ def cmd_run(cfg: dict, job_name: str, limit: int | None, force: bool) -> None:
     id_map = model_to_target_ids(cfg["class_maps"][job["class_map"]], job["add_classes"], cls)
     add_ids = {cls[n] for n in job["add_classes"]}
     suppress = {cls[k]: {cls[x] for x in v} for k, v in job.get("suppress_against", {}).items()}
+    contain = {cls[k]: {cls[e]: float(f) for e, f in v.items()}
+               for k, v in job.get("contain_against", {}).items()}
+    conf_min = float(job.get("conf_min", pl["conf_min"]))  # per-job override (13.3 rule 4)
 
     images = sorted(p for s in SPLITS for p in (work / "images" / s).glob("*.jpg"))
     if limit:
@@ -130,14 +177,14 @@ def cmd_run(cfg: dict, job_name: str, limit: int | None, force: bool) -> None:
     for i in range(0, len(images), batch):
         chunk = images[i:i + batch]
         arrays = [imread(p) for p in chunk]
-        results = model.predict(arrays, imgsz=pl["imgsz"], conf=float(pl["conf_min"]),
+        results = model.predict(arrays, imgsz=pl["imgsz"], conf=conf_min,
                                 device=pl["device"], classes=sorted(id_map), verbose=False)
         for p, r in zip(chunk, results):
             raw = [(int(c), float(s), tuple(map(float, b)))
                    for c, s, b in zip(r.boxes.cls.tolist(), r.boxes.conf.tolist(), r.boxes.xyxyn.tolist())]
-            preds = map_predictions(raw, id_map, float(pl["conf_min"]))
+            preds = map_predictions(raw, id_map, conf_min)
             lab = work / "labels" / p.parent.name / f"{p.stem}.txt"
-            add = merge(read_yolo(lab), preds, suppress, float(pl["iou_dedup"]))
+            add = merge(read_yolo(lab), preds, suppress, float(pl["iou_dedup"]), contain)
             dropped += len(preds) - len(add)
             if add:
                 append_labels(lab, add)
@@ -160,7 +207,9 @@ def cmd_run(cfg: dict, job_name: str, limit: int | None, force: bool) -> None:
     report = {
         "job": job_name, "script_version": __version__, "model": str(pl[job["model"]]),
         "class_map": job["class_map"], "model_to_target": {str(k): names[v] for k, v in id_map.items()},
-        "add_classes": job["add_classes"], "conf_min": pl["conf_min"], "iou_dedup": pl["iou_dedup"],
+        "add_classes": job["add_classes"], "conf_min": conf_min, "iou_dedup": pl["iou_dedup"],
+        "suppress_against": job.get("suppress_against", {}),
+        "contain_against": job.get("contain_against", {}),
         "imgsz": pl["imgsz"], "images_scanned": len(images), "images_with_additions": len(per_image),
         "boxes_added": added_total, "predictions_suppressed": dropped,
         "added_per_split": {s: sum(v for k, v in per_image.items() if k.startswith(s + "/")) for s in SPLITS},
@@ -201,12 +250,17 @@ def main() -> None:
     v.add_argument("--checked", type=int, required=True)
     v.add_argument("--wrong", type=int, required=True)
     v.add_argument("--notes", default="")
+    u = sub.add_parser("undo", help="remove the boxes a job added (e.g. to re-run with new thresholds)")
+    u.add_argument("--job", required=True)
+    u.add_argument("--config", default=None)
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.cmd == "run":
         cmd_run(cfg, args.job, args.limit, args.force)
-    else:
+    elif args.cmd == "review":
         cmd_review(cfg, args.job, args.checked, args.wrong, args.notes)
+    else:
+        cmd_undo(cfg, args.job)
 
 
 if __name__ == "__main__":

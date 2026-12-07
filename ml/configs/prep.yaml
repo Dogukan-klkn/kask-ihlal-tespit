@@ -20,15 +20,22 @@ prelabel:
   review_samples: 50
   imgsz: 1280
   device: 0                 # GPU index or "cpu"
-  # Which target classes each prelabel run may add, and which existing classes suppress a prediction
-  # (IoU > iou_dedup with an existing box of any listed class -> prediction dropped).
+  # Which target classes each prelabel run may add, and which existing classes suppress a prediction:
+  #  suppress_against: IoU > iou_dedup with an existing box of a listed class -> dropped
+  #  contain_against:  >= fraction of the prediction's area inside an existing box of that class -> dropped
+  #  conf_min:         per-job override of the global conf_min (PROJE.md 13.3 rule 4)
   jobs:
     ridesafe_bicycle:
       model: coco_model
       class_map: coco_pretrained_model
       add_classes: [bicycle]
+      # First run (conf 0.50, IoU rule only): 13/50 reviewed samples wrong (motorcycles inside
+      # labelled motorcycle boxes, push carts, shadows) -> threshold raised, containment rule added.
+      conf_min: 0.65
       suppress_against:
         bicycle: [bicycle, motorcycle]
+      contain_against:
+        bicycle: {motorcycle: 0.60}
 
 split:
   train: 0.70

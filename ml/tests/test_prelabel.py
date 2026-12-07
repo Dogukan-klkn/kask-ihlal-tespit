@@ -1,7 +1,8 @@
 import pytest
 
 from common import PrepError, class_ids, load_config, read_yolo, write_yolo
-from prelabel import append_labels, map_predictions, merge, model_to_target_ids
+from prelabel import (append_labels, containment, map_predictions, merge, model_to_target_ids,
+                      remove_appended)
 
 
 @pytest.fixture(scope="module")
@@ -84,3 +85,39 @@ def test_append_nothing_leaves_file_untouched(tmp_path):
     write_yolo(lab, [])
     append_labels(lab, [])
     assert lab.read_text(encoding="utf-8") == ""
+
+
+def test_containment_ratio():
+    assert containment((0.1, 0.1, 0.2, 0.2), (0.0, 0.0, 0.5, 0.5)) == pytest.approx(1.0)
+    assert containment((0.0, 0.0, 0.2, 0.2), (0.1, 0.0, 0.5, 0.5)) == pytest.approx(0.5)
+
+
+def test_bicycle_inside_motorcycle_box_is_dropped_even_with_low_iou(cls):
+    b, m = cls["bicycle"], cls["motorcycle"]
+    existing = [(m, 0.5, 0.5, 0.4, 0.4)]                  # xyxy 0.3..0.7
+    pred = [(b, 0.9, (0.45, 0.5, 0.55, 0.7))]             # fully inside, IoU ~0.12
+    assert merge(existing, pred, {b: {b, m}}, 0.5) != []  # IoU rule alone keeps it
+    assert merge(existing, pred, {b: {b, m}}, 0.5, {b: {m: 0.6}}) == []
+
+
+def test_partial_overlap_below_containment_limit_is_kept(cls):
+    b, m = cls["bicycle"], cls["motorcycle"]
+    existing = [(m, 0.5, 0.5, 0.2, 0.2)]                  # xyxy 0.4..0.6
+    pred = [(b, 0.9, (0.5, 0.4, 0.8, 0.6))]               # 1/3 inside
+    assert len(merge(existing, pred, {b: {b, m}}, 0.5, {b: {m: 0.6}})) == 1
+
+
+def test_undo_restores_the_original_file_exactly(tmp_path, cls):
+    lab = tmp_path / "u.txt"
+    original = "2 0.500000 0.500000 0.100000 0.200000\n"
+    lab.write_text(original, encoding="utf-8")
+    append_labels(lab, [(cls["bicycle"], 0.1, 0.1, 0.05, 0.05)] * 2)
+    remove_appended(lab, 2, {cls["bicycle"]})
+    assert lab.read_text(encoding="utf-8") == original
+
+
+def test_undo_refuses_to_remove_non_prelabel_lines(tmp_path, cls):
+    lab = tmp_path / "v.txt"
+    lab.write_text("2 0.5 0.5 0.1 0.2\n", encoding="utf-8")
+    with pytest.raises(PrepError):
+        remove_appended(lab, 1, {cls["bicycle"]})
