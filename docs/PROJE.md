@@ -757,7 +757,7 @@ Hazırlama **iteratif** yapılır: önce etiketleri en eksiksiz olan veriyle ilk
 2. **Kare örnekleme** (`extract_frames.py`): Ardışık neredeyse aynı kareleri önlemek için her `every_n_frames` karede bir kare alınır (hedef: video başına ~2–3 FPS). Kareler uzun kenarı en fazla 1280 px olacak şekilde küçültülür, JPEG kalite 85 ile kaydedilir. Etiket koordinatları normalize olduğundan küçültmeden etkilenmez.
 3. **Boş kare dengesi:** Hiç nesne içermeyen kareler toplam karelerin en fazla ~%10'u kadar tutulur.
 4. **Geometri kontrolü** (`visualize_samples.py`): Rastgele 30 kare kutularla çizilip incelenir (özellikle `helmet` / `no_helmet` kutu kapsamı).
-5. **Bisiklet ön-etiketleme** (`prelabel.py`): RideSafe karelerinde `bicycle` sınıfı etiketsizdir. Model bu bisikletleri "arka plan" olarak öğrenirse COCO'dan eklenen bisiklet etiketleriyle çelişir. Bu yüzden kareler **COCO ile eğitilmiş hazır `yolo26s.pt`** ile taranır; COCO sınıf 1 (`bicycle`) güven ≥ 0.5 olan kutular `bicycle` olarak eklenir. Mevcut `motorcycle` kutularıyla IoU > 0.5 çakışan bisiklet tahminleri atılır. Ardından 50 örnek görsel olarak kontrol edilir.
+5. **Bisiklet ön-etiketleme** (`prelabel.py`): RideSafe karelerinde `bicycle` sınıfı etiketsizdir. Model bu bisikletleri "arka plan" olarak öğrenirse COCO'dan eklenen bisiklet etiketleriyle çelişir. Bu yüzden kareler **COCO ile eğitilmiş hazır `yolo26s.pt`** ile taranır; COCO sınıf 1 (`bicycle`) güven ≥ 0.65 olan kutular `bicycle` olarak eklenir (ilk denemede 0.5 ile hata oranı yüksek çıktı; aşağıdaki kural 4). Mevcut `motorcycle` kutularıyla IoU > 0.5 çakışan **veya alanının en az %60'ı bir `motorcycle` kutusunun içinde kalan** bisiklet tahminleri atılır. Ardından 50 örnek görsel olarak kontrol edilir.
 6. **Bölme:** Video bazında (resmi liste bulunursa o kullanılır).
 7. **Paketleme** (`package_dataset.py`): `helmet6_v1.zip` + içinde `data.yaml` ve `manifest.json` (kaynaklar, sınıf eşleme, görüntü/kutu sayıları, sınıf dağılımı, tarih, script sürümü).
 
@@ -1429,6 +1429,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 39 | OCR düzeltme ve uzlaşma sırası | Örnek, düzeltmeyle çelişiyordu | Önce konuma göre düzeltme, sonra uzlaşma; 7.6 örneği ve güveni formülle yeniden hesaplandı, 8.3 manifest örneği de aynı değerlere çekildi (`34ARC12`, 0.96) | 7.1 ile tutarlılık; testler formülü esas alır |
 | 40 | Ultralytics sürümü | `<sabit_sürüm>` | **8.4.183** (edge, Colab ve `weights/final/*.json`) | Dizüstünde kurulu, YOLO26 destekli; ağırlık uyumu |
 | 41 | Kare JPEG kalitesi | 90 | **85** (`every_n_frames` 10 korunur, ~2,5 FPS) | 90 ile `helmet6_v1` ≈ 3,7 GB, 85 ile ≈ 2,9 GB: 13.7'deki ≤ 2–3 GB hedefine girer, kare hızı hedefi korunur |
+| 42 | RideSafe bisiklet ön-etiketi | Güven ≥ 0.5, `motorcycle` ile IoU > 0.5 bastırma | Güven ≥ **0.65** + alanının ≥ %60'ı bir `motorcycle` kutusu içindeyse bastırma (iş bazlı ayar) | İlk tur: 50 örnekte 13 hata (5'i etiketli motosikletin alt kısmı). İkinci tur: 6/50, motosiklet karışması yok. 13.3 kural 4 uygulandı |
 
 ---
 
