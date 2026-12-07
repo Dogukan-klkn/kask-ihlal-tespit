@@ -1,0 +1,1467 @@
+# Yapay Zeka Destekli Motosiklet Kask İhlali Tespiti ve Kanıt Yönetim Platformu
+
+**AI-Based Motorcycle Helmet Violation Detection and Evidence Management System**
+
+> Bu doküman projenin **tek doğru kaynağıdır**: ne yapılacağını, nasıl yapılacağını, hangi teknolojilerin ve veri setlerinin nasıl kullanılacağını, eğitimin nerede ve nasıl yürütüleceğini ve alınan tüm kararları içerir. Zaman planı ve fazlara bölünmüş iş listesi ayrı bir dosyada (`docs/PLAN.md`) tutulur.
+>
+> **Sürüm:** 2.0 — Aralık 2026 (eğitim Google Colab + Drive'a taşındı, veri setleri güncel duruma göre yeniden düzenlendi)
+
+---
+
+## İçindekiler
+
+1. [Proje Özeti](#1-proje-özeti)
+2. [Kapsam](#2-kapsam)
+3. [Temel Varsayımlar](#3-temel-varsayımlar)
+4. [Teknoloji Yığını](#4-teknoloji-yığını)
+5. [Sistem Mimarisi](#5-sistem-mimarisi)
+6. [Yapay Zeka Modülü (Edge AI)](#6-yapay-zeka-modülü-edge-ai)
+7. [Plaka Tanıma Hattı (OCR Pipeline)](#7-plaka-tanıma-hattı-ocr-pipeline)
+8. [Olay ve Kanıt Yönetimi](#8-olay-ve-kanıt-yönetimi)
+9. [Backend (NestJS)](#9-backend-nestjs)
+10. [Veritabanı Şeması (PostgreSQL)](#10-veritabanı-şeması-postgresql)
+11. [Frontend (Dashboard)](#11-frontend-dashboard)
+12. [Gizlilik ve Kanıt Bütünlüğü](#12-gizlilik-ve-kanıt-bütünlüğü)
+13. [Veri Setleri ve Veri Hazırlama](#13-veri-setleri-ve-veri-hazırlama)
+14. [Model Eğitimi (Google Colab + Drive)](#14-model-eğitimi-google-colab--drive)
+15. [Değerlendirme ve Metrikler](#15-değerlendirme-ve-metrikler)
+16. [Fonksiyonel Gereksinimler](#16-fonksiyonel-gereksinimler)
+17. [Fonksiyonel Olmayan Gereksinimler](#17-fonksiyonel-olmayan-gereksinimler)
+18. [Konfigürasyon Parametreleri](#18-konfigürasyon-parametreleri)
+19. [Repo ve Klasör Yapısı](#19-repo-ve-klasör-yapısı)
+20. [Geliştirme ve Test Ortamı](#20-geliştirme-ve-test-ortamı)
+21. [Bilinen Kısıtlar ve Riskler](#21-bilinen-kısıtlar-ve-riskler)
+22. [Karar Günlüğü](#22-karar-günlüğü)
+23. [Kaynaklar](#23-kaynaklar)
+
+---
+
+## 1. Proje Özeti
+
+Sistem, trafik kamerası görüntüsünde motosikletleri ve üzerindeki **tüm kişileri** (sürücü ve yolcular) gerçek zamanlı olarak takip eder. Kasksız kişi bulunan motosikletler için:
+
+1. Kararı tek bir kareye göre değil, **birden fazla karenin ortak kararıyla** verir (temporal decision).
+2. Motosikletin **iki satırlı plakasını** farklı karelerden okuyup **karakter bazlı uzlaşma** ile tek bir sonuca bağlar.
+3. Denetlenebilir bir **dijital kanıt paketi** oluşturur (fotoğraflar, kısa video, plaka kırpması, güven skorları, dosya hash'leri).
+4. Kanıtı backend'e iletir; yeni ihlal web panelinde sayfa yenilenmeden **anında** görünür.
+
+**Projenin ayırt edici yönleri:**
+- Çoklu kare (temporal) karar mekanizması ile yanlış alarmın azaltılması
+- Çok kişili motosiklet desteği (sürücü + yolcular)
+- Bisiklet / motosiklet ayrımı
+- İki satırlı Türk motosiklet plakası için format kurallı OCR ve karakter bazlı uzlaşma
+- Gizlilik odaklı tasarım: sürekli kayıt yok, sadece ihlal anı saklanır
+- Hash ile doğrulanabilen kanıt bütünlüğü ve audit log
+- Model düzeyinin yanında **sistem düzeyinde** ölçülen doğruluk (karar mantığının etkisi sayısal olarak gösterilir)
+
+---
+
+## 2. Kapsam
+
+### 2.1 Kapsam içi
+
+| Alan | Açıklama |
+|---|---|
+| Araç tipi | Sadece **motosiklet** (scooter ve moped dahil) |
+| İhlal tipi | Kask ihlali: motosikletteki herhangi bir kişinin (sürücü veya yolcu) kasksız olması |
+| Plaka | Türk motosiklet plakası (iki satırlı, 15x24 cm) |
+| Kamera | RTSP kaynağı (gerçek kamera veya video dosyasından simüle edilmiş yayın) |
+| Çoklu kamera | Birden fazla kamera aynı merkezi backend'e bağlanır (CAM-01, CAM-02...) |
+| Arayüz | Canlı izleme, ihlal listesi/detayı, plaka arama, istatistikler, audit log |
+
+### 2.2 Kapsam dışı
+
+| Konu | Gerekçe |
+|---|---|
+| Otomobil ve diğer araçlar | Proje yalnızca motosiklete odaklıdır |
+| Bisiklet ihlalleri | Bisiklette de kask zorunludur ancak plaka olmadığı için cezalandırılamaz. Bisiklet **tespit edilir ama ihlal üretilmez** |
+| Elektrikli scooter (ayakta sürülen) | Etiketlenmez, işlenmez |
+| Yüz bulanıklaştırma | Bu aşamada istenmiyor (ileride eklenebilir) |
+| Ters yön, kırmızı ışık, dur çizgisi | Mimari bunlara **genişletilebilir** tasarlanır (bkz. 8.5) ancak gerçeklenmez |
+| Hız tahmini | **Opsiyonel Ar-Ge** özelliğidir; ana teslim buna bağlı değildir (bkz. 6.9) |
+| Kendi video çekimi | Yapılmaz; tüm veri hazır setlerden gelir |
+
+---
+
+## 3. Temel Varsayımlar
+
+1. **Kamera motosikletleri arkadan görür.** Türkiye'de motosiklette plaka yalnızca arkadadır. Kask arkadan da net görünür. Kamera, uzaklaşan motosikletleri görecek şekilde konumlandırılır (ışıklar, yol kenarı direği vb.).
+2. Plakanın okunabilmesi için motosiklet kameraya **yeterince yakın** geçmelidir (1080p'de plaka kırpması kabaca en az ~60–80 px genişlikte olmalıdır). Bu bir kurulum varsayımıdır.
+3. **Kendi video çekimi yapılmaz.** Eğitim ve test tamamen hazır veri setleri ile yapılır.
+4. Gerçek RTSP kamera olmadığında kayıtlı videolar MediaMTX + ffmpeg ile RTSP yayını olarak simüle edilir.
+5. **Model eğitimi Google Colab üzerinde yapılır.** Veri, eğitim çıktıları ve ağırlıklar Google Drive'da saklanır. Dizüstü bilgisayar (NVIDIA RTX 3050, 4 GB VRAM) **eğitim için kullanılmaz**; yalnızca veri hazırlama, ön-etiketleme (çıkarım) ve sistemin çalıştırılması (edge servis) için kullanılır.
+6. Bir motosikletteki tüm kişiler (sürücü + yolcular) için kask yasal zorunluluktur (Karayolları Trafik Kanunu m.78, Karayolları Trafik Yönetmeliği m.150).
+
+---
+
+## 4. Teknoloji Yığını
+
+| Katman | Teknoloji | Not |
+|---|---|---|
+| Nesne tespiti | **Ultralytics YOLO26** (`yolo26s` varsayılan, `yolo26n` hafif alternatif) | NMS-free, küçük nesne iyileştirmeleri. Karşılaştırma için YOLO11 opsiyonel |
+| Takip | **ByteTrack** (Ultralytics içinde gömülü) | `model.track(tracker="bytetrack.yaml", persist=True)` |
+| OCR | **PaddleOCR 3.7 / PP-OCRv6** | `PP-OCRv6_small` (det + rec). Edge'de varsayılan olarak **CPU** üzerinde çalışır |
+| Görüntü işleme | OpenCV, NumPy | Kırpma, perspektif düzeltme, iyileştirme |
+| **Eğitim ortamı** | **Google Colab** (GPU çalışma zamanı) | Ücretsiz sürümde genellikle T4; oturum süresi sınırlıdır |
+| **Eğitim depolama** | **Google Drive** | Veri zip'leri, eğitim çıktıları (`runs`), ağırlıklar (`weights`) |
+| Edge servis | **Python 3.11**, **FastAPI** (MJPEG endpoint), `httpx` | Dizüstü bilgisayarda, kamera başına bir süreç |
+| Backend | **NestJS** (TypeScript) | REST API + Socket.IO gateway |
+| Gerçek zamanlı iletişim | **Socket.IO** | Sadece olay bildirimleri ve metadata |
+| ORM | **Prisma** | |
+| Veritabanı | **PostgreSQL 16** | |
+| Kimlik doğrulama | JWT (access token) + bcrypt | RBAC: Admin / Operator / Auditor |
+| Zamanlanmış işler | `@nestjs/schedule` | Saklama süresi (retention) temizliği |
+| Dosya depolama | Yerel disk (varsayılan), **MinIO** (opsiyonel) | Kanıt dosyaları |
+| Frontend | **React + Vite + TypeScript** | |
+| Frontend kütüphaneleri | `socket.io-client`, TanStack Query, Recharts, React Router | |
+| Canlı görüntü | **MJPEG over HTTP** | Frontend `<img src="...">` ile gösterir |
+| RTSP simülasyonu | **MediaMTX** + **ffmpeg** | |
+| Konteyner | **Docker Compose** | PostgreSQL + backend + frontend (+ MinIO, MediaMTX) |
+| Etiket kontrolü | CVAT veya Roboflow (opsiyonel) | Ön-etiket örnek kontrolü |
+
+---
+
+## 5. Sistem Mimarisi
+
+### 5.1 Çalışma zamanı akışı
+
+```mermaid
+flowchart TD
+    CAM[Kamera / RTSP<br/>CAM-01, CAM-02...] --> EDGE
+
+    subgraph EDGE[Edge AI Servisi - Python, dizüstü, kamera başına 1 süreç]
+        CAP[Kare okuma thread'i] --> RB[(RAM ring buffer<br/>son 3-5 sn)]
+        CAP --> DET[YOLO26 tespit + ByteTrack]
+        DET --> ASSOC[İlişkilendirme<br/>motor - rider - kafa - plaka]
+        ASSOC --> TEMP[Temporal karar<br/>kayan pencere]
+        TEMP -->|İhlal| OCRW[OCR worker<br/>PP-OCRv6 + uzlaşma]
+        OCRW --> PKG[Kanıt paketi<br/>dosyalar + SHA-256]
+        DET --> MJPEG[MJPEG endpoint<br/>işlenmiş görüntü]
+    end
+
+    PKG -->|HTTP POST multipart<br/>metadata + dosyalar| API
+
+    subgraph BACKEND[Backend - NestJS]
+        API[Ingest API] --> DB[(PostgreSQL)]
+        API --> FS[(Kanıt deposu<br/>disk / MinIO)]
+        API --> WS[Socket.IO Gateway]
+        CRON[Retention job] --> DB
+        CRON --> FS
+    end
+
+    WS -->|violation:new| FE
+    MJPEG -->|img src| FE
+    FE[Frontend Dashboard - React] -->|REST + JWT| API
+```
+
+### 5.2 Model geliştirme akışı (çalışma zamanından ayrı)
+
+```mermaid
+flowchart LR
+    RAW[(Ham veri setleri<br/>dizüstü: datasets_raw/)] --> PREP[Veri hazırlama<br/>dizüstü: dönüştürme, kare örnekleme,<br/>ön-etiketleme, birleştirme]
+    PREP --> ZIP[İşlenmiş YOLO veri seti<br/>helmet6_vN.zip]
+    ZIP -->|yükleme| DRIVE[(Google Drive<br/>kask_ihlal/datasets)]
+    DRIVE --> COLAB[Colab eğitim<br/>zip /content'e kopyalanır]
+    COLAB -->|runs + ağırlıklar| DRIVE2[(Drive<br/>kask_ihlal/runs, weights)]
+    DRIVE2 -->|best.pt indirilir| EDGEM[Dizüstü: models/<br/>edge servis kullanır]
+```
+
+### 5.3 Bileşenlerin sorumlulukları
+
+| Bileşen | Nerede çalışır | Sorumluluk |
+|---|---|---|
+| **Edge AI servisi** | Dizüstü (RTX 3050) | Kamera okuma, tespit, takip, ilişkilendirme, karar, OCR, kanıt üretimi, MJPEG yayını. Görüntüyü kalıcı saklamaz |
+| **Backend** | Docker (dizüstü) | Kanıt kabulü, veritabanı, yetkili dosya sunumu, kimlik doğrulama, RBAC, audit log, retention, gerçek zamanlı bildirim |
+| **Frontend** | Docker / geliştirme sunucusu | Canlı izleme, bildirim, ihlal listesi/detayı, plaka arama, istatistik, yönetim ekranları |
+| **PostgreSQL** | Docker | Kalıcı metadata |
+| **Kanıt deposu** | Disk / MinIO | Fotoğraf, video, plaka kırpması dosyaları |
+| **Veri hazırlama** | Dizüstü | Ham veriyi YOLO formatına dönüştürme, ön-etiketleme, paketleme |
+| **Model eğitimi ve değerlendirme** | Google Colab | Eğitim, doğrulama, test metrikleri |
+| **Eğitim depolama** | Google Drive | Veri zip'leri, eğitim çıktıları, ağırlıklar, raporlar |
+
+### 5.4 Önemli mimari kurallar
+
+- **Socket.IO ile görüntü gönderilmez.** Canlı görüntü MJPEG ile, olaylar Socket.IO ile taşınır.
+- **Kanıt dosyaları JSON içinde base64 olarak gönderilmez.** Edge, dosyaları ve metadata'yı **multipart** olarak gönderir; backend dosyaları depoya yazar, veritabanına sadece yolları kaydeder.
+- **Kare okuma ve inference ayrı thread'lerde** çalışır. İnference yetişemezse eski kareler atlanır.
+- **OCR ana döngüyü bloklamaz**, ayrı bir worker'da (thread/process + kuyruk) çalışır.
+- Edge backend'e ulaşamazsa paket yerel bir **outbox** klasörüne yazılır ve tekrar denenir.
+- **Drive'a ham veri yüklenmez**; yalnızca işlenmiş, sıkıştırılmış veri paketleri yüklenir (bkz. 14.2).
+
+---
+
+## 6. Yapay Zeka Modülü (Edge AI)
+
+### 6.1 Sınıflar
+
+Tek bir YOLO modeli **6 sınıf** ile eğitilir:
+
+| ID | Sınıf | Tanım | Kutu neyi kapsar |
+|---|---|---|---|
+| 0 | `motorcycle` | Motosiklet, scooter, moped | Aracın tamamı |
+| 1 | `bicycle` | Bisiklet, elektrikli bisiklet | Aracın tamamı |
+| 2 | `rider` | Motosiklet/bisiklet üzerindeki kişi | Kişinin tamamı |
+| 3 | `helmet` | Kasklı kafa | **Sadece kafa + kask** |
+| 4 | `no_helmet` | Kasksız kafa | **Sadece kafa** |
+| 5 | `plate` | Plaka | Plakanın tamamı (iki satır birlikte) |
+
+**Kaldırılan sınıflar:** Genel `person` (yayaları da yakalar) ve `head` (`no_helmet` ile çakışır).
+
+> **Kural:** `helmet` ve `no_helmet` her zaman **kafa düzeyinde** kutudur. Farklı kaynaklardan gelen veride kutunun kafayı mı yoksa tüm kişiyi mi kapsadığı birleştirmeden önce kontrol edilir (bkz. 13.5).
+
+### 6.2 Tespit ve takip
+
+```python
+results = model.track(frame, tracker="bytetrack.yaml", persist=True,
+                      conf=0.25, imgsz=960, half=True)
+```
+
+- `motorcycle`, `bicycle` ve `rider` track ID alır. Karar birimi **araç track'idir**.
+- Kafa kutuları kare kare araca bağlanır (kafalar sık sık birbirini kapattığı için kişi bazlı takip güvenilir değildir).
+- Dizüstü GPU'da (4 GB) `imgsz=960` ile FPS yetersiz kalırsa `imgsz=640` veya ONNX/TensorRT FP16 dışa aktarımı kullanılır.
+
+### 6.3 Hiyerarşik ilişkilendirme
+
+Her karede şu bağlar kurulur:
+
+```
+Motorcycle #5
+ ├── Rider #17, Rider #18           (rider kutusu motor kutusuyla örtüşür)
+ ├── Kafalar: [helmet 0.91], [no_helmet 0.88]
+ └── Plate kutusu                    (motor kutusunun içinde)
+```
+
+**Kurallar:**
+
+1. **Rider → araç:** Rider kutusunun motor kutusuyla örtüşmesi (IoU veya "motor kutusunun rider kutusu tarafından kapsanma oranı") eşiğin üstündeyse rider o araca bağlanır.
+2. **Kafa → araç:** Kafa kutusunun merkezi, araca bağlı bir rider kutusunun içinde (ve onun üst bölgesinde) olmalıdır. Rider tespit edilemediyse yedek kural: kafa merkezi, motor kutusunun yukarı doğru genişletilmiş bölgesinde (örn. motor yüksekliğinin 1.5 katı) olmalıdır.
+3. **Tekil atama:** Her kafa ve her plaka **yalnızca bir araca** atanır (en yüksek örtüşen / en yakın). Yan yana giden iki motorda aynı kafa iki kez sayılmaz.
+4. **Plaka → araç:** Plaka kutusunun merkezi motor kutusunun içindeyse o motora atanır. Plaka kırpmaları track geçmişinde saklanır (OCR için en iyi kareler seçilir).
+
+### 6.4 Araç sınıfı oylaması (bisiklet / motosiklet ayrımı)
+
+- Ayrım **plakaya göre değil, görüntüye göre** yapılır. Plaka yokluğu ayrı bir durumdur (bkz. 7.6).
+- Aracın sınıfı **track boyunca çoğunluk oyu** ile belirlenir: karelerin `vehicle_class_ratio` (varsayılan %70) veya fazlası `motorcycle` ise araç motosiklettir.
+- `bicycle` çoğunluktaysa araç bisiklettir: tespit edilir, gösterilir, **ihlal üretilmez**.
+- Oylar belirsizse **ihlal üretilmez**. Emin olunmayan durumda sessiz kalmak, yanlış ihlal üretmekten iyidir.
+
+### 6.5 Temporal karar mekanizması (kayan pencere)
+
+Karar **motosiklet track'i** üzerinden verilir. Her kare için:
+
+- `rider_count_t`: araca bağlı, güveni `head_count_conf` (varsayılan = `det_conf`, 0.25) veya üstü olan kafa sayısı (`helmet` + `no_helmet`)
+- `no_helmet_count_t`: araca bağlı, güveni `head_count_conf` veya üstü olan `no_helmet` sayısı
+
+**İhlal kuralı (varsayılan):**
+
+```
+Pencere = son W = 7 kare (track'in görüldüğü kareler)
+Eğer:
+  - pencerede no_helmet_count_t >= 1 olan kare sayısı >= K = 5            VE
+  - bu karelerdeki no_helmet güven ortalaması >= no_helmet_mean_conf_min (0.60)   VE
+  - aracın sınıf oylaması = motorcycle
+ise → HELMET_VIOLATION (bu track için bir kez)
+```
+
+- Sayım eşiği (`head_count_conf`) ile ortalama eşiği (`no_helmet_mean_conf_min`) **ayrı parametrelerdir**. Sayım da 0.60 ile yapılsaydı ortalama koşulu her zaman sağlanır ve anlamsızlaşırdı.
+
+- **Tek ihlal kuralı:** Her track ID için ihlal **yalnızca bir kez** üretilir.
+- Kare kaçırma (araya araç girmesi, bulanıklık) tolerans dahilindedir.
+- Dokümanlarda ve sunumda "yanlış alarmı sıfıra indirmek" değil, **"yanlış alarmı en aza indirmek"** ifadesi kullanılır ve bu ölçülerek raporlanır (bkz. 15).
+
+### 6.6 Çok kişili motosiklet (sürücü + yolcular)
+
+- Yeni sınıf gerekmez; kafa düzeyinde sınıflar bunu doğal olarak destekler.
+- Soru "sürücü kasksız mı?" değil, **"bu motora ait kafalardan herhangi biri kasksız mı, kaç tanesi?"** sorusudur.
+- **Kişi sayısı** = penceredeki `rider_count_t` değerlerinin **maksimumu** (arkadan bakınca yolcu sürücünün kafasını kapatabilir).
+- **Kasksız sayısı** = penceredeki `no_helmet_count_t` değerlerinin **modu**.
+- Sürücü görünmese bile, net görünen kasksız bir yolcu ihlal için yeterlidir.
+- **Pozisyon tahmini (opsiyonel):** Kafaların konumuna göre "sürücü / yolcu" etiketi tahmin edilebilir; ihlal kararını etkilemez.
+
+### 6.7 İhlal sonrası toplama (post-event)
+
+İhlal kararı verildiğinde track hemen kapatılmaz: motor görüş alanında kaldıkça (veya `post_event_seconds` boyunca) plaka kırpmaları toplanmaya devam eder. Track kaybolunca veya süre dolunca OCR uzlaşması yapılır ve kanıt paketi tamamlanır.
+
+### 6.8 MJPEG canlı yayın
+
+- Edge servis işlenmiş kareleri `GET /stream/{camera_id}.mjpg` adresinden yayınlar.
+- Gösterim örneği: `Rider - NO HELMET 94%` → `34 ABC 12`
+- Yayın çözünürlüğü ve FPS düşürülebilir (örn. 960 px genişlik, 10 FPS).
+
+### 6.9 Hız tahmini (opsiyonel Ar-Ge)
+
+- Yol düzleminde gerçek mesafesi bilinen **4 referans nokta** ile homografi kurulur (`cv2.getPerspectiveTransform`).
+- Motor kutusunun alt-orta noktası kuş bakışı düzleme dönüştürülür.
+- Hız = gerçek dünyadaki yer değiştirme / zaman farkı (t1, t2, t3), birkaç ölçümün medyanı.
+- Sonuç **"tahmini hız"** olarak gösterilir, ihlal kararına girmez.
+
+---
+
+## 7. Plaka Tanıma Hattı (OCR Pipeline)
+
+### 7.1 Adımlar
+
+```
+Tam kare → Motosiklet kırpma → Plaka tespiti (YOLO 'plate')
+→ Perspektif düzeltme → Görüntü iyileştirme → PP-OCRv6
+→ Satır birleştirme → Format doğrulama + konuma göre düzeltme
+→ Çoklu kare uzlaşması → Sonuç + plate_status
+```
+
+### 7.2 Kare seçimi
+
+Track geçmişindeki en iyi **N** plaka kırpması (varsayılan 8) OCR'a gönderilir. Ölçütler: kutu büyüklüğü, tespit güveni, netlik (Laplacian varyansı).
+
+### 7.3 Perspektif düzeltme ve iyileştirme
+
+- Plaka kırpması dikdörtgene dönüştürülür (köşe tespiti + `warpPerspective`; köşe bulunamazsa kırpma olduğu gibi kullanılır).
+- İyileştirme: büyütme, gri tonlama, CLAHE, hafif keskinleştirme.
+
+### 7.4 İki satırlı plaka: satır birleştirme
+
+1. OCR'ın döndürdüğü metin kutuları dikey konuma göre **yukarıdan aşağıya** sıralanır.
+2. Aynı satırdaki parçalar soldan sağa sıralanır.
+3. Metinler birleştirilir, boşluk ve geçersiz karakterler temizlenir, büyük harfe çevrilir.
+
+### 7.5 Format doğrulama ve konuma göre düzeltme
+
+**Türk plaka formatı:** iki haneli il kodu (01–81), ardından:
+
+| Harf sayısı | Rakam sayısı | Örnek |
+|---|---|---|
+| 1 | 4 veya 5 | 34 A 1234 |
+| 2 | 3 veya 4 | 34 AB 123 |
+| 3 | 2 veya 3 | 34 ABC 12 |
+
+```regex
+^(0[1-9]|[1-7][0-9]|80|81)([A-Z]\d{4,5}|[A-Z]{2}\d{3,4}|[A-Z]{3}\d{2,3})$
+```
+
+(Plakalarda Türkçe karakterler Ç, Ğ, İ, Ö, Ş, Ü kullanılmaz.)
+
+**Konuma göre karakter düzeltme:**
+
+| Rakam bölgesinde görülürse | → | Harf bölgesinde görülürse | → |
+|---|---|---|---|
+| O, D, Q | 0 | 0 | O |
+| I, L | 1 | 1 | I |
+| Z | 2 | 2 | Z |
+| S | 5 | 5 | S |
+| G | 6 | 6 | G |
+| B | 8 | 8 | B |
+
+Harf/rakam sınırı belirsizse olası düzeltmeler üretilir; **regex'e uyan ve toplam güveni en yüksek** aday seçilir.
+
+### 7.6 Çoklu kare uzlaşması (karakter bazlı) ve plaka durumu
+
+1. Her karenin düzeltilmiş okuması ve karakter güvenleri alınır. Sıra 7.1'deki gibidir: **önce konuma göre düzeltme (7.5), sonra uzlaşma**.
+2. Okumalar uzunluğa göre gruplanır; **en çok desteklenen uzunluk** seçilir.
+3. Her pozisyon için aday karakterlerin güvenleri toplanır; en yüksek toplamlı karakter kazanır.
+4. Sonuç regex ile tekrar doğrulanır.
+5. Uzlaşma güveni = pozisyonlardaki kazanan oy oranlarının ortalaması (oy oranı = kazanan karakterin güven toplamı / o pozisyondaki tüm güvenlerin toplamı).
+
+```
+Kare 1: 34ABC12  (0.91)
+Kare 2: 34ARC12  (0.62)   → harf bölgesinde gerçek karışma (B/R); 7.5 düzeltmesi bunu değiştirmez
+Kare 3: 34ABC12  (0.88)
+4. karakter: B = 0.91 + 0.88 = 1.79, R = 0.62 → oy oranı 1.79 / 2.41 ≈ 0.74
+Diğer 6 karakter: oy oranı 1.00
+Sonuç : 34ABC12  (uzlaşma güveni: (6 × 1.00 + 0.74) / 7 ≈ 0.96)
+```
+
+(Örnekte basitlik için her karakterin güveni okumanın güvenine eşit alınmıştır; gerçekte OCR'ın karakter bazlı güvenleri kullanılır.)
+
+| `plate_status` | Anlamı | Davranış |
+|---|---|---|
+| `READ` | Plaka bulundu, uzlaşma başarılı, güven eşiğin üstünde | Normal ihlal |
+| `UNREADABLE` | Plaka kutusu bulundu ama OCR güvenli sonuca ulaşamadı | İhlal kaydedilir, **manuel inceleme** |
+| `NO_PLATE` | Penceredeki hiçbir karede plaka kutusu bulunamadı | İhlal kaydedilir, **manuel inceleme** |
+
+Sistem hiçbir zaman olmayan veya okunamayan bir plakayı tahminle doldurmaz.
+
+### 7.7 OCR çalışma yeri
+
+- Edge'de PP-OCRv6 varsayılan olarak **CPU** üzerinde çalışır. OCR yalnızca ihlal üreten track'ler için ve az sayıda kırpma üzerinde çalıştığından CPU yeterlidir; 4 GB VRAM YOLO'ya bırakılır ve PaddlePaddle–CUDA uyumluluk sorunları önlenir.
+- OCR tanıma modelinin ince ayarı (opsiyonel) Colab'da yapılır.
+
+---
+
+## 8. Olay ve Kanıt Yönetimi
+
+### 8.1 RAM ring buffer (kısa video)
+
+- Edge servis son `buffer_seconds` (varsayılan 4 sn) karelerini **yalnızca bellekte** tutar (`collections.deque(maxlen=fps*buffer_seconds)`). **Diske hiçbir şey yazılmaz.**
+- İhlal olduğunda tampondaki kareler + ihlal sonrası `post_event_seconds` (varsayılan 2 sn) kare birleştirilerek kısa video (`.mp4`, H.264) oluşturulur.
+
+### 8.2 Kanıt paketi içeriği
+
+| Dosya | Açıklama |
+|---|---|
+| `original.jpg` | İhlal anının ham karesi |
+| `annotated.jpg` | Kutular ve etiketler çizili analiz görüntüsü (her kasksız kafa ayrı işaretli) |
+| `plate.jpg` | En iyi plaka kırpması (varsa) |
+| `clip.mp4` | Olay öncesi + sonrası kısa video |
+| `manifest.json` | Paket metadata'sı + her dosyanın SHA-256 hash'i |
+
+### 8.3 Metadata örneği (`manifest.json`)
+
+```json
+{
+  "event_id": "c3f1a7e2-9b1d-4c2e-a0f4-5d8e7b6a1c90",
+  "violation_type": "HELMET",
+  "camera_id": "CAM-01",
+  "occurred_at": "2026-11-25T14:32:07.412+03:00",
+  "track_id": 42,
+  "vehicle_class": "motorcycle",
+  "vehicle_class_ratio": 0.92,
+  "rider_count": 2,
+  "violator_count": 1,
+  "heads": [
+    { "label": "helmet",    "conf": 0.91, "bbox": [812, 402, 858, 451], "position": "driver" },
+    { "label": "no_helmet", "conf": 0.88, "bbox": [842, 380, 885, 428], "position": "passenger" }
+  ],
+  "decision": { "window": 7, "positive_frames": 6, "mean_conf": 0.86 },
+  "plate": {
+    "status": "READ",
+    "text": "34ABC12",
+    "consensus_conf": 0.96,
+    "reads": [
+      { "text": "34ABC12", "conf": 0.91 },
+      { "text": "34ARC12", "conf": 0.62 },
+      { "text": "34ABC12", "conf": 0.88 }
+    ]
+  },
+  "speed_kmh_estimate": null,
+  "model": { "detector": "yolo26s-helmet6-v2", "ocr": "PP-OCRv6_small" },
+  "files": [
+    { "name": "original.jpg",  "sha256": "…" },
+    { "name": "annotated.jpg", "sha256": "…" },
+    { "name": "plate.jpg",     "sha256": "…" },
+    { "name": "clip.mp4",      "sha256": "…" }
+  ]
+}
+```
+
+### 8.4 Edge → Backend iletimi
+
+- `POST /api/v1/ingest/violations` — `multipart/form-data` (`manifest` alanı JSON + dosyalar).
+- Kimlik doğrulama: kameraya ait **API anahtarı** (`X-Camera-Key` header).
+- Backend hash'leri yeniden hesaplayıp manifest ile karşılaştırır; uyuşmazlıkta isteği reddeder.
+- `event_id` idempotency anahtarıdır: aynı paket iki kez gelirse ikinci kayıt oluşturulmaz.
+- Backend erişilemezse paket `outbox/` klasörüne yazılır ve artan aralıklarla tekrar denenir.
+
+### 8.5 Genişletilebilir ihlal altyapısı
+
+```python
+class ViolationRule(ABC):
+    violation_type: str
+    def update(self, track_state, frame_ctx) -> RuleResult | None: ...
+```
+
+- `HelmetRule` gerçeklenir. `WrongDirectionRule`, `RedLightRule`, `StopLineRule` yalnızca arayüz düzeyinde öngörülür.
+- Veritabanında `violation_type` ve kurala özel veri için `details JSONB` alanı bulunur.
+- Kamera konfigürasyonu kural bazlı bölgeleri (ROI, çizgi, yön vektörü) tutabilecek şekilde tasarlanır.
+
+---
+
+## 9. Backend (NestJS)
+
+### 9.1 Modüller
+
+| Modül | Görev |
+|---|---|
+| `AuthModule` | Giriş, JWT, bcrypt, guard'lar |
+| `UsersModule` | Kullanıcı CRUD (Admin) |
+| `CamerasModule` | Kamera kayıtları, API anahtarı üretimi, kamera durumu |
+| `IngestModule` | Edge'den gelen kanıt paketlerini alma, doğrulama, kaydetme |
+| `ViolationsModule` | Listeleme, filtreleme, detay, manuel inceleme, soft delete |
+| `EvidenceModule` | Kanıt dosyalarını **yetki kontrolüyle** sunma, hash doğrulama |
+| `SearchModule` | Plaka arama |
+| `StatsModule` | Dashboard istatistikleri |
+| `AuditModule` | Audit log yazma ve okuma |
+| `RealtimeModule` | Socket.IO gateway |
+| `RetentionModule` | Saklama süresi dolan kayıt ve dosyaların zamanlanmış temizliği |
+
+### 9.2 Rol bazlı erişim (RBAC)
+
+| İşlem | Admin | Operator | Auditor |
+|---|:---:|:---:|:---:|
+| Canlı izleme | ✓ | ✓ | – |
+| İhlal listesi ve detayı | ✓ | ✓ | – |
+| Kanıt dosyalarını görüntüleme | ✓ | ✓ | – |
+| Plaka arama | ✓ | ✓ | – |
+| İstatistikler | ✓ | ✓ | ✓ |
+| Manuel inceleme (onay/red) | ✓ | – | – |
+| İhlal düzenleme / silme (soft delete) | ✓ | – | – |
+| Kamera ve kullanıcı yönetimi | ✓ | – | – |
+| Audit log okuma | ✓ | – | ✓ |
+
+### 9.3 REST API
+
+| Metot | Yol | Rol | Açıklama |
+|---|---|---|---|
+| POST | `/api/v1/auth/login` | – | Giriş, JWT döner |
+| GET | `/api/v1/auth/me` | Hepsi | Oturumdaki kullanıcı |
+| POST | `/api/v1/ingest/violations` | Kamera anahtarı | Kanıt paketi alma |
+| POST | `/api/v1/ingest/heartbeat` | Kamera anahtarı | Canlılık sinyali + saatlik sayaçlar |
+| GET | `/api/v1/violations` | Admin, Operator | Filtreli liste, sayfalama |
+| GET | `/api/v1/violations/:id` | Admin, Operator | Detay (kişiler, OCR okumaları, dosyalar) |
+| PATCH | `/api/v1/violations/:id/review` | Admin | Manuel inceleme (onay/red, düzeltilmiş plaka, not) |
+| DELETE | `/api/v1/violations/:id` | Admin | Soft delete (gerekçe zorunlu) |
+| GET | `/api/v1/evidence/:fileId` | Admin, Operator | Dosya sunma (erişim audit log'a yazılır) |
+| GET | `/api/v1/evidence/:fileId/verify` | Admin, Auditor | Hash doğrulama |
+| GET | `/api/v1/search/plates?q=34ABC12` | Admin, Operator | Plakanın geçmiş ihlalleri |
+| GET | `/api/v1/stats/summary` | Hepsi | Toplam ihlal, motosiklet sayısı, ihlal oranı, OCR başarı oranı |
+| GET | `/api/v1/stats/by-hour` | Hepsi | Saatlere göre ihlal dağılımı |
+| GET | `/api/v1/stats/by-camera` | Hepsi | Kameralara göre dağılım |
+| GET/POST/PATCH | `/api/v1/cameras` | Admin | Kamera yönetimi |
+| GET/POST/PATCH | `/api/v1/users` | Admin | Kullanıcı yönetimi |
+| GET | `/api/v1/audit-logs` | Admin, Auditor | Audit log listesi |
+
+### 9.4 Socket.IO olayları
+
+Bağlantı JWT ile doğrulanır. İstemciler kamera odalarına (`camera:CAM-01`) veya genel odaya katılır.
+
+| Olay | Yön | İçerik |
+|---|---|---|
+| `violation:new` | Sunucu → İstemci | İhlal özeti (id, kamera, zaman, plaka, plate_status, rider/violator sayısı, küçük resim URL'si) |
+| `violation:updated` | Sunucu → İstemci | İnceleme sonucu veya silme |
+| `camera:status` | Sunucu → İstemci | Kamera çevrimiçi/çevrimdışı, FPS |
+| `stats:tick` | Sunucu → İstemci | Periyodik özet sayaçlar (opsiyonel) |
+
+### 9.5 Soft delete ve audit log
+
+- Silme fiziksel değildir: `deleted_at`, `deleted_by`, `delete_reason` doldurulur, kayıt arayüzde gizlenir.
+- Audit log'a yazılan işlemler: giriş/başarısız giriş, ihlal görüntüleme, kanıt erişimi, inceleme, düzenleme, soft delete, kullanıcı/kamera değişiklikleri, retention temizliği.
+- Audit log **yalnızca eklemelidir**.
+
+### 9.6 Saklama süresi (retention)
+
+- `RETENTION_DAYS` (varsayılan 30) süresini aşan ihlallerin kanıt dosyaları silinir; metadata konfigürasyona göre anonimleştirilir veya silinir.
+- Temizlik her gece zamanlanmış görevle çalışır ve audit log'a yazılır.
+
+---
+
+## 10. Veritabanı Şeması (PostgreSQL)
+
+```sql
+users (
+  id UUID PK, email TEXT UNIQUE, password_hash TEXT,
+  full_name TEXT, role TEXT CHECK (role IN ('ADMIN','OPERATOR','AUDITOR')),
+  is_active BOOLEAN, created_at TIMESTAMPTZ
+)
+
+cameras (
+  id TEXT PK,                 -- 'CAM-01'
+  name TEXT, location TEXT,   -- 'Ana Yol', 'Kavşak', 'Giriş'
+  stream_url TEXT,            -- MJPEG adresi
+  api_key_hash TEXT,
+  config JSONB,               -- ROI, homografi noktaları vb.
+  last_seen_at TIMESTAMPTZ, status TEXT
+)
+
+violations (
+  id UUID PK,                 -- edge event_id (idempotency)
+  camera_id TEXT FK -> cameras,
+  violation_type TEXT,        -- 'HELMET'
+  occurred_at TIMESTAMPTZ,
+  track_id INT,
+  rider_count SMALLINT, violator_count SMALLINT,
+  decision_conf REAL,
+  plate_text TEXT NULL,       -- normalize: '34ABC12'
+  plate_status TEXT CHECK (plate_status IN ('READ','UNREADABLE','NO_PLATE')),
+  plate_conf REAL NULL,
+  review_status TEXT CHECK (review_status IN ('NONE','PENDING','CONFIRMED','REJECTED')),
+  reviewed_by UUID NULL, reviewed_at TIMESTAMPTZ NULL, review_note TEXT NULL,
+  speed_kmh_estimate REAL NULL,
+  details JSONB,
+  created_at TIMESTAMPTZ,
+  deleted_at TIMESTAMPTZ NULL, deleted_by UUID NULL, delete_reason TEXT NULL
+)
+INDEX ON violations (plate_text);
+INDEX ON violations (occurred_at);
+INDEX ON violations (camera_id, occurred_at);
+
+violation_riders (
+  id UUID PK, violation_id UUID FK,
+  label TEXT CHECK (label IN ('helmet','no_helmet')),
+  conf REAL, bbox INT[4], position TEXT NULL   -- 'driver' | 'passenger' | NULL
+)
+
+ocr_reads (
+  id UUID PK, violation_id UUID FK,
+  frame_index INT, raw_text TEXT, corrected_text TEXT, conf REAL
+)
+
+evidence_files (
+  id UUID PK, violation_id UUID FK,
+  kind TEXT CHECK (kind IN ('ORIGINAL','ANNOTATED','PLATE','CLIP','MANIFEST')),
+  storage_path TEXT, mime_type TEXT, size_bytes BIGINT,
+  sha256 CHAR(64), created_at TIMESTAMPTZ, purged_at TIMESTAMPTZ NULL
+)
+
+-- Sadece sayı tutar; görüntü ve plaka içermez
+traffic_counts (
+  camera_id TEXT FK, bucket_start TIMESTAMPTZ,   -- 1 saatlik dilimler
+  motorcycle_count INT, bicycle_count INT,
+  PRIMARY KEY (camera_id, bucket_start)
+)
+
+audit_logs (
+  id BIGSERIAL PK, at TIMESTAMPTZ, user_id UUID NULL,
+  actor_type TEXT,            -- 'USER' | 'CAMERA' | 'SYSTEM'
+  action TEXT, entity_type TEXT, entity_id TEXT, ip TEXT, details JSONB
+)
+```
+
+> `traffic_counts`, "günlük motosiklet sayısı" ve "ihlal oranı" istatistikleri içindir; yalnızca sayı tuttuğu için gizlilik ilkesiyle çelişmez. Edge servis sayaçları heartbeat ile gönderir.
+
+---
+
+## 11. Frontend (Dashboard)
+
+### 11.1 Sayfalar
+
+| Sayfa | İçerik | Rol |
+|---|---|---|
+| **Giriş** | E-posta + parola | – |
+| **Canlı Monitör** | Kamera seçimi, MJPEG görüntü (`<img src={streamUrl}>`), kamera durumu, son ihlaller şeridi | Admin, Operator |
+| **İhlaller** | Filtreli tablo (tarih, kamera, plaka durumu, inceleme durumu), sayfalama | Admin, Operator |
+| **İhlal Detayı** | Orijinal/analiz görüntüsü, plaka kırpması, video, kişi listesi, OCR okumaları ve uzlaşma sonucu, hash doğrulama, inceleme/silme | Admin, Operator |
+| **Plaka Arama** | Plaka → geçmiş ihlaller | Admin, Operator |
+| **İstatistikler** | Günlük motosiklet sayısı, ihlal oranı, OCR başarı oranı, saatlere göre ihlal, kameralara göre dağılım | Hepsi |
+| **Kameralar** | Kamera ekleme/düzenleme, API anahtarı | Admin |
+| **Kullanıcılar** | Kullanıcı ve rol yönetimi | Admin |
+| **Audit Log** | Filtreli log listesi | Admin, Auditor |
+
+### 11.2 Gerçek zamanlı davranış
+
+- `violation:new` geldiğinde sayfa yenilenmeden **toast bildirimi** gösterilir, açık listeler güncellenir.
+- `UNREADABLE` / `NO_PLATE` ihlaller "Manuel inceleme gerekli" rozetiyle gösterilir.
+- Bildirim örneği: `CAM-01 · 2 kişi, 1 kasksız · 34 ABC 12`
+
+### 11.3 Plaka gösterimi
+
+Veritabanında plaka boşluksuz tutulur (`34ABC12`); arayüzde gruplar arasına boşluk eklenir (`34 ABC 12`). Arama girişi aynı şekilde normalize edilir.
+
+---
+
+## 12. Gizlilik ve Kanıt Bütünlüğü
+
+| İlke | Uygulama |
+|---|---|
+| **Sürekli kayıt yok** | Kareler yalnızca bellekte işlenir; ihlal yoksa diske yazılmaz |
+| **Sadece ihlal anı saklanır** | Ring buffer + ihlal sonrası kareler yalnızca ihlalde kanıt olarak yazılır |
+| **Plaka arama sadece ihlallerde** | Geçişler saklanmadığı için arama yalnızca **geçmiş ihlalleri** listeler |
+| **Geçiş istatistiği anonim** | `traffic_counts` yalnızca sayı tutar |
+| **Kanıt bütünlüğü** | SHA-256 hash edge'de hesaplanır, backend'de doğrulanır ve saklanır |
+| **Değiştirilemez iz** | Soft delete + yalnızca eklemeli audit log |
+| **Erişim kontrolü** | Kanıt dosyaları JWT + rol kontrolüyle sunulur, her erişim loglanır |
+| **Saklama süresi** | Konfigüre edilebilir retention ile otomatik temizlik |
+| **Yüz bulanıklaştırma** | Bu aşamada **yok** (bilinçli karar) |
+| **Eğitim verisi** | Kamu veri setleri lisanslarına uygun kullanılır; Drive klasörü paylaşıma açılmaz |
+
+---
+
+## 13. Veri Setleri ve Veri Hazırlama
+
+### 13.1 Genel strateji
+
+- Kendi video çekimi **yapılmaz**.
+- Ham veri **dizüstü bilgisayarda** (`datasets_raw/`) tutulur ve orada işlenir. Drive'a yalnızca **işlenmiş ve sıkıştırılmış** paketler yüklenir.
+- Sistem birden fazla aşamadan oluşur; **her veri seti belirli bir aşamaya hizmet eder**:
+
+| Aşama | Öğrenilen / ölçülen | Veri setleri |
+|---|---|---|
+| Kask + araç tespiti (6 sınıf) | `motorcycle`, `rider`, `helmet`, `no_helmet`, `plate` | **RideSafe-400 (ana)**, Roboflow setleri |
+| Bisiklet ayrımı | `bicycle` | COCO alt kümesi + COCO modeliyle ön-etiketleme |
+| Plaka tespiti + OCR | İki satırlı plaka bulma/okuma | RodoSol-ALPR, sentetik Türk motosiklet plakası |
+| Sistem seviyesi karar | Kayan pencere, kişi sayısı, kasksız sayısı | HELMET (Myanmar), RideSafe-400 test videoları |
+
+### 13.2 Veri seti durumu ve rolleri
+
+Ham veri yerleşimi (dizüstü, proje kökü):
+
+```
+datasets_raw/
+├── ridesafe400/      # RideSafe-400: tüm etiket zip'leri + videoset1 videoları
+├── roboflow/         # Roboflow kask + plaka setleri (YOLO formatı)
+├── coco_subset/      # COCO 2017: bicycle + motorcycle içeren görüntüler
+├── helmet_mm/        # HELMET (Myanmar): yalnızca part 4 (part_4.zip) + annotation.zip
+└── RodoSol/          # RodoSol-ALPR
+```
+
+| Veri seti | Durum | Rol | Not |
+|---|---|---|---|
+| **RideSafe-400** | Etiketler (4 videoset) + videoset1 videoları indirildi. **Şimdilik yalnızca videoset1'in 100 videosu kullanılır** | **Ana eğitim verisi** + çok kişili motor kontrolü | Resmi video→bölme listesi yok; bölme video bazında kendimiz yapılır (bkz. a). Diğer videosetler gerekirse sonra indirilir ve aynı script'le eklenir |
+| **Roboflow setleri** | İndirildi | Destek eğitim verisi | Lisans ve geometri kontrolü |
+| **COCO alt kümesi** | İndirildi | `bicycle` (+ `motorcycle`) | Eksik sınıflar ön-etiketlenir |
+| **HELMET (Myanmar)** | Kısmi: **yalnızca part 4** (140 klip; diğer parçalar bozuk/eksik olduğu için silindi) | **Sadece değerlendirme** | Eğitime girmez |
+| **RodoSol-ALPR** | Klasör mevcut — içerik doğrulanacak | Plaka tespiti + iki satır OCR testi | Türk formatı değil |
+| **Sentetik TR plaka** | Üretilecek | Türk formatında OCR testi / ince ayar | Script ile |
+| EdgeVision (Mendeley) | Opsiyonel, indirilmedi | Ek kask verisi | İhtiyaç olursa |
+| Roboflow "Triple Ride Detection" | Opsiyonel, indirilmedi | Ek çok kişili motor örneği | İhtiyaç olursa |
+| AI City Track 5 | Erişim yok | Kullanılmıyor | Serbest erişimden kaldırıldı |
+| Kaggle HelmetViolations | — | Kullanılmıyor | Yukarıdan (top-view) çekim |
+
+#### a) RideSafe-400 — ana eğitim verisi
+
+- **Kaynak:** Hugging Face `6619-yogesh/RideSafe-400` (DashCop, WACV 2025). Lisans **CC BY-NC-SA** (ticari olmayan kullanım; raporda atıf yapılır).
+- **İçerik:** Dashcam ile çekilmiş 400 video (her biri ~60–72 sn), toplam ~37,8 GB. 4 videoset; her biri iki video zip'i ve bir XML etiket zip'i.
+- **Etiket formatı:** CVAT for Video 1.1 XML. Etiketler: `rider`, `motorcycle`, `helmet`, `no-helmet`, `license plate`. Ayrıca rider ve motosiklet için poligon (polyline) maskeleri var — **kullanılmaz**.
+- **Rider–motor ilişkisi:** Rider'ın `association_id` değeri motosikletin `motor_track_id` değerine eşitse rider o motora aittir. Bu bilgi kişi sayısı ve çok kişili motor mantığının doğrulanmasında **gerçek etiket** olarak kullanılır.
+- **Resmi bölme:** README'de yalnızca sayılar var (300 eğitim / 50 doğrulama / 50 test video); hangi videonun hangi bölmede olduğunu gösteren liste **yoktur** (`vids_names_videosetX.txt` yalnızca video adlarını içerir).
+- **Kullanılan bölme:** videoset1'in 100 videosu **video bazında** %70 eğitim / %15 doğrulama / %15 test olarak, sabit seed (0) ile bölünür. Liste tekrarlanabilirlik için `ml/configs/ridesafe_split.json` dosyasına kaydedilir. Diğer videosetlerin videoları ileride indirilirse aynı script ile, mevcut atamalar değişmeden eklenir.
+- **Kontrol edilecekler (ilk iş):**
+  1. `helmet` / `no-helmet` kutuları **sadece kafayı mı** kapsıyor? (Bizim tanımımız kafa düzeyi.) Kişinin tamamını kapsıyorsa bkz. 13.5.
+  2. Motosikletler ağırlıklı olarak **arkadan mı** görünüyor? (Dashcam ön araç akışını arkadan görür; doğrulanacak.)
+  3. Karelerde **bisiklet** var mı? Bu sette `bicycle` sınıfı yoktur → ön-etiketleme gerekir (bkz. 13.3, adım 5).
+- **Plakalar** Hindistan plakasıdır: `plate` tespiti için kullanılır, Türk OCR testi için kullanılmaz.
+
+#### b) Roboflow setleri — destek eğitim verisi
+
+- İndirilen setler: "Motorcycle Helmet and License plate detection", "Helmet Detection and Number Plate Detection", "Helmet, Rider, ANPR Detection" (YOLO formatı).
+- Görüntü sayısı küçük ama çeşitliliği artırır. Lisanslar ve kutu geometrisi kontrol edilir; Roboflow'un **augmentation ile çoğaltılmış kopyaları** doğrulama/test bölmelerine girmemelidir.
+
+#### c) COCO alt kümesi — bisiklet sınıfı
+
+- COCO 2017 eğitim setinden `bicycle` ve `motorcycle` içeren ~3000 görüntü (YOLO formatında, yalnızca bu iki sınıf dışa aktarıldı).
+- Bu görüntülerde `rider`, `helmet`, `no_helmet`, `plate` etiketleri **yoktur** → eğitilmiş v1 modeliyle ön-etiketlenir (bkz. 13.3).
+
+#### d) HELMET (Myanmar) — sadece değerlendirme
+
+- 910 klip (10 sn, 10 FPS, 1920x1080), 12 gözlem noktası, kameralar ~2,5 m yükseklikte. OSF'den indirme çok yavaş olduğundan **mevcut parçalar** kullanılır; tamamı gerekmez.
+- Etiketler **motosiklet düzeyindedir**: motor kutusu + kişi sayısı + pozisyona göre kask var/yok. **Kafa kutusu yoktur.** Plaka okunamaz.
+- **Rolü:** Eğitime girmez. Edge karar hattı bu klipler üzerinde çalıştırılır ve sistem seviyesi metrikler (ihlal precision/recall, kişi sayısı, kasksız sayısı doğruluğu) ölçülür (bkz. 15.2).
+- Klip bazında açı etiketi (uzaklaşan / yaklaşan / karışık) manuel olarak eklenir; arka açılı klipler ana sonuç için kullanılır.
+
+#### e) RodoSol-ALPR — plaka
+
+- 20.000 gişe görüntüsü; **10.000'i motosiklet**, plakaları **iki satırlı** (3 + 4 karakter), arkadan çekilmiş.
+- **Rolü:** `plate` tespitinin genellemesini sınamak, iki satır birleştirme ve OCR'ı test etmek. Gerekirse ayrı plaka detektörü eğitimi.
+- Türk formatı olmadığından bu sette regex ve konuma göre düzeltme **uygulanmaz**; ham OCR başarısı ölçülür.
+
+#### f) Sentetik Türk motosiklet plakası
+
+- `ml/scripts/synth_tr_plates.py` ile iki satırlı, 15x24 cm oranında, geçerli il kodları ve 7.5'teki formatlarla rastgele plakalar üretilir.
+- Augmentation: perspektif, bulanıklık, gürültü, parlama, düşük çözünürlük, kir/leke.
+- **Rolü:** Satır birleştirme, regex, konuma göre düzeltme ve karakter bazlı uzlaşmanın **Türk formatında** test edilmesi. Opsiyonel olarak PP-OCRv6 tanıma ince ayarı.
+
+### 13.3 Veri hazırlama iş akışı (dizüstü)
+
+Hazırlama **iteratif** yapılır: önce etiketleri en eksiksiz olan veriyle ilk model (v1) eğitilir, sonra bu model diğer setlerdeki eksik etiketleri doldurmak için kullanılır (v2).
+
+**v1 — RideSafe-400 tabanlı veri seti (`helmet6_v1`)**
+
+1. **XML → YOLO dönüştürme** (`convert_ridesafe.py`): CVAT video XML'i okunur; `outside="1"` olan kutular atlanır; sınıflar 13.6'daki tabloya göre eşlenir; poligonlar yok sayılır. Rider–motor eşleşmeleri ayrı bir `associations.json` dosyasına yazılır (değerlendirme için).
+2. **Kare örnekleme** (`extract_frames.py`): Ardışık neredeyse aynı kareleri önlemek için her `every_n_frames` karede bir kare alınır (hedef: video başına ~2–3 FPS). Kareler uzun kenarı en fazla 1280 px olacak şekilde küçültülür, JPEG kalite 90 ile kaydedilir. Etiket koordinatları normalize olduğundan küçültmeden etkilenmez.
+3. **Boş kare dengesi:** Hiç nesne içermeyen kareler toplam karelerin en fazla ~%10'u kadar tutulur.
+4. **Geometri kontrolü** (`visualize_samples.py`): Rastgele 30 kare kutularla çizilip incelenir (özellikle `helmet` / `no_helmet` kutu kapsamı).
+5. **Bisiklet ön-etiketleme** (`prelabel.py`): RideSafe karelerinde `bicycle` sınıfı etiketsizdir. Model bu bisikletleri "arka plan" olarak öğrenirse COCO'dan eklenen bisiklet etiketleriyle çelişir. Bu yüzden kareler **COCO ile eğitilmiş hazır `yolo26s.pt`** ile taranır; COCO sınıf 1 (`bicycle`) güven ≥ 0.5 olan kutular `bicycle` olarak eklenir. Mevcut `motorcycle` kutularıyla IoU > 0.5 çakışan bisiklet tahminleri atılır. Ardından 50 örnek görsel olarak kontrol edilir.
+6. **Bölme:** Video bazında (resmi liste bulunursa o kullanılır).
+7. **Paketleme** (`package_dataset.py`): `helmet6_v1.zip` + içinde `data.yaml` ve `manifest.json` (kaynaklar, sınıf eşleme, görüntü/kutu sayıları, sınıf dağılımı, tarih, script sürümü).
+
+**v2 — genişletilmiş veri seti (`helmet6_v2`)**
+
+8. **COCO alt kümesi:** Mevcut `bicycle` ve `motorcycle` etiketleri korunur; `rider`, `helmet`, `no_helmet`, `plate` **v1 modeliyle** ön-etiketlenir (güven ≥ 0.5) ve örnekleme ile kontrol edilir.
+9. **Roboflow setleri:** Sınıflar eşlenir; eksik sınıflar (genellikle `motorcycle`, `bicycle`, bazen `rider`) v1 modeli ve COCO modeliyle ön-etiketlenir. Augmentation ile çoğaltılmış kopyalar yalnızca eğitim bölmesinde tutulur.
+10. **Birleştirme** (`merge_datasets.py`): Tüm kaynaklar tek YOLO klasöründe birleştirilir, perceptual hash ile yakın kopyalar temizlenir, kaynak bazlı bölme korunur.
+11. **Paketleme:** `helmet6_v2.zip`.
+
+> **Ön-etiketleme kuralları:** (1) Yalnızca **eksik sınıflar** eklenir; kaynakta var olan etiketlere dokunulmaz. (2) Aynı sınıfta mevcut bir kutuyla IoU > 0.5 çakışan tahmin eklenmez. (3) Her kaynak için en az 50 örnek görsel olarak kontrol edilir ve kontrol sonucu `manifest.json`'a yazılır. (4) Ön-etiket hata oranı yüksekse eşik yükseltilir veya o kaynak çıkarılır.
+
+**Ek veri paketleri**
+
+12. **Plaka paketi (opsiyonel, `plates_v1.zip`):** RodoSol motosiklet görüntüleri (köşe noktalarından `plate` kutusu) + RideSafe ve Roboflow plaka kırpmaları. Ana modelin `plate` başarısı yetersiz kalırsa ikinci aşama plaka detektörü için kullanılır.
+13. **OCR test paketi (`ocr_eval_v1.zip`):** RodoSol motosiklet test plakası kırpmaları + sentetik TR plakaları + metin etiketleri.
+14. **HELMET değerlendirme paketi (`helmet_mm_eval.zip`, opsiyonel):** Değerlendirme Colab'da yapılacaksa seçili klipler + motor düzeyi etiketler + açı etiketleri. Varsayılan olarak bu değerlendirme dizüstünde yapılır.
+
+### 13.4 Bölme (split) kuralları
+
+- Bölme **kare bazında değil, video/klip/kaynak bazında** yapılır. Aynı videodan kareler hem eğitimde hem testte olursa sonuçlar gerçekte olduğundan iyi çıkar (veri sızıntısı).
+- Varsayılan oranlar: eğitim %70, doğrulama %15, test %15.
+- Test bölmesindeki her RideSafe videosu için baskın açı manuel etiketlenir (`rear` / `front` / `mixed`). **Ana test sonucu `rear` alt kümesi üzerinden raporlanır.**
+- Eğitimde tüm açılar kullanılır (kask her açıdan görünür; daha fazla eğitim verisi).
+
+### 13.5 Kutu geometrisi uyumsuzluğu
+
+Bir kaynakta `helmet` / `no-helmet` kutusu kafa yerine **kişinin tamamını** kapsıyorsa:
+- Kutu `rider` olarak eşlenir.
+- Kafa kutusu, kafa tespiti yapabilen bir modelle (v1 veya kafa ön-etiket modeli) rider kutusunun üst bölgesinde aranarak üretilir; kask durumu kaynaktaki etiketten alınır.
+- Bu dönüşüm `manifest.json`'a not edilir.
+
+### 13.6 Sınıf eşleme tablosu
+
+| Kaynak sınıf | Hedef sınıf | Not |
+|---|---|---|
+| RideSafe `motorcycle` | `motorcycle` | |
+| RideSafe `rider` | `rider` | |
+| RideSafe `helmet` | `helmet` | Geometri kontrolü (13.5) |
+| RideSafe `no-helmet` | `no_helmet` | Geometri kontrolü (13.5) |
+| RideSafe `license plate` | `plate` | |
+| RideSafe poligonlar | – | Kullanılmaz |
+| Roboflow `with helmet` / `Helmet` | `helmet` | Geometri kontrolü |
+| Roboflow `without helmet` / `No Helmet` | `no_helmet` | Geometri kontrolü |
+| Roboflow `rider` / `motorcyclist` | `rider` | |
+| Roboflow `number plate` / `license_plate` / `licenseplate` | `plate` | |
+| COCO alt kümesi dışa aktarımı `bicycle` (**0**) | `bicycle` (1) | `datasets_raw/coco_subset` etiket ID'leri |
+| COCO alt kümesi dışa aktarımı `motorcycle` (**1**) | `motorcycle` (0) | `datasets_raw/coco_subset` etiket ID'leri |
+| Hazır COCO modeli `bicycle` (**1**) | `bicycle` (1) | Yalnızca ön-etiketleme (`yolo26s.pt`) |
+| Hazır COCO modeli `motorcycle` (**3**) | `motorcycle` (0) | Yalnızca ön-etiketleme (`yolo26s.pt`) |
+| COCO `person` (0, hazır model) | – | Kullanılmaz (yayaları da içerir) |
+| RodoSol plaka köşeleri | `plate` | Yalnızca plaka paketinde |
+| HELMET motor kutusu | – | Eğitime girmez; değerlendirme etiketi |
+
+> **İki ayrı COCO ID eşlemesi:** `datasets_raw/coco_subset` dışa aktarımı yeniden numaralandırılmıştır (0=`bicycle`, 1=`motorcycle`). Ön-etiketlemede kullanılan hazır COCO modeli (`models/pretrained/yolo26s.pt`) ise orijinal COCO ID'lerini kullanır (0=`person`, 1=`bicycle`, 3=`motorcycle`). Bu iki eşleme **ayrı konfigürasyon** olarak tutulur ve birbirinin yerine kullanılmaz.
+
+### 13.7 Boyut ve depolama bütçesi
+
+| Öğe | Yer | Yaklaşık boyut |
+|---|---|---|
+| RideSafe etiket zip'leri (4) | Dizüstü | 0,65 GB |
+| RideSafe videoset1 videoları | Dizüstü | 9,3 GB (+ açılmış hali ~9,3 GB; zip'ler sonra silinebilir) |
+| HELMET part 4 | Dizüstü | ~4 GB |
+| `helmet6_v1.zip` | Drive | Hedef ≤ 2–3 GB |
+| `helmet6_v2.zip` | Drive | Hedef ≤ 3–4 GB |
+| `runs/` (eğitim başına) | Drive | ~50–200 MB |
+| `weights/` | Drive | Model başına ~20–50 MB |
+
+> Ücretsiz Google Drive kotası 15 GB'tır (Gmail ve Fotoğraflar ile ortak). Bu yüzden **ham veri ve video Drive'a yüklenmez**; eski veri sürümlerinin zip'leri gerekmedikçe silinir. Kare örnekleme oranı (`every_n_frames`) ve JPEG kalitesi paket boyutunu ayarlamak için kullanılır.
+
+---
+
+## 14. Model Eğitimi (Google Colab + Drive)
+
+### 14.1 İş bölümü: dizüstü ve Colab
+
+| İş | Nerede | Neden |
+|---|---|---|
+| Ham veriyi indirme ve saklama | Dizüstü | Büyük dosyalar Drive kotasını aşar |
+| Dönüştürme, kare örnekleme, birleştirme, paketleme | Dizüstü (CPU) | GPU gerektirmez |
+| Ön-etiketleme (çıkarım) | Dizüstü (RTX 3050) — yavaş kalırsa Colab | Çıkarım 4 GB VRAM'de çalışır |
+| **Model eğitimi** | **Colab** | Dizüstü GPU eğitim için yetersiz |
+| Model değerlendirme (mAP, P, R) | Colab | Eğitimle aynı ortam |
+| Sistem seviyesi değerlendirme (HELMET) | Dizüstü | Edge hattının kendisi çalıştırılır |
+| OCR ince ayarı (opsiyonel) | Colab | GPU gerektirir |
+| Edge servis (çıkarım, OCR) | Dizüstü | Çalışma zamanı |
+
+### 14.2 Google Drive klasör yapısı
+
+```
+MyDrive/
+└── kask_ihlal/
+    ├── datasets/                         # yalnızca işlenmiş, sıkıştırılmış paketler
+    │   ├── helmet6_v1.zip
+    │   ├── helmet6_v2.zip
+    │   ├── plates_v1.zip                 # opsiyonel
+    │   └── ocr_eval_v1.zip
+    ├── runs/                             # Ultralytics çıktıları (project dizini)
+    │   └── detect/
+    │       ├── yolo26s_helmet6_v1_e100/
+    │       │   ├── weights/{best.pt,last.pt}
+    │       │   ├── args.yaml
+    │       │   ├── results.csv
+    │       │   └── *.png                 # karışıklık matrisi, PR eğrileri
+    │       └── yolo26s_helmet6_v2_e100/
+    ├── weights/
+    │   ├── pretrained/                   # yolo26n.pt, yolo26s.pt, (yolo11s.pt)
+    │   └── final/                        # onaylanmış modeller
+    │       ├── yolo26s-helmet6-v1.pt
+    │       ├── yolo26s-helmet6-v1.json   # metrikler + veri sürümü + parametreler
+    │       ├── yolo26s-helmet6-v2.pt
+    │       └── yolo26s-helmet6-v2.json
+    ├── reports/                          # değerlendirme çıktıları
+    │   ├── eval_yolo26s_helmet6_v2_test_rear.json
+    │   └── eval_yolo26s_helmet6_v2_test_all.json
+    └── notebooks/                        # repo'daki notebook'ların Colab kopyaları
+        ├── 01_train_detector.ipynb
+        ├── 02_evaluate_detector.ipynb
+        ├── 03_train_plate_detector.ipynb # opsiyonel
+        └── 04_ocr_finetune.ipynb         # opsiyonel
+```
+
+**Adlandırma kuralları**
+
+- Veri paketi: `<isim>_v<N>.zip` (örn. `helmet6_v2.zip`). Paket bir kez yüklendikten sonra **değiştirilmez**; değişiklik yeni sürüm demektir.
+- Eğitim çalışması: `<model>_<veri>_e<epoch>[_<not>]` (örn. `yolo26s_helmet6_v2_e100_img960`).
+- Onaylanmış model: `<model>-<veri>.pt` + aynı adlı `.json` (metrikler, veri sürümü, eğitim parametreleri, Ultralytics sürümü).
+- Notebook'ların asıl kaynağı **repo**dur (`ml/notebooks/`); Drive'daki kopyalar çalıştırma içindir.
+
+### 14.3 Colab oturum akışı
+
+Her eğitim notebook'u şu adımları izler:
+
+```python
+# 1) Drive'ı bağla ve GPU'yu kontrol et
+from google.colab import drive
+drive.mount('/content/drive')
+!nvidia-smi
+
+# 2) Sabit yollar
+DRIVE = '/content/drive/MyDrive/kask_ihlal'
+DATA_ZIP = f'{DRIVE}/datasets/helmet6_v2.zip'
+LOCAL = '/content/datasets/helmet6_v2'
+
+# 3) Bağımlılıklar (sürüm sabitlenir, requirements ile aynı)
+!pip -q install ultralytics==8.4.183
+
+# 4) Veriyi Colab'ın yerel diskine kopyala ve aç
+#    (Drive üzerinden binlerce küçük dosya okumak çok yavaştır)
+!mkdir -p /content/datasets
+!cp "{DATA_ZIP}" /content/datasets/
+!unzip -q /content/datasets/helmet6_v2.zip -d {LOCAL}
+
+# 5) data.yaml yolunu yerel klasöre göre yaz
+import yaml
+cfg = yaml.safe_load(open(f'{LOCAL}/data.yaml'))
+cfg['path'] = LOCAL
+yaml.safe_dump(cfg, open(f'{LOCAL}/data.yaml', 'w'))
+
+# 6) Eğitim: çıktılar doğrudan Drive'a yazılır (oturum kopsa da korunur)
+from ultralytics import YOLO
+model = YOLO(f'{DRIVE}/weights/pretrained/yolo26s.pt')
+model.train(
+    data=f'{LOCAL}/data.yaml',
+    imgsz=960, epochs=100, patience=20, batch=-1,
+    amp=True, cos_lr=True, close_mosaic=10, workers=2,
+    fliplr=0.5, flipud=0.0,
+    save_period=5,
+    project=f'{DRIVE}/runs/detect',
+    name='yolo26s_helmet6_v2_e100',
+)
+```
+
+**Oturum kesilirse (devam ettirme):**
+
+```python
+# Drive bağlanır, veri tekrar /content'e kopyalanır (adım 1–5), ardından:
+model = YOLO(f'{DRIVE}/runs/detect/yolo26s_helmet6_v2_e100/weights/last.pt')
+model.train(resume=True)
+```
+
+**Eğitim sonrası:**
+
+```python
+# Test bölmesinde değerlendirme, rapor Drive'a
+metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
+                    project=f'{DRIVE}/runs/detect', name='val_test_v2')
+
+# Onaylanan model weights/final'e kopyalanır (+ metrik json)
+!cp "{DRIVE}/runs/detect/yolo26s_helmet6_v2_e100/weights/best.pt" \
+    "{DRIVE}/weights/final/yolo26s-helmet6-v2.pt"
+```
+
+**Colab kuralları**
+
+- Veri **her oturumda** Drive'dan `/content`'e kopyalanıp açılır; eğitim yerel diskten okur.
+- Eğitim çıktıları (`project`) **Drive'a** yazılır; `save_period=5` ile ara ağırlıklar korunur.
+- Ultralytics sürümü sabitlenir ve `weights/final/*.json` içine yazılır (edge tarafında aynı sürüm kullanılır).
+- Rastgelelik için `seed=0` ve `deterministic=True` (varsayılan) korunur; tekrarlanabilirlik raporda belirtilir.
+- Ücretsiz Colab oturumu sınırlı süreli ve kesilebilir olduğundan uzun eğitimler `resume` ile parçalı yürütülebilir.
+
+### 14.4 Kask + araç detektörü — eğitim ayarları
+
+| Parametre | Değer | Not |
+|---|---|---|
+| Model | `yolo26s` | Ana model. `yolo26n` hız karşılaştırması için opsiyonel |
+| `imgsz` | 960 | Küçük nesneler (kafa, plaka) için. Karşılaştırma: 640 |
+| `epochs` / `patience` | 100 / 20 | Erken durdurma ile |
+| `batch` | -1 (otomatik) | Colab GPU belleğine göre ayarlanır |
+| `amp` | True | Karma hassasiyet |
+| `fliplr` | 0.5 | Yatay çevirme. Plaka metni ters döner ama `plate` tespiti için sorun değildir |
+| `flipud` | 0.0 | Dikey çevirme kullanılmaz |
+| `mosaic` / `close_mosaic` | varsayılan / 10 | Son 10 epoch mozaiksiz |
+
+**Eğitim sırası:**
+1. `yolo26s` + `helmet6_v1` → v1 modeli (ön-etiketleme için de kullanılır).
+2. `yolo26s` + `helmet6_v2` → v2 modeli (ana model).
+3. (Opsiyonel) `yolo11s` + `helmet6_v2` → karşılaştırma tablosu.
+4. (Opsiyonel) `imgsz=640` vs `960` karşılaştırması.
+
+### 14.5 Plaka ve OCR
+
+- Plaka tespiti ana modelin `plate` sınıfıyla yapılır.
+- RodoSol üzerindeki plaka recall'u yetersizse **ikinci aşama plaka detektörü** (motor kırpması üzerinde çalışan küçük bir `yolo26n`) `plates_v1.zip` ile Colab'da eğitilir (`03_train_plate_detector.ipynb`).
+- OCR hazır PP-OCRv6 ile başlar. Sentetik TR plakalarında karakter doğruluğu yetersizse tanıma modeli Colab'da ince ayarlanır (`04_ocr_finetune.ipynb`, opsiyonel).
+
+### 14.6 Modelin edge'e aktarılması
+
+1. Onaylanan `weights/final/yolo26s-helmet6-vN.pt` ve `.json` Drive'dan indirilir → repo'da `models/` klasörüne konur.
+2. `edge/config/*.yaml` içindeki `model.detector` yolu güncellenir.
+3. (Opsiyonel) Dizüstünde hız için ONNX veya TensorRT FP16'ya dışa aktarılır: `yolo export model=... format=engine half=True`.
+4. `models/README.md` dosyasına model adı, veri sürümü ve metrikler eklenir.
+
+---
+
+## 15. Değerlendirme ve Metrikler
+
+### 15.1 Model seviyesi (detektör) — Colab
+
+- Sınıf bazında ve ortalama **mAP@0.5**, **mAP@0.5:0.95**, **Precision**, **Recall**
+- Karışıklık matrisi (özellikle `helmet` ↔ `no_helmet` ve `motorcycle` ↔ `bicycle`)
+- **Arka açı test alt kümesi** ve tüm test kümesi ayrı ayrı raporlanır
+- Ön-etiketlenmiş sınıfların test kümesindeki etiket kalitesi ayrıca belirtilir (ön-etiketli veriyle ölçülen metrik kesin doğruluk değildir)
+
+### 15.2 Sistem seviyesi — dizüstü
+
+**HELMET klipleri** üzerinde edge karar hattı çalıştırılır ve motor düzeyindeki gerçek etiketlerle karşılaştırılır. **RideSafe-400 test videoları** da rider–motor ilişki etiketleri sayesinde aynı amaçla kullanılır.
+
+| Metrik | Tanım |
+|---|---|
+| İhlal Precision | Üretilen ihlallerin kaçı gerçekten ihlal |
+| İhlal Recall | Gerçek ihlallerin kaçı yakalandı |
+| Yanlış alarm oranı | İhlal olmayan motorlarda üretilen ihlal / toplam ihlal olmayan motor |
+| Kişi sayısı doğruluğu | `rider_count` gerçek değerle eşleşme oranı |
+| Kasksız sayısı doğruluğu | `violator_count` gerçek değerle eşleşme oranı |
+
+**Ablasyon:** Tek kare kararı vs. kayan pencere (farklı W/K değerleri). Bu tablo temporal kararın yanlış alarmı ne kadar azalttığını sayısal olarak gösterir.
+
+### 15.3 OCR seviyesi
+
+| Metrik | Veri |
+|---|---|
+| Plaka tam eşleşme oranı | RodoSol motosiklet test alt kümesi, sentetik TR plakaları |
+| Karakter doğruluğu | Aynı |
+| Tek kare OCR vs. çoklu kare uzlaşması | Uzlaşmanın katkısını gösteren ablasyon |
+| `plate_status` dağılımı | READ / UNREADABLE / NO_PLATE oranları |
+
+### 15.4 Performans — dizüstü
+
+- Uçtan uca FPS (kamera başına), tespit ve OCR süreleri
+- İhlal anından dashboard bildirimine kadar geçen süre
+- `.pt` vs ONNX/TensorRT FP16 hız karşılaştırması (opsiyonel)
+
+---
+
+## 16. Fonksiyonel Gereksinimler
+
+### Tespit ve karar
+
+| Kod | Gereksinim |
+|---|---|
+| FR-01 | Sistem RTSP kaynağından (veya video dosyasından) kare okuyabilmelidir |
+| FR-02 | Sistem her karede `motorcycle`, `bicycle`, `rider`, `helmet`, `no_helmet`, `plate` nesnelerini tespit etmelidir |
+| FR-03 | Sistem motosiklet, bisiklet ve rider nesnelerini kareler arasında takip etmeli ve track ID atamalıdır |
+| FR-04 | Sistem kafaları, rider'ları ve plakayı ilgili araca tekil olarak bağlamalıdır |
+| FR-05 | Sistem aracın türünü track boyunca çoğunluk oylamasıyla belirlemelidir |
+| FR-06 | Sistem bisikletler için ihlal üretmemelidir |
+| FR-07 | Sistem, motosiklete bağlı kafalardan en az biri kayan pencere kuralına göre kasksız ise kask ihlali üretmelidir |
+| FR-08 | Sistem her track için en fazla bir ihlal üretmelidir |
+| FR-09 | Sistem motosikletteki kişi sayısını ve kasksız kişi sayısını hesaplamalıdır |
+
+### Plaka
+
+| Kod | Gereksinim |
+|---|---|
+| FR-10 | Sistem ihlal üreten motosikletin plakasını birden fazla kareden okumalıdır |
+| FR-11 | Sistem iki satırlı plakanın satırlarını doğru sırada birleştirmelidir |
+| FR-12 | Sistem okumayı Türk plaka formatına göre doğrulamalı ve konuma göre karakter düzeltmesi yapmalıdır |
+| FR-13 | Sistem okumaları karakter bazlı, güven ağırlıklı oylama ile tek bir sonuca bağlamalıdır |
+| FR-14 | Sistem plaka durumunu `READ`, `UNREADABLE` veya `NO_PLATE` olarak belirlemeli; son iki durumda ihlali manuel incelemeye işaretlemelidir |
+
+### Kanıt ve olay
+
+| Kod | Gereksinim |
+|---|---|
+| FR-15 | Sistem son birkaç saniyeyi yalnızca bellekte tutmalı, ihlal yoksa hiçbir görüntüyü diske yazmamalıdır |
+| FR-16 | Sistem ihlal anında orijinal görüntü, analiz görüntüsü, plaka kırpması, kısa video ve manifest içeren kanıt paketi oluşturmalıdır |
+| FR-17 | Sistem her kanıt dosyası için SHA-256 hash üretmeli; backend bu hash'i doğrulayıp saklamalıdır |
+| FR-18 | Edge servis backend'e ulaşamadığında paketi yerelde bekletmeli ve tekrar denemelidir |
+| FR-19 | Backend aynı olay paketinin tekrar gönderilmesinde yinelenen kayıt oluşturmamalıdır |
+
+### Backend ve güvenlik
+
+| Kod | Gereksinim |
+|---|---|
+| FR-20 | Kullanıcılar e-posta ve parola ile giriş yapabilmelidir |
+| FR-21 | Sistem Admin, Operator ve Auditor rollerine göre erişimi kısıtlamalıdır (bkz. 9.2) |
+| FR-22 | Kameralar backend'e yalnızca kendilerine ait API anahtarıyla veri gönderebilmelidir |
+| FR-23 | Admin ihlali gerekçe girerek silebilmeli; silme soft delete olmalıdır |
+| FR-24 | Sistem kritik işlemleri ve kanıt erişimlerini değiştirilemez audit log'a yazmalıdır |
+| FR-25 | Sistem saklama süresi dolan kanıtları zamanlanmış görevle temizlemelidir |
+| FR-26 | Admin manuel inceleme ile ihlali onaylayabilmeli, reddedebilmeli ve plakayı düzeltebilmelidir |
+| FR-27 | Auditor bir kanıt dosyasının bütünlüğünü (hash) doğrulatabilmelidir |
+
+### Arayüz
+
+| Kod | Gereksinim |
+|---|---|
+| FR-28 | Arayüz seçilen kameranın işlenmiş canlı görüntüsünü göstermelidir |
+| FR-29 | Yeni ihlal sayfa yenilenmeden bildirim olarak görünmelidir |
+| FR-30 | Kullanıcı ihlalleri tarih, kamera, plaka durumu ve inceleme durumuna göre filtreleyebilmelidir |
+| FR-31 | Kullanıcı ihlal detayında tüm kanıtları görebilmelidir |
+| FR-32 | Kullanıcı plaka numarasıyla o plakanın geçmiş ihlallerini arayabilmelidir |
+| FR-33 | Dashboard günlük motosiklet sayısı, ihlal oranı, OCR başarı oranı ve saatlere göre ihlal dağılımını göstermelidir |
+| FR-34 | Sistem birden fazla kamerayı tek merkezde yönetebilmeli ve çevrimiçi durumlarını göstermelidir |
+
+### Model geliştirme
+
+| Kod | Gereksinim |
+|---|---|
+| FR-35 | Ham veri setleri script'lerle 6 sınıflı YOLO formatına dönüştürülebilmelidir |
+| FR-36 | Eksik sınıflar ön-etiketleme script'iyle, mevcut etiketlere dokunmadan doldurulabilmelidir |
+| FR-37 | İşlenmiş veri seti sürümlü bir zip paketi ve manifest olarak üretilebilmelidir |
+| FR-38 | Eğitim Colab notebook'u Drive'daki paketi kullanarak eğitimi başlatabilmeli ve kesintiden sonra devam ettirebilmelidir |
+| FR-39 | Sistem seviyesi değerlendirme script'i HELMET ve RideSafe test videolarında 15.2 metriklerini üretebilmelidir |
+
+### Opsiyonel
+
+| Kod | Gereksinim |
+|---|---|
+| FR-O1 | Sistem kamera kalibrasyonu (homografi) ile motosikletin tahmini hızını hesaplayabilir |
+| FR-O2 | Sistem kafaların konumuna göre sürücü / yolcu tahmini yapabilir |
+
+---
+
+## 17. Fonksiyonel Olmayan Gereksinimler
+
+| Kod | Gereksinim |
+|---|---|
+| NFR-01 | **Performans:** Dizüstü RTX 3050 (4 GB) üzerinde kamera başına en az ~10 FPS işlem hedeflenir; ölçülüp raporlanır |
+| NFR-02 | **Gecikme:** İhlal, track kapanışından itibaren birkaç saniye içinde dashboard'a düşer |
+| NFR-03 | **Gizlilik:** İhlal dışı görüntü kalıcı olarak saklanmaz |
+| NFR-04 | **Güvenlik:** Parolalar bcrypt ile saklanır; tüm API'ler JWT veya kamera anahtarı ister; kanıt dosyaları yetkisiz erişime kapalıdır |
+| NFR-05 | **Denetlenebilirlik:** Kanıt hash'leri ve audit log ile her kayıt geriye dönük doğrulanabilir |
+| NFR-06 | **Dayanıklılık:** Ağ kesintisinde ihlal kaybolmaz (outbox); kamera kopmasında servis yeniden bağlanır |
+| NFR-07 | **Genişletilebilirlik:** Yeni ihlal türleri ortak kural arayüzüyle eklenebilir |
+| NFR-08 | **Taşınabilirlik:** Sunucu bileşenleri Docker Compose ile tek komutla ayağa kalkar |
+| NFR-09 | **Yapılandırılabilirlik:** Tüm eşikler ve süreler konfigürasyondan değiştirilebilir |
+| NFR-10 | **Tekrarlanabilirlik:** Veri hazırlama script'lerle yapılır; veri paketleri sürümlü ve değişmezdir; eğitim parametreleri, kütüphane sürümleri ve metrikler kayıt altındadır |
+| NFR-11 | **Eğitim dayanıklılığı:** Colab oturumu kesildiğinde eğitim kaybolmaz; Drive'daki `last.pt` ile devam eder |
+| NFR-12 | **Depolama verimliliği:** Drive'a yalnızca işlenmiş paketler yüklenir; toplam kullanım ücretsiz kota içinde tutulur |
+
+---
+
+## 18. Konfigürasyon Parametreleri
+
+### 18.1 Edge (`edge/config/cam01.yaml`)
+
+```yaml
+camera:
+  id: CAM-01
+  source: rtsp://localhost:8554/cam01
+  backend_url: http://localhost:3000/api/v1
+  api_key: ${CAM01_API_KEY}
+  target_fps: 15
+
+model:
+  detector: models/yolo26s-helmet6-v2.pt
+  imgsz: 960
+  half: true
+  det_conf: 0.25
+  tracker: bytetrack.yaml
+
+association:
+  rider_motor_overlap_min: 0.30
+  head_up_expand_ratio: 1.5
+
+decision:
+  window_frames: 7          # W
+  min_positive_frames: 5    # K
+  head_count_conf: 0.25           # kafa sayımı eşiği (rider_count, no_helmet_count); varsayılan = det_conf
+  no_helmet_mean_conf_min: 0.60   # pozitif karelerdeki no_helmet güven ortalaması alt sınırı
+  vehicle_class_ratio: 0.70
+
+ocr:
+  device: cpu
+  det_model: PP-OCRv6_small_det
+  rec_model: PP-OCRv6_small_rec
+  best_n_crops: 8
+  consensus_conf_min: 0.70
+
+evidence:
+  buffer_seconds: 4
+  post_event_seconds: 2
+  output_dir: evidence_tmp/
+  outbox_dir: outbox/
+
+stream:
+  enabled: true
+  port: 8001
+  width: 960
+  fps: 10
+
+speed_estimation:
+  enabled: false
+  image_points: []     # 4 nokta [x, y]
+  world_points_m: []   # 4 nokta [x, y] metre
+```
+
+### 18.2 Veri hazırlama (`ml/configs/prep.yaml`)
+
+```yaml
+raw_root: datasets_raw
+out_root: ml/datasets
+frame_sampling:
+  every_n_frames: 10        # video FPS'ine göre ~2-3 FPS hedeflenir
+  max_long_side: 1280
+  jpeg_quality: 90
+  max_empty_ratio: 0.10
+prelabel:
+  coco_model: models/pretrained/yolo26s.pt
+  v1_model: models/yolo26s-helmet6-v1.pt
+  conf_min: 0.50
+  iou_dedup: 0.50
+  review_samples: 50
+split:
+  train: 0.70
+  val: 0.15
+  test: 0.15
+  by: video                 # video | source
+  seed: 0
+```
+
+### 18.3 Eğitim (`ml/configs/train_detector.yaml`)
+
+```yaml
+drive_root: /content/drive/MyDrive/kask_ihlal
+dataset_zip: datasets/helmet6_v2.zip
+pretrained: weights/pretrained/yolo26s.pt
+run_name: yolo26s_helmet6_v2_e100
+ultralytics_version: "8.4.183"
+train:
+  imgsz: 960
+  epochs: 100
+  patience: 20
+  batch: -1
+  amp: true
+  cos_lr: true
+  close_mosaic: 10
+  fliplr: 0.5
+  flipud: 0.0
+  save_period: 5
+  seed: 0
+```
+
+### 18.4 Backend (`.env`)
+
+```env
+DATABASE_URL=postgresql://app:app@localhost:5432/traffic
+JWT_SECRET=change-me
+JWT_EXPIRES_IN=8h
+STORAGE_DRIVER=local          # local | minio
+STORAGE_PATH=./storage/evidence
+RETENTION_DAYS=30
+RETENTION_MODE=purge_files    # purge_files | anonymize | delete
+CORS_ORIGIN=http://localhost:5173
+```
+
+### 18.5 Frontend (`.env`)
+
+```env
+VITE_API_URL=http://localhost:3000/api/v1
+VITE_WS_URL=http://localhost:3000
+```
+
+---
+
+## 19. Repo ve Klasör Yapısı
+
+```
+görüntü_isleme_proje/
+├── README.md
+├── docs/
+│   ├── PROJE.md                     # bu doküman
+│   └── PLAN.md                      # planlama (ayrı dosya)
+├── datasets_raw/                    # (git dışı) ham veri setleri — bkz. 13.2
+├── ml/
+│   ├── datasets/                    # (git dışı) işlenmiş YOLO veri setleri ve zip'ler
+│   ├── configs/
+│   │   ├── prep.yaml
+│   │   └── train_detector.yaml
+│   ├── scripts/
+│   │   ├── convert_ridesafe.py          # CVAT video XML → YOLO + associations.json
+│   │   ├── extract_frames.py            # videolardan kare örnekleme
+│   │   ├── convert_roboflow.py          # Roboflow setleri → sınıf eşleme
+│   │   ├── convert_coco_subset.py       # COCO alt kümesi → sınıf eşleme
+│   │   ├── convert_helmet_mm.py         # HELMET → değerlendirme etiketleri
+│   │   ├── convert_rodosol.py           # RodoSol köşeleri → plate kutusu, OCR metinleri
+│   │   ├── prelabel.py                  # eksik sınıfları ön-etiketleme (COCO / v1 modeli)
+│   │   ├── visualize_samples.py         # geometri ve ön-etiket kontrolü
+│   │   ├── merge_datasets.py            # birleştirme + tekrar temizliği + split
+│   │   ├── package_dataset.py           # zip + data.yaml + manifest.json
+│   │   └── synth_tr_plates.py           # sentetik Türk motosiklet plakası
+│   ├── notebooks/                   # Colab notebook'larının asıl kaynağı
+│   │   ├── 01_train_detector.ipynb
+│   │   ├── 02_evaluate_detector.ipynb
+│   │   ├── 03_train_plate_detector.ipynb   # opsiyonel
+│   │   └── 04_ocr_finetune.ipynb           # opsiyonel
+│   └── evaluate/
+│       ├── eval_system.py           # HELMET + RideSafe sistem seviyesi (15.2)
+│       └── eval_ocr.py              # OCR metrikleri (15.3)
+├── models/                          # (git dışı) Drive'dan indirilen ağırlıklar
+│   ├── pretrained/                  # yolo26n.pt, yolo26s.pt
+│   └── README.md                    # model adı, veri sürümü, metrikler
+├── edge/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── capture.py
+│   │   ├── detector.py
+│   │   ├── association.py
+│   │   ├── track_state.py
+│   │   ├── rules/{base.py, helmet_rule.py}
+│   │   ├── ocr/{worker.py, preprocess.py, plate_format.py, consensus.py}
+│   │   ├── evidence/{ring_buffer.py, packager.py, uploader.py}
+│   │   ├── stream.py
+│   │   └── speed.py                 # opsiyonel
+│   ├── config/
+│   ├── tests/
+│   └── requirements.txt
+├── backend/
+│   ├── src/
+│   │   ├── auth/ users/ cameras/ ingest/ violations/
+│   │   ├── evidence/ search/ stats/ audit/ realtime/ retention/
+│   │   └── main.ts
+│   ├── prisma/schema.prisma
+│   └── test/
+├── frontend/
+│   └── src/{pages, components, api, hooks, socket}/, main.tsx
+└── infra/
+    ├── docker-compose.yml           # postgres, backend, frontend, mediamtx, (minio)
+    ├── mediamtx.yml
+    └── scripts/
+        ├── publish_video.sh
+        └── publish_video.ps1
+```
+
+`.gitignore` en az şunları içerir: `datasets_raw/`, `ml/datasets/`, `models/**/*.pt`, `models/**/*.engine`, `models/**/*.onnx`, `edge/evidence_tmp/`, `edge/outbox/`, `backend/storage/`, `.env`, `node_modules/`, `__pycache__/`, `runs/`.
+
+---
+
+## 20. Geliştirme ve Test Ortamı
+
+### 20.1 Kamera simülasyonu
+
+```bash
+ffmpeg -re -stream_loop -1 -i samples/cam01.mp4 -c copy -f rtsp rtsp://localhost:8554/cam01
+ffmpeg -re -stream_loop -1 -i samples/cam02.mp4 -c copy -f rtsp rtsp://localhost:8554/cam02
+```
+
+Örnek videolar olarak RideSafe-400 test videoları ve HELMET klipleri kullanılabilir (eğitimde kullanılmamış olanlar). Çoklu kamera senaryosu iki video ile simüle edilir; edge servis her kamera için ayrı süreç çalıştırır.
+
+### 20.2 Test türleri
+
+| Tür | Kapsam |
+|---|---|
+| Birim test (Python, pytest) | `plate_format`, `consensus`, `association`, `helmet_rule`, `ring_buffer`, `convert_ridesafe`, `prelabel` (mevcut etiketlere dokunmama) |
+| Birim test (NestJS, Jest) | RBAC guard'ları, ingest doğrulaması (hash, idempotency), soft delete |
+| Entegrasyon | Edge → Backend → Socket.IO → Frontend uçtan uca akış |
+| Senaryo testleri | Tek kişi kasklı (ihlal yok), tek kişi kasksız, 2 kişi 1 kasksız, 3 kişi, bisikletli kasksız (ihlal yok), plakasız motor (`NO_PLATE`), okunamayan plaka (`UNREADABLE`), yan yana iki motor |
+| Notebook testi | `01_train_detector.ipynb` küçük bir alt kümeyle (`fraction=0.05`, `epochs=1`) uçtan uca çalıştırılır |
+
+### 20.3 Ortamlar
+
+| Ortam | Bileşenler |
+|---|---|
+| Dizüstü (Windows, RTX 3050 4 GB) | Edge servis (host), veri hazırlama, ön-etiketleme, sistem değerlendirmesi, Docker Compose (PostgreSQL, backend, frontend, MediaMTX) |
+| Google Colab | Eğitim, model değerlendirmesi, opsiyonel OCR ince ayarı |
+| Google Drive | `kask_ihlal/` klasörü (bkz. 14.2) |
+
+Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** çalıştırılır.
+
+---
+
+## 21. Bilinen Kısıtlar ve Riskler
+
+| Kısıt / Risk | Etki | Önlem |
+|---|---|---|
+| Türk motosiklet kask+plaka veri seti yok | Türkiye koşullarında başarı düşebilir | Çeşitli ülkelerden veri, sentetik TR plakası; raporda "domain shift" olarak tartışılır |
+| RideSafe Hindistan dashcam verisi | Kamera açısı/yüksekliği sabit trafik kamerasından farklı | Açı etiketli test alt kümesi; HELMET ile sabit kamera değerlendirmesi |
+| AI City Track 5 erişilemiyor | En bilinen benchmark kullanılamıyor | RideSafe-400 ana veri; AI City kullanılmıyor |
+| Ön-etiketleme hataları | Yanlış etiketler modeli bozabilir | Yalnızca eksik sınıflar, güven eşiği, örnekleme kontrolü, manifest kaydı |
+| Etiket geometrisi farklılıkları | Karışık kutu boyutları | Görsel kontrol + 13.5 dönüşümü |
+| Video karelerinden veri sızıntısı | Gerçekte olduğundan iyi metrikler | Video/klip bazlı bölme |
+| Yolcu ve kasksız örnek azlığı | Düşük recall | Augmentation, örnekleme ağırlığı; raporda kısıt |
+| Arkadan bakışta yolcu sürücüyü kapatır | Kişi sayısı eksik hesaplanabilir | Pencerede maksimum; görünen kasksız kişi yeterli |
+| Küçük ve iki satırlı plaka | OCR başarısı düşebilir | En iyi kare seçimi, iyileştirme, format kuralları, uzlaşma, `UNREADABLE` durumu |
+| Colab oturum süresi sınırlı / kesilebilir | Eğitim yarıda kalır | Çıktılar Drive'a, `save_period`, `resume=True` |
+| Colab GPU türü garanti değil | Eğitim süresi değişir | `batch=-1`; gerekirse `imgsz=640` veya `yolo26n` |
+| Drive kotası (ücretsiz 15 GB) | Yer yetmeyebilir | Ham veri yüklenmez; kare örnekleme ve JPEG kalitesi ile paket boyutu kontrolü; eski sürümler silinir |
+| Drive'dan küçük dosya okuma yavaş | Eğitim çok yavaşlar | Zip → `/content` kopyala → aç |
+| Dizüstü 4 GB VRAM'de çıkarım hızı | FPS düşebilir | `imgsz=640`, FP16, TensorRT; OCR CPU'da |
+| HELMET indirmesi çok yavaş | Değerlendirme verisi sınırlı | Mevcut parçalar yeterli; RideSafe test videoları ek değerlendirme |
+| RideSafe lisansı ticari değil (CC BY-NC-SA) | Ticari kullanım yasak | Ders projesi kapsamında uygun; atıf yapılır |
+
+---
+
+## 22. Karar Günlüğü
+
+| # | Konu | İlk tasarım | Güncel karar | Gerekçe |
+|---|---|---|---|---|
+| 1 | Kamera açısı | Belirtilmemişti | Motosikletler **arkadan** görülür | Türkiye'de motosiklet plakası sadece arkada |
+| 2 | Sınıflar | helmet, no_helmet, head, motorcycle, person | motorcycle, **bicycle**, **rider**, helmet, no_helmet, **plate** | `head` çakışıyordu, `person` yayaları yakalıyordu, `plate` eksikti, bisiklet ayrımı gerekti |
+| 3 | Temporal karar | Ardışık 5 karenin tamamı | Kayan pencere (7 karenin ≥5'i) + track başına tek ihlal | Kare kaçırma toleransı; çoklu kaydın önlenmesi |
+| 4 | Yanlış alarm hedefi | "Sıfıra indirmek" | "En aza indirmek" ve ölçmek | Ölçülebilir hedef |
+| 5 | OCR uzlaşması | En yüksek güvenli ortak karar | İki satır birleştirme + TR regex + konuma göre düzeltme + **karakter bazlı** oylama | İki satırlı plaka, karakter karışmaları |
+| 6 | Backend | NestJS / .NET Core | **NestJS** + Socket.IO | Socket.IO ile doğal uyum |
+| 7 | Canlı görüntü | Belirtilmemişti | Python **MJPEG**, frontend `<img>` | Görüntüyü WebSocket ile taşımak ağır |
+| 8 | Kanıt iletimi | JSON evidence package | Multipart (metadata + dosyalar) | Base64 JSON verimsiz |
+| 9 | Kısa video | Belirtilmemişti | **RAM ring buffer** | Sürekli kayıt olmadan olay öncesi video |
+| 10 | Plaka arama | İhlaller **ve geçiş kayıtları** | Sadece **geçmiş ihlaller** | Gizlilik ilkesiyle çelişki |
+| 11 | Kanıt bütünlüğü | Belirtilmemişti | SHA-256 hash | "Denetlenebilir kanıt" iddiasının karşılığı |
+| 12 | Admin silme | Silebilir/düzenleyebilir | Soft delete + audit log | Silinen kayıt denetlenemez |
+| 13 | Yüz bulanıklaştırma | – | **Şimdilik yok** | Kullanıcı kararı |
+| 14 | Çok kişili motor | Sadece sürücü | Sürücü + tüm yolcular; karar birimi motosiklet | Yolcular için de kask zorunlu |
+| 15 | Bisiklet | Belirtilmemişti | `bicycle` sınıfı; tespit edilir, ihlal üretilmez | Plakaya göre ayrım güvenilmez |
+| 16 | Plakasız motor | Belirtilmemişti | İhlal + `NO_PLATE` + manuel inceleme | Plaka yokluğu araç türünü belirlemez |
+| 17 | Hız tahmini | Ar-Ge özelliği | **Opsiyonel** | Ana teslim buna bağlı değil |
+| 18 | Model | YOLO | **YOLO26s** (+ opsiyonel YOLO11 karşılaştırması) | Güncel, küçük nesnelerde iyileştirilmiş |
+| 19 | Kendi veri | – | Kendi video çekimi **yok** | Kullanıcı kısıtı |
+| 20 | HELMET'in rolü | Ana kask eğitimi | **Sadece sistem seviyesi değerlendirme** | Etiketler motor düzeyinde, kafa kutusu yok, plaka okunamaz |
+| 21 | Bisiklet ön-etiketleme | HELMET karelerine uygulanacaktı | **RideSafe ve Roboflow** karelerine uygulanır (COCO `yolo26s.pt`) | HELMET artık eğitime girmiyor; asıl etiketsiz bisiklet sorunu eğitim setlerinde |
+| 22 | Açı filtresi | Arka açılı kareler filtrelenir | Eğitimde tüm açılar; değerlendirmede **arka açı esas** | Kask her açıdan görünür; daha fazla eğitim verisi |
+| 23 | Kaggle HelmetViolations | Önerilmişti | Kullanılmaz | Top-view çekim |
+| 24 | Canlı açık kameralar | Fikir | Sadece opsiyonel demo | Düşük kalite, kullanım koşulları |
+| 25 | AI City Track 5 | Ana kask eğitim verisi | **Kullanılmıyor** | Serbest erişimden kaldırıldı, indirme sayfası şifreli |
+| 26 | Ana kask verisi | AI City | **RideSafe-400** | Erişilebilir, sınıfları örtüşüyor, rider–motor ilişkisi ve 1/2/3 kişi bilgisi var |
+| 27 | **Eğitim ortamı** | Dizüstü RTX 3050 | **Google Colab** | 4 GB VRAM eğitim için yetersiz |
+| 28 | **Eğitim depolaması** | Yerel | **Google Drive** `kask_ihlal/` (datasets, runs, weights, reports, notebooks) | Oturumlar arası kalıcılık, yedek |
+| 29 | Veri hazırlama yeri | Belirtilmemişti | **Dizüstü**; Drive'a yalnızca işlenmiş zip | Drive kotası ve yükleme süresi |
+| 30 | Colab veri okuma | – | Zip'i `/content`'e kopyala ve aç | Drive'dan küçük dosya okuma çok yavaş |
+| 31 | Veri sürümleme | – | Değişmez, sürümlü paketler (`helmet6_vN.zip` + manifest) | Tekrarlanabilirlik |
+| 32 | Ön-etiketleme stratejisi | Tek adım | **İteratif:** v1 (RideSafe) → v1 modeliyle eksik sınıfları doldur → v2 | Eksik etiketli kaynakları güvenle eklemek |
+| 33 | Edge'de OCR cihazı | Belirtilmemişti | **CPU** | 4 GB VRAM YOLO'ya; PaddlePaddle–CUDA uyumluluk riski |
+| 34 | Ana test sonucu | – | RideSafe test videolarının **arka açı** alt kümesi + HELMET sistem değerlendirmesi | Gerçek kullanım senaryosunu temsil eder |
+| 35 | HELMET parçaları | "En az part 7" | **Yalnızca part 4** (140 klip); bozuk/eksik part 1–3 silindi | Elde sağlam olan tek parça; değerlendirme için yeterli |
+| 36 | RideSafe kapsamı ve bölme | 4 videoset, resmi bölme | Şimdilik **yalnızca videoset1** (100 video); video bazında %70/%15/%15, seed 0, `ml/configs/ridesafe_split.json` | Diğer videosetlerin videoları indirilmedi; resmi video→bölme listesi yok |
+| 37 | COCO ID eşlemeleri | Tek "COCO ID" varsayımı | Alt küme dışa aktarımı (0=bicycle, 1=motorcycle) ve hazır COCO modeli (1=bicycle, 3=motorcycle) **ayrı konfigürasyon** | Dışa aktarım yeniden numaralandırılmış; karışırsa sınıflar ters eşlenir |
+| 38 | Kafa sayımı / güven eşiği | Tek `no_helmet_conf_min` | `head_count_conf` (sayım, varsayılan = `det_conf`) + `no_helmet_mean_conf_min` (ortalama, 0.60) | Tek eşikle ortalama koşulu anlamsızlaşıyordu |
+| 39 | OCR düzeltme ve uzlaşma sırası | Örnek, düzeltmeyle çelişiyordu | Önce konuma göre düzeltme, sonra uzlaşma; 7.6 örneği ve güveni formülle yeniden hesaplandı | 7.1 ile tutarlılık; testler formülü esas alır |
+| 40 | Ultralytics sürümü | `<sabit_sürüm>` | **8.4.183** (edge, Colab ve `weights/final/*.json`) | Dizüstünde kurulu, YOLO26 destekli; ağırlık uyumu |
+
+---
+
+## 23. Kaynaklar
+
+**Veri setleri**
+- RideSafe-400 (Hugging Face): https://huggingface.co/datasets/6619-yogesh/RideSafe-400
+- DashCop proje sayfası: https://dash-cop.github.io/
+- HELMET dataset (OSF): https://osf.io/4pwj8/
+- RodoSol-ALPR: https://github.com/raysonlaroca/rodosol-alpr-dataset
+- COCO: https://cocodataset.org
+- Roboflow — Motorcycle Helmet and License plate detection: https://universe.roboflow.com/object-detection-helmetslicense/motorcycle-helmet-and-license-plate-detection
+- Roboflow — Helmet Detection and Number Plate Detection: https://universe.roboflow.com/helmetdetection-and-numberplatedetection/helmet-detection-and-number-plate-detection-gqppa
+- Roboflow — Helmet, Rider, ANPR Detection: https://universe.roboflow.com/onlytusik/helmet-rider-anpr-detection
+- (Opsiyonel) EdgeVision Dataset: https://data.mendeley.com/datasets/j82bnw7gsr/1
+- (Opsiyonel) Roboflow — Triple Ride Detection: https://universe.roboflow.com/harshas-workspace/triple-ride-detection
+
+**Makaleler**
+- *DashCop: Automated E-ticket Generation for Two-Wheeler Traffic Violations Using Dashcam Videos* (WACV 2025). https://arxiv.org/abs/2503.00428
+- Lin, Deng, Albers, Siebert (2020). *Helmet Use Detection of Tracked Motorcycles Using CNN-Based Multi-Task Learning.* IEEE Access. https://doi.org/10.1109/ACCESS.2020.3021357
+- Siebert, Lin (2020). *Detecting motorcycle helmet use with deep learning.* https://arxiv.org/abs/1910.13232
+- Laroca et al. (2022). *On the Cross-dataset Generalization in License Plate Recognition* (RodoSol-ALPR). https://arxiv.org/abs/2201.00267
+- Sapkota, Karkee. *Ultralytics YOLO Evolution: YOLO26, YOLO11, YOLOv8, YOLOv5.* https://arxiv.org/abs/2510.09653
+- *PP-OCRv6* teknik raporu. https://arxiv.org/abs/2606.13108
+
+**Araçlar ve dokümantasyon**
+- Ultralytics (YOLO26, eğitim, resume): https://docs.ultralytics.com
+- Google Colab: https://colab.research.google.com
+- PaddleOCR / PP-OCRv6: https://www.paddleocr.ai
+- NestJS: https://docs.nestjs.com — WebSockets: https://docs.nestjs.com/websockets/gateways
+- Prisma: https://www.prisma.io/docs
+- MediaMTX: https://github.com/bluenviron/mediamtx
+- Hugging Face Hub (`snapshot_download`): https://huggingface.co/docs/huggingface_hub
+
+**Mevzuat**
+- 2918 sayılı Karayolları Trafik Kanunu, m.78 (koruma başlığı)
+- Karayolları Trafik Yönetmeliği, m.150 ve ek 1 sayılı cetvel (sürücü ve yolcu koruyucu tertibatı)
