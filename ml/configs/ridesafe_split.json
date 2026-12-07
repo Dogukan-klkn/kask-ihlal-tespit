@@ -1,0 +1,422 @@
+{
+  "by": "video",
+  "seed": 0,
+  "ratios": {
+    "train": 0.7,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "videosets": {
+    "videoset1": {
+      "n_videos": 100
+    }
+  },
+  "videos": {
+    "20211109123408_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211109124006_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211109131553_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109132649_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109135641_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211109140538_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109140637_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109141435_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211109141933_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109142331_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211109143228_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109144125_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109144523_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109144722_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211109145121_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109145519_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109151213_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109152409_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211109154003_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109154302_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109154401_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109155059_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109155158_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109155258_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211109155657_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211109160055_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109160553_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211109162347_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211109172724_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125080959_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125081058_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125081257_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125081556_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125081656_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125081756_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125081855_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125081955_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211125082652_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125083150_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125083350_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125083549_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125084844_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125085043_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125091833_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125092032_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125113259_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125113757_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125114255_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125115152_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125115351_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211125115550_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125121045_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125125221_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125130614_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125131511_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125132408_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125132806_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125133603_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125134600_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125140253_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211125140353_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125141051_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125141349_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125141449_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125141648_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125142943_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125143342_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125144538_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125144637_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125144836_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125145036_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125145833_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211125150331_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20211125150729_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125151128_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20211125152124_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125153718_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20211125154117_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824142116_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824143012_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824143311_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20220824143510_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824143610_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824143710_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824144008_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824144108_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824144307_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824144407_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824155045_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20220824160241_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20221010121909_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20221010122208_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20221010143306_0060": {
+      "videoset": "videoset1",
+      "split": "test"
+    },
+    "20221010144502_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20221017120647_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20221017121145_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    },
+    "20221119143543_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20221119153950_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20221119161855_0060": {
+      "videoset": "videoset1",
+      "split": "val"
+    },
+    "20221119170656_0060": {
+      "videoset": "videoset1",
+      "split": "train"
+    }
+  },
+  "summary": {
+    "train": 70,
+    "val": 15,
+    "test": 15
+  },
+  "script_version": "1.0.0"
+}
