@@ -126,9 +126,10 @@ def main() -> None:
             csv.DictWriter(f, fieldnames=fields).writeheader()
 
     todo = [v for v in split["videos"] if not (done_dir / v).exists()]
+    n_done = len(split["videos"]) - len(todo)
     if args.limit:
         todo = todo[: args.limit]
-    print(f"{len(todo)} videos to process ({len(split['videos']) - len(todo)} already done)")
+    print(f"{len(todo)} videos to process ({n_done} already done)")
     for i, video in enumerate(todo, 1):
         if video not in idx:
             fail(f"Video {video} is in the split file but not in any video zip")
