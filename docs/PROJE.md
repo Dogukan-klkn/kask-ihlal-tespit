@@ -1426,7 +1426,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 36 | RideSafe kapsamı ve bölme | 4 videoset, resmi bölme | Şimdilik **yalnızca videoset1** (100 video); video bazında %70/%15/%15, seed 0, `ml/configs/ridesafe_split.json` | Diğer videosetlerin videoları indirilmedi; resmi video→bölme listesi yok |
 | 37 | COCO ID eşlemeleri | Tek "COCO ID" varsayımı | Alt küme dışa aktarımı (0=bicycle, 1=motorcycle) ve hazır COCO modeli (1=bicycle, 3=motorcycle) **ayrı konfigürasyon** | Dışa aktarım yeniden numaralandırılmış; karışırsa sınıflar ters eşlenir |
 | 38 | Kafa sayımı / güven eşiği | Tek `no_helmet_conf_min` | `head_count_conf` (sayım, varsayılan = `det_conf`) + `no_helmet_mean_conf_min` (ortalama, 0.60) | Tek eşikle ortalama koşulu anlamsızlaşıyordu |
-| 39 | OCR düzeltme ve uzlaşma sırası | Örnek, düzeltmeyle çelişiyordu | Önce konuma göre düzeltme, sonra uzlaşma; 7.6 örneği ve güveni formülle yeniden hesaplandı | 7.1 ile tutarlılık; testler formülü esas alır |
+| 39 | OCR düzeltme ve uzlaşma sırası | Örnek, düzeltmeyle çelişiyordu | Önce konuma göre düzeltme, sonra uzlaşma; 7.6 örneği ve güveni formülle yeniden hesaplandı, 8.3 manifest örneği de aynı değerlere çekildi (`34ARC12`, 0.96) | 7.1 ile tutarlılık; testler formülü esas alır |
 | 40 | Ultralytics sürümü | `<sabit_sürüm>` | **8.4.183** (edge, Colab ve `weights/final/*.json`) | Dizüstünde kurulu, YOLO26 destekli; ağırlık uyumu |
 
 ---
