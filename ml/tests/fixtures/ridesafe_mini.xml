@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimal synthetic CVAT-for-video 1.1 file mimicking the RideSafe-400 structure. -->
+<annotations>
+  <version>1.1</version>
+  <meta>
+    <job>
+      <size>4</size>
+      <mode>interpolation</mode>
+      <start_frame>0</start_frame>
+      <stop_frame>15</stop_frame>
+      <frame_filter>step=5</frame_filter>
+    </job>
+    <original_size>
+      <width>1000</width>
+      <height>500</height>
+    </original_size>
+  </meta>
+  <track id="0" label="motorcycle" source="manual">
+    <box frame="0" keyframe="1" outside="0" occluded="0" xtl="100" ytl="200" xbr="200" ybr="400" z_order="0">
+      <attribute name="motor_track_id">77</attribute>
+    </box>
+    <box frame="5" keyframe="1" outside="1" occluded="0" xtl="100" ytl="200" xbr="200" ybr="400" z_order="0">
+      <attribute name="motor_track_id">77</attribute>
+    </box>
+    <polyline frame="0" keyframe="1" outside="0" occluded="0" points="1,1;2,2;3,3" z_order="0">
+      <attribute name="motor_track_id">77</attribute>
+    </polyline>
+  </track>
+  <track id="1" label="rider" source="manual">
+    <box frame="0" keyframe="1" outside="0" occluded="0" xtl="110" ytl="100" xbr="190" ybr="350" z_order="0">
+      <attribute name="association_id">77</attribute>
+    </box>
+  </track>
+  <track id="2" label="rider" source="manual">
+    <box frame="0" keyframe="1" outside="0" occluded="0" xtl="120" ytl="110" xbr="195" ybr="350" z_order="0">
+      <attribute name="association_id">77</attribute>
+    </box>
+  </track>
+  <track id="3" label="rider" source="manual">
+    <box frame="10" keyframe="1" outside="0" occluded="0" xtl="600" ytl="100" xbr="700" ybr="350" z_order="0">
+      <attribute name="association_id">-1</attribute>
+    </box>
+  </track>
+  <track id="4" label="no_helmet" source="manual">
+    <box frame="0" keyframe="1" outside="0" occluded="0" xtl="130" ytl="100" xbr="160" ybr="140" z_order="0"></box>
+  </track>
+  <track id="5" label="helmet" source="manual">
+    <box frame="0" keyframe="1" outside="0" occluded="0" xtl="160" ytl="105" xbr="190" ybr="145" z_order="0"></box>
+    <box frame="5" keyframe="1" outside="0" occluded="0" xtl="-10" ytl="105" xbr="20" ybr="145" z_order="0"></box>
+  </track>
+  <track id="6" label="license_plate" source="manual">
+    <box frame="0" keyframe="1" outside="0" occluded="0" xtl="140" ytl="350" xbr="170" ybr="370" z_order="0">
+      <attribute name="lp_number">AB12CD3456</attribute>
+    </box>
+    <box frame="10" keyframe="1" outside="0" occluded="0" xtl="140" ytl="350" xbr="141" ybr="370" z_order="0">
+      <attribute name="lp_number">#</attribute>
+    </box>
+  </track>
+  <track id="7" label="car" source="manual">
+    <box frame="0" keyframe="1" outside="0" occluded="0" xtl="500" ytl="200" xbr="800" ybr="400" z_order="0"></box>
+  </track>
+</annotations>
