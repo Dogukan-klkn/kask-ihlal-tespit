@@ -13,6 +13,8 @@ export class RolesGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES, targets);
     if (!roles || roles.length === 0) return true;
+    // Gateway handlers carry no @Roles(); the role was checked at the socket handshake.
+    if (ctx.getType() !== 'http') throw new ForbiddenException('insufficient role');
     const user: AuthUser | undefined = ctx.switchToHttp().getRequest().user;
     if (!user || !roles.includes(user.role)) throw new ForbiddenException('insufficient role');
     return true;

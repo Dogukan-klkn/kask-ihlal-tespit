@@ -1,4 +1,5 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { WsException } from '@nestjs/websockets';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -20,6 +21,7 @@ function ctx(authorization?: string) {
   const c = {
     getHandler: () => 'h',
     getClass: () => 'c',
+    getType: () => 'http',
     switchToHttp: () => ({ getRequest: () => req }),
   } as unknown as ExecutionContext;
   return { c, req };
@@ -61,5 +63,12 @@ describe('JwtAuthGuard', () => {
     await expect(guard.canActivate(c)).resolves.toBe(true);
     expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'u1' } }));
     expect(req.user).toEqual({ id: 'u1', email: 'a@x.io', fullName: 'A', role: 'OPERATOR' });
+  });
+
+  it('socket messages pass only on a connection authenticated at the handshake', async () => {
+    const ws = (data: object) =>
+      ({ getHandler: () => 'h', getClass: () => 'c', getType: () => 'ws', switchToWs: () => ({ getClient: () => ({ data }) }) }) as unknown as ExecutionContext;
+    await expect(setup().guard.canActivate(ws({ userId: 'u1' }))).resolves.toBe(true);
+    await expect(setup().guard.canActivate(ws({}))).rejects.toThrow(WsException);
   });
 });

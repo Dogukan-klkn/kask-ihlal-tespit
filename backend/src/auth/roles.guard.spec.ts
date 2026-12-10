@@ -8,6 +8,7 @@ type Meta = { roles?: string[]; isPublic?: boolean };
 function ctx(user: { role: string } | undefined): ExecutionContext {
   return {
     getHandler: () => 'handler',
+    getType: () => 'http',
     getClass: () => 'class',
     switchToHttp: () => ({ getRequest: () => ({ user }) }),
   } as unknown as ExecutionContext;

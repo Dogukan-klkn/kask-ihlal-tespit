@@ -1,3 +1,4 @@
+import { WsException } from '@nestjs/websockets';
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -24,6 +25,13 @@ export class JwtAuthGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]);
     if (isPublic) return true;
+
+    // Socket.IO messages: the gateway authenticates the handshake (JWT + role) and stores the
+    // user id; a socket without it (rejected, or handshake not finished) may not send messages.
+    if (ctx.getType() === 'ws') {
+      if (!ctx.switchToWs().getClient<{ data?: { userId?: string } }>().data?.userId) throw new WsException('unauthorized');
+      return true;
+    }
 
     const req = ctx.switchToHttp().getRequest();
     const header: string | undefined = req.headers?.authorization;
