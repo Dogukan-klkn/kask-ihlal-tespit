@@ -3,6 +3,7 @@
 Each scenario runs association -> track state -> helmet rule frame by frame and, where the
 scenario concerns the plate, the OCR consensus on the track's plate history.
 """
+from app.association import Detection
 from app.ocr.consensus import NO_PLATE, READ, UNREADABLE, OcrBox, consensus, read_crop
 from tests.conftest import moto
 
@@ -86,3 +87,18 @@ def test_two_motorcycles_side_by_side(pipeline):
     assert res[0].details["rider_count"] == 1 and res[0].details["violator_count"] == 1
     # The helmeted neighbour's head was never counted on track 2 and vice versa.
     assert all(o.no_helmet_count == 0 for o in pipeline.registry.get(1).window)
+
+
+def test_passenger_rider_not_linked_to_motorcycle(pipeline):
+    """2 people; the passenger's rider box cannot be linked (coverage 0.05 < 0.30) and the
+    passenger has no helmet: the head-level fallback still counts it -> violation, 2 people."""
+    frame = [Detection("motorcycle", 0.9, (0, 300, 100, 450), 1),
+             Detection("rider", 0.85, (10, 180, 90, 400), 11),
+             Detection("helmet", 0.9, (35, 185, 65, 215)),
+             Detection("rider", 0.85, (75, 150, 140, 330), 12),
+             Detection("no_helmet", 0.85, (80, 155, 110, 185)),
+             Detection("plate", 0.8, (30, 420, 70, 440))]
+    res = pipeline.run([frame] * FRAMES)
+    assert len(res) == 1
+    d = res[0].details
+    assert d["rider_count"] == 2 and d["violator_count"] == 1

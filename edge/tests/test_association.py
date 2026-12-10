@@ -37,12 +37,26 @@ def test_rider_below_overlap_threshold_is_not_attached(cfg):
     assert associate(dets, cfg.association)[1].riders == []
 
 
-def test_head_in_lower_part_of_rider_is_not_attached(cfg):
-    # Head centre at 75% of the rider height; the vehicle has a rider, so no fallback either.
+def test_head_in_lower_part_of_rider_is_not_taken_via_that_rider(cfg):
+    # The rider is linked to the vehicle (covers 60% of it) but reaches far to the right; a head
+    # centred at 77% of the rider height and outside the vehicle's fallback region is not attached.
     dets = [Detection("motorcycle", 0.9, (0, 300, 100, 450), 1),
-            Detection("rider", 0.9, (10, 180, 90, 400), 7),
-            Detection("no_helmet", 0.9, (35, 330, 65, 360))]
-    assert associate(dets, cfg.association)[1].heads == []
+            Detection("rider", 0.9, (10, 180, 200, 400), 7),
+            Detection("no_helmet", 0.9, (155, 335, 185, 365))]
+    g = associate(dets, cfg.association)[1]
+    assert len(g.riders) == 1 and g.heads == []
+
+
+def test_head_of_unlinked_rider_uses_fallback_even_if_vehicle_has_riders(cfg):
+    """Head-level fallback: the passenger's rider box covers only 5% of the vehicle."""
+    dets = [Detection("motorcycle", 0.9, (0, 300, 100, 450), 1),
+            Detection("rider", 0.9, (10, 180, 90, 400), 7),        # driver, linked
+            Detection("helmet", 0.9, (35, 185, 65, 215)),
+            Detection("rider", 0.9, (75, 150, 140, 330), 8),       # passenger, not linked
+            Detection("no_helmet", 0.9, (80, 155, 110, 185))]
+    g = associate(dets, cfg.association)[1]
+    assert [r.track_id for r in g.riders] == [7]
+    assert sorted(h.cls for h in g.heads) == ["helmet", "no_helmet"]
 
 
 def test_fallback_region_when_no_rider_is_detected(cfg):

@@ -114,10 +114,11 @@ def associate(detections: list[Detection], cfg: AssociationConfig) -> dict[int, 
         if via_rider:
             tid = _pick(via_rider, h.box)
         else:
-            # Fallback only for vehicles with no rider detected in this frame ("rider tespit
-            # edilemediyse"); otherwise the rider's top-region condition would be bypassed.
+            # Head-level fallback: a head that no associated rider can take goes to a vehicle
+            # whose upward-expanded region contains it, even if that vehicle has other riders.
+            # Covers passengers whose rider box could not be linked to the vehicle.
             fallback = [(tid, head_region_of_vehicle(g.vehicle.box, cfg.head_up_expand_ratio))
-                        for tid, g in groups.items() if not g.riders]
+                        for tid, g in groups.items()]
             tid = _pick([(t, reg) for t, reg in fallback if contains_point(reg, hx, hy)], h.box)
         if tid is not None:
             groups[tid].heads.append(h)
