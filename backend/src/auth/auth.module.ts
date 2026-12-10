@@ -6,6 +6,7 @@ import { ENV, type Env } from '../config/env.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { LoginRateLimitGuard } from './login-rate-limit.js';
 import { RolesGuard } from './roles.guard.js';
 
 @Global()
@@ -23,6 +24,7 @@ import { RolesGuard } from './roles.guard.js';
   controllers: [AuthController],
   providers: [
     AuthService,
+    LoginRateLimitGuard,
     // Deny by default: JWT on every route, then the role check (order matters).
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
