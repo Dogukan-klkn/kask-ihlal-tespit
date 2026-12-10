@@ -1,27 +1,54 @@
 import { EnvError, readEnv } from './env.js';
 
-const BASE = {
+export const ENV_BASE = {
   DATABASE_URL: 'postgresql://app:app@localhost:5432/traffic',
   JWT_SECRET: 's',
   JWT_EXPIRES_IN: '8h',
   CORS_ORIGIN: 'http://localhost:5173',
+  STORAGE_DRIVER: 'local',
+  STORAGE_PATH: './storage/evidence',
+  RETENTION_DAYS: '30',
+  RETENTION_MODE: 'purge_files',
+  RETENTION_CRON: '0 3 * * *',
+  LOGIN_RATE_LIMIT_MAX: '10',
+  LOGIN_RATE_LIMIT_WINDOW_SECONDS: '60',
+  INGEST_MAX_IMAGE_BYTES: '5242880',
+  INGEST_MAX_CLIP_BYTES: '26214400',
+  INGEST_MAX_MANIFEST_BYTES: '262144',
+  CAMERA_OFFLINE_AFTER_SECONDS: '30',
+  STATS_TIMEZONE: 'Europe/Istanbul',
 };
 
 describe('readEnv', () => {
   it('reads the 18.4 variables with PORT defaulting to 3000', () => {
-    expect(readEnv(BASE)).toEqual({
-      databaseUrl: BASE.DATABASE_URL, jwtSecret: 's', jwtExpiresIn: '8h', corsOrigin: BASE.CORS_ORIGIN, port: 3000,
+    expect(readEnv(ENV_BASE)).toEqual({
+      databaseUrl: ENV_BASE.DATABASE_URL, jwtSecret: 's', jwtExpiresIn: '8h', corsOrigin: ENV_BASE.CORS_ORIGIN, port: 3000,
+      storageDriver: 'local', storagePath: './storage/evidence', retentionDays: 30, retentionMode: 'purge_files',
+      retentionCron: '0 3 * * *', loginRateLimitMax: 10, loginRateLimitWindowSeconds: 60, ingestMaxImageBytes: 5242880,
+      ingestMaxClipBytes: 26214400, ingestMaxManifestBytes: 262144, cameraOfflineAfterSeconds: 30, statsTimezone: 'Europe/Istanbul',
     });
-    expect(readEnv({ ...BASE, PORT: '4000' }).port).toBe(4000);
+    expect(readEnv({ ...ENV_BASE, PORT: '4000' }).port).toBe(4000);
   });
 
-  it('names every missing variable', () => {
-    expect(() => readEnv({ ...BASE, JWT_SECRET: '', CORS_ORIGIN: undefined })).toThrow(/JWT_SECRET, CORS_ORIGIN/);
+  it('names every missing variable (no silent defaults in code)', () => {
+    expect(() => readEnv({ ...ENV_BASE, JWT_SECRET: '', LOGIN_RATE_LIMIT_MAX: undefined })).toThrow(/JWT_SECRET, LOGIN_RATE_LIMIT_MAX/);
   });
 
-  it('rejects a malformed expiry or port', () => {
-    expect(() => readEnv({ ...BASE, JWT_EXPIRES_IN: 'eight hours' })).toThrow(EnvError);
-    expect(() => readEnv({ ...BASE, PORT: '70000' })).toThrow(EnvError);
-    expect(readEnv({ ...BASE, JWT_EXPIRES_IN: '3600' }).jwtExpiresIn).toBe('3600');
+  it.each([
+    ['JWT_EXPIRES_IN', 'eight hours'],
+    ['PORT', '70000'],
+    ['RETENTION_MODE', 'shred'],
+    ['RETENTION_DAYS', '0'],
+    ['LOGIN_RATE_LIMIT_MAX', '1.5'],
+    ['INGEST_MAX_CLIP_BYTES', '-1'],
+    ['STATS_TIMEZONE', 'Mars/Olympus'],
+    ['RETENTION_CRON', 'nightly'],
+    ['STORAGE_DRIVER', 'ftp'],
+  ])('rejects invalid %s=%s', (key, value) => {
+    expect(() => readEnv({ ...ENV_BASE, [key]: value })).toThrow(EnvError);
+  });
+
+  it('refuses the minio driver until it is implemented', () => {
+    expect(() => readEnv({ ...ENV_BASE, STORAGE_DRIVER: 'minio' })).toThrow(/not implemented/);
   });
 });

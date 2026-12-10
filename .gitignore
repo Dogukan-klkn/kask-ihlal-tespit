@@ -45,3 +45,4 @@ Thumbs.db
 
 # Generated Prisma client
 backend/src/generated/
+backend/.test-tmp/
