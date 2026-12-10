@@ -59,6 +59,8 @@ Her bileşendeki `.env.example` dosyası `.env` olarak kopyalanıp düzenlenir (
 
 Bu bileşenlerin kurulum ve çalıştırma adımları ilgili fazlarda eklenecektir (bkz. [docs/PLAN.md](docs/PLAN.md)).
 
+Colab notebook'ları (`ml/notebooks/*.ipynb`) elle düzenlenmez: hücreleri `ml/notebooks/build_notebooks.py` içinde değiştirip `python ml/notebooks/build_notebooks.py` ile yeniden üretin.
+
 ## Gizlilik
 
 Sistem sürekli kayıt yapmaz. Kareler yalnızca bellekte işlenir, diske yalnızca ihlal anının kanıtı yazılır. Ham veri, model ağırlıkları, kanıt dosyaları ve `.env` dosyaları depoya eklenmez.
