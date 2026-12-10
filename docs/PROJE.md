@@ -451,6 +451,21 @@ Sistem hiçbir zaman olmayan veya okunamayan bir plakayı tahminle doldurmaz.
 - `event_id` idempotency anahtarıdır: aynı paket iki kez gelirse ikinci kayıt oluşturulmaz.
 - Backend erişilemezse paket `outbox/` klasörüne yazılır ve artan aralıklarla tekrar denenir.
 
+**Dosya güvenliği (ingest):**
+
+| Multipart alanı | Manifest adı | Tür | Zorunlu | Boyut sınırı (18.4) | İçerik kontrolü |
+|---|---|---|---|---|---|
+| `manifest` | — | JSON metni | Evet | `INGEST_MAX_MANIFEST_BYTES` | Geçerli JSON + şema doğrulaması |
+| `original` | `original.jpg` | JPEG | Evet | `INGEST_MAX_IMAGE_BYTES` | JPEG imzası (`FF D8 FF`) |
+| `annotated` | `annotated.jpg` | JPEG | Evet | `INGEST_MAX_IMAGE_BYTES` | JPEG imzası |
+| `plate` | `plate.jpg` | JPEG | Hayır (plaka kırpması varsa) | `INGEST_MAX_IMAGE_BYTES` | JPEG imzası |
+| `clip` | `clip.mp4` | MP4 | Evet | `INGEST_MAX_CLIP_BYTES` | MP4 imzası (`ftyp` kutusu) |
+
+- Tür, istemcinin bildirdiği `Content-Type` ile değil, **dosyanın ilk baytlarıyla** doğrulanır; uymayan, fazla, eksik veya sınırı aşan dosya isteği reddeder.
+- Manifest'teki `files` listesi gönderilen dosyalarla birebir eşleşmelidir; her dosyanın SHA-256'sı yeniden hesaplanır.
+- Dosyalar **sunucunun ürettiği adlarla** saklanır (`<kamera>/<yıl>/<ay>/<gün>/<event_id>/<tür>.<uzantı>`); istemciden gelen dosya adı hiçbir zaman yol olarak kullanılmaz.
+- Manifest'teki `camera_id`, API anahtarının ait olduğu kamerayla aynı olmalıdır.
+
 ### 8.5 Genişletilebilir ihlal altyapısı
 
 ```python
@@ -501,7 +516,7 @@ class ViolationRule(ABC):
 
 | Metot | Yol | Rol | Açıklama |
 |---|---|---|---|
-| POST | `/api/v1/auth/login` | – | Giriş, JWT döner |
+| POST | `/api/v1/auth/login` | – | Giriş, JWT döner. Aynı IP'den `LOGIN_RATE_LIMIT_WINDOW_SECONDS` içinde `LOGIN_RATE_LIMIT_MAX` denemeden fazlası **429** döner ve audit'e yazılır |
 | GET | `/api/v1/auth/me` | Hepsi | Oturumdaki kullanıcı |
 | POST | `/api/v1/ingest/violations` | Kamera anahtarı | Kanıt paketi alma |
 | POST | `/api/v1/ingest/heartbeat` | Kamera anahtarı | Canlılık sinyali + saatlik sayaçlar |
@@ -657,7 +672,7 @@ Veritabanında plaka boşluksuz tutulur (`34ABC12`); arayüzde gruplar arasına 
 | **Geçiş istatistiği anonim** | `traffic_counts` yalnızca sayı tutar |
 | **Kanıt bütünlüğü** | SHA-256 hash edge'de hesaplanır, backend'de doğrulanır ve saklanır |
 | **Değiştirilemez iz** | Soft delete + yalnızca eklemeli audit log |
-| **Erişim kontrolü** | Kanıt dosyaları JWT + rol kontrolüyle sunulur, her erişim loglanır |
+| **Erişim kontrolü** | Kanıt dosyaları JWT + rol kontrolüyle **yalnızca** `GET /api/v1/evidence/:fileId` üzerinden sunulur, her erişim loglanır. Kanıt deposu hiçbir şekilde statik olarak (dosya sunucusu, statik klasör, doğrudan URL) yayınlanmaz |
 | **Saklama süresi** | Konfigüre edilebilir retention ile otomatik temizlik |
 | **Yüz bulanıklaştırma** | Bu aşamada **yok** (bilinçli karar) |
 | **Eğitim verisi** | Kamu veri setleri lisanslarına uygun kullanılır; Drive klasörü paylaşıma açılmaz |
@@ -1250,6 +1265,14 @@ CORS_ORIGIN=http://localhost:5173
 SEED_ADMIN_EMAIL=admin@example.com   # ilk Admin (yalnızca seed; kullanıcı zaten varsa dokunulmaz)
 SEED_ADMIN_PASSWORD=change-me-now
 SEED_ADMIN_NAME=Sistem Yöneticisi
+LOGIN_RATE_LIMIT_MAX=10              # aynı IP'den pencere başına giriş denemesi
+LOGIN_RATE_LIMIT_WINDOW_SECONDS=60
+INGEST_MAX_IMAGE_BYTES=5242880       # 5 MB (original, annotated, plate)
+INGEST_MAX_CLIP_BYTES=26214400       # 25 MB (clip.mp4)
+INGEST_MAX_MANIFEST_BYTES=262144     # 256 KB
+CAMERA_OFFLINE_AFTER_SECONDS=30      # bu süre heartbeat gelmezse kamera OFFLINE
+STATS_TIMEZONE=Europe/Istanbul       # saatlere göre dağılım ve gün sınırları
+RETENTION_CRON=0 3 * * *             # retention temizliği (her gece 03:00)
 ```
 
 ### 18.5 Frontend (`.env`)
@@ -1441,6 +1464,10 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 45 | Kafa ataması yedek kuralı | "Rider tespit edilemediyse" (araç düzeyinde) | **Kafa düzeyinde**: rider üzerinden atanamayan her kafa, genişletilmiş motor bölgesindeyse o motora atanır; tekil atama korunur | Rider→motor kuralı gerçek çiftlerin %82'sini tutuyor; bağlanamayan yolcunun kafası sayılmıyor, kasksızsa ihlal kaçıyordu. RideSafe doğrulama bölmesinde kafa→motor doğruluğu %90,9 → %92,3 (`ml/evaluate/eval_association.py`) |
 | 46 | Backend test aracı | Jest | **Vitest** (NestJS 12 ile) | NestJS 12 yalnızca ESM dağıtılıyor ve resmi iskeleti Vitest kullanıyor; Jest'in ESM desteği deneysel. API Jest ile neredeyse aynı; frontend ile tek test aracı |
 | 47 | İlk Admin hesabı | Belirtilmemişti | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME` (18.4) ile `prisma db seed` | Kullanıcı yönetimi yalnızca Admin'e açık; ilk Admin başka yoldan oluşturulamaz |
+| 48 | Ingest dosya güvenliği | Yalnızca hash doğrulaması | Tür başına boyut sınırı (18.4) + dosya imzasıyla tür kontrolü (JPEG, MP4, JSON); dosyalar sunucunun ürettiği adlarla saklanır, istemci dosya adı yol olarak kullanılmaz (8.4) | Kullanıcı kararı: kötü niyetli veya bozuk yükleme ve yol geçişi (path traversal) riskleri |
+| 49 | Giriş denemesi sınırı | Yoktu | IP başına `LOGIN_RATE_LIMIT_MAX` deneme / `LOGIN_RATE_LIMIT_WINDOW_SECONDS` (varsayılan 10 / 60 sn); aşılırsa 429 + audit (9.3) | Kullanıcı kararı: parola deneme saldırılarına karşı |
+| 50 | Kanıtların sunulması | "Yetki kontrolüyle" | Kanıt deposu hiçbir şekilde statik sunulmaz; yalnızca `GET /evidence/:fileId` (12) | Kullanıcı kararı: yetkisiz erişimin tek yolu kapatılır |
+| 51 | Backend işletim parametreleri | Sabit değer yoktu | `CAMERA_OFFLINE_AFTER_SECONDS` (30), `STATS_TIMEZONE` (Europe/Istanbul), `RETENTION_CRON` (her gece 03:00) | Sabit değer kullanılmaması kuralı (NFR-09); `camera:status`, saatlik dağılım ve "her gece" temizliği bu değerlere ihtiyaç duyuyordu |
 
 ---
 
