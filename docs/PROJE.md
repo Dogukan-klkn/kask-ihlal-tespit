@@ -1247,6 +1247,9 @@ STORAGE_PATH=./storage/evidence
 RETENTION_DAYS=30
 RETENTION_MODE=purge_files    # purge_files | anonymize | delete
 CORS_ORIGIN=http://localhost:5173
+SEED_ADMIN_EMAIL=admin@example.com   # ilk Admin (yalnızca seed; kullanıcı zaten varsa dokunulmaz)
+SEED_ADMIN_PASSWORD=change-me-now
+SEED_ADMIN_NAME=Sistem Yöneticisi
 ```
 
 ### 18.5 Frontend (`.env`)
@@ -1347,7 +1350,7 @@ ffmpeg -re -stream_loop -1 -i samples/cam02.mp4 -c copy -f rtsp rtsp://localhost
 | Tür | Kapsam |
 |---|---|
 | Birim test (Python, pytest) | `plate_format`, `consensus`, `association`, `helmet_rule`, `ring_buffer`, `convert_ridesafe`, `prelabel` (mevcut etiketlere dokunmama) |
-| Birim test (NestJS, Jest) | RBAC guard'ları, ingest doğrulaması (hash, idempotency), soft delete |
+| Birim test (NestJS, Vitest) | RBAC guard'ları, ingest doğrulaması (hash, idempotency), soft delete |
 | Entegrasyon | Edge → Backend → Socket.IO → Frontend uçtan uca akış |
 | Senaryo testleri | Tek kişi kasklı (ihlal yok), tek kişi kasksız, 2 kişi 1 kasksız, 3 kişi, bisikletli kasksız (ihlal yok), plakasız motor (`NO_PLATE`), okunamayan plaka (`UNREADABLE`), yan yana iki motor |
 | Notebook testi | `01_train_detector.ipynb` küçük bir alt kümeyle (`fraction=0.05`, `epochs=1`) uçtan uca çalıştırılır |
@@ -1436,6 +1439,8 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 43 | Kafa → rider "üst bölge" | Sayısal değer yoktu | `association.head_rider_top_ratio: 0.50` | Sabit eşik olmaması kuralı; RideSafe eğitim videolarında kafa merkezlerinin %99,9'u rider kutusunun üst yarısında |
 | 44 | `READ` için OCR güveni | Yalnızca uzlaşma güveni | Uzlaşma güvenine ek olarak kazanan **her** karakterin OCR güveni ≥ `ocr.char_conf_min` (0.50); 7.6 formülü ve örneği değişmez | Uzlaşma güveni yalnızca uyumu ölçüyordu: tek ve düşük güvenli bir okuma 1.00 alıp `READ` olabiliyordu |
 | 45 | Kafa ataması yedek kuralı | "Rider tespit edilemediyse" (araç düzeyinde) | **Kafa düzeyinde**: rider üzerinden atanamayan her kafa, genişletilmiş motor bölgesindeyse o motora atanır; tekil atama korunur | Rider→motor kuralı gerçek çiftlerin %82'sini tutuyor; bağlanamayan yolcunun kafası sayılmıyor, kasksızsa ihlal kaçıyordu. RideSafe doğrulama bölmesinde kafa→motor doğruluğu %90,9 → %92,3 (`ml/evaluate/eval_association.py`) |
+| 46 | Backend test aracı | Jest | **Vitest** (NestJS 12 ile) | NestJS 12 yalnızca ESM dağıtılıyor ve resmi iskeleti Vitest kullanıyor; Jest'in ESM desteği deneysel. API Jest ile neredeyse aynı; frontend ile tek test aracı |
+| 47 | İlk Admin hesabı | Belirtilmemişti | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME` (18.4) ile `prisma db seed` | Kullanıcı yönetimi yalnızca Admin'e açık; ilk Admin başka yoldan oluşturulamaz |
 
 ---
 

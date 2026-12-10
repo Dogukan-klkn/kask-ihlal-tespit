@@ -11,7 +11,7 @@
 
 1. **Kritik yol önce başlatılır, sonra paralel ilerlenir.** İskeletin ardından veri hazırlama yapılır ve `helmet6_v1` paketi ile Colab notebook'u üretilir. Kullanıcı v1 modelini Colab'da eğitirken backend, edge ve frontend fazları sürer. Bu fazlar model gerektirmez.
 2. **Her faz bağımsız teslim edilebilir.** Her fazın sonunda testler geçer, rapor yazılır ve bir sonraki faz için onay beklenir.
-3. **Her mantık modülü testleriyle birlikte yazılır:** Python için pytest, NestJS için Jest. PROJE.md 20.2'deki senaryolar test vakası olarak kullanılır.
+3. **Her mantık modülü testleriyle birlikte yazılır:** Python için pytest, NestJS ve frontend için Vitest (karar 46). PROJE.md 20.2'deki senaryolar test vakası olarak kullanılır.
 4. **Eşik değerleri ve süreler koda gömülmez.** Hepsi bölüm 18'deki konfigürasyondan (YAML / `.env`) okunur (NFR-09).
 5. **Model ve veri yolları parametredir.** Dosya yoksa kod anlaşılır bir hata mesajıyla durur.
 6. **Kapsam dışı hiçbir şey eklenmez** (PROJE.md 2.2).
@@ -142,7 +142,7 @@
 - NestJS projesi, Prisma + bölüm 10 tabloları (migration), seed (ilk Admin `.env`'den).
 - `AuthModule` (login, JWT, bcrypt, `JwtAuthGuard`, `RolesGuard` + `@Roles()`), `UsersModule`, `CamerasModule` (API anahtarı üretimi, yalnızca hash saklanır), `CameraKeyGuard` (`X-Camera-Key`).
 - `AuditModule`: yalnızca eklemeli; giriş/başarısız giriş kayıtları.
-- Jest: RBAC guard'ları (rol × uç nokta matrisi, 9.2), kamera anahtarı, parola hash'leme; supertest ile login → `/auth/me`.
+- Vitest: RBAC guard'ları (rol × uç nokta matrisi, 9.2), kamera anahtarı, parola hash'leme; supertest ile login → `/auth/me`.
 
 **Kabul kriterleri**
 - Testler geçer; yanlış rol 403, token yok 401; giriş audit'e yazılır.
@@ -159,7 +159,7 @@
 - `IngestModule`: multipart `POST /ingest/violations`, SHA-256'nın yeniden hesaplanması ve uyuşmazlıkta red, `event_id` idempotency, `UNREADABLE`/`NO_PLATE` → `review_status=PENDING`; `POST /ingest/heartbeat` (durum + `traffic_counts`).
 - `StorageService` (`local` gerçeklenir; `minio` yalnızca arayüz düzeyinde).
 - `ViolationsModule` (filtre, sayfalama, detay, review, soft delete), `EvidenceModule` (yetkili sunum + audit, `verify`), `SearchModule`, `StatsModule`, `RealtimeModule` (JWT'li Socket.IO, kamera odaları), `RetentionModule` (`RETENTION_MODE`).
-- Jest: hash uyuşmazlığı, idempotency, soft delete, retention, plaka normalizasyonu.
+- Vitest: hash uyuşmazlığı, idempotency, soft delete, retention, plaka normalizasyonu.
 
 **Kabul kriterleri**
 - `curl` ile gönderilen örnek paket kayıt + dosya + audit oluşturur; tekrar gönderim yeni kayıt oluşturmaz; değiştirilmiş dosya reddedilir; Socket.IO test istemcisi `violation:new` alır.
