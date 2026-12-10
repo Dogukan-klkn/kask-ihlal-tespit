@@ -30,7 +30,7 @@
 | ✅ **K1** | *(Kullanıcı)* v1 eğitimi — Colab | İşlenmiş veri | `yolo26s-helmet6-v1.pt` + `.json` (F2–F6 ile **paralel**) |
 | ✅ **F2** | Edge saf mantık modülleri | Hayır | `plate_format`, `consensus`, `association`, `track_state`, `rules/`, `ring_buffer`, config + pytest |
 | ✅ **F3** | Backend çekirdek | Hayır | Prisma şeması, Auth/JWT, RBAC, Users, Cameras (API anahtarı), Audit |
-| **F4** | Backend ihlal akışı | Hayır | Ingest, Violations, Evidence, Search, Stats, Realtime, Retention |
+| ✅ **F4** | Backend ihlal akışı | Hayır | Ingest, Violations, Evidence, Search, Stats, Realtime, Retention |
 | **F5** | Frontend dashboard | Hayır | Tüm sayfalar, Socket.IO bildirimleri; backend + frontend Compose'a eklenir |
 | **F6** | Edge çalışma zamanı + uçtan uca entegrasyon | Hazır COCO modeli / v1 yeterli¹ | Capture, detector, OCR worker, packager, uploader + outbox, MJPEG, heartbeat |
 | **F7** | Veri v2 + ana model (v2) | **v1 modeli (K1)** | COCO + Roboflow dönüşümü, ön-etiket, birleştirme, `helmet6_v2`; kullanıcı v2'yi Colab'da eğitir |
