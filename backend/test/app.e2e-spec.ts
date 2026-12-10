@@ -1,11 +1,8 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule, configureApp } from '../src/app.module.js';
 import { hashPassword } from '../src/auth/password.js';
-import { readEnv } from '../src/config/env.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { testDatabaseUrl } from './test-db.js';
+import { createTestApp, resetState } from './e2e-app.js';
 
 const PASSWORD = 'test-password-1';
 const ROLES = ['ADMIN', 'OPERATOR', 'AUDITOR'] as const;
@@ -26,10 +23,8 @@ async function auditActions(): Promise<string[]> {
 }
 
 beforeAll(async () => {
-  process.env.DATABASE_URL = testDatabaseUrl();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  app = configureApp(moduleRef.createNestApplication(), readEnv());
-  await app.init();
+  app = await createTestApp();
+  await resetState(app);
   prisma = app.get(PrismaService);
 
   const passwordHash = await hashPassword(PASSWORD, 4);

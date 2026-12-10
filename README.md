@@ -69,6 +69,14 @@ npm test                        # birim testleri (Vitest)
 npm run test:e2e                # uçtan uca testler; traffic_test veritabanını her çalıştırmada yeniden oluşturur
 ```
 
+Kanıt dosyaları `STORAGE_PATH` altına (varsayılan `backend/storage/evidence/`, git dışı) sunucunun ürettiği adlarla yazılır ve yalnızca yetkili `GET /api/v1/evidence/:fileId` ucundan sunulur (statik sunum yoktur). Edge'in gönderdiği paket örneği (`X-Camera-Key` kamera oluşturulurken bir kez gösterilir):
+
+```bash
+curl -X POST http://localhost:3000/api/v1/ingest/violations -H "X-Camera-Key: ck_..." \
+  -F "manifest=<manifest.json" -F "original=@original.jpg" -F "annotated=@annotated.jpg" \
+  -F "plate=@plate.jpg" -F "clip=@clip.mp4"
+```
+
 Makinede 5432 portunu kullanan yerel bir PostgreSQL varsa: `infra/.env` içinde `POSTGRES_PORT=5433` yapın ve `backend/.env` içindeki `DATABASE_URL` adresini `localhost:5433` olarak değiştirin.
 
 ### 5. Frontend, edge ve ML
