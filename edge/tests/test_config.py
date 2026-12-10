@@ -1,0 +1,95 @@
+import copy
+
+import pytest
+import yaml
+
+from app.config import ConfigError, expand_env, load_config, parse_config
+from tests.conftest import CONFIG_DIR, ENV
+
+
+def raw() -> dict:
+    return yaml.safe_load((CONFIG_DIR / "cam01.yaml").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name,cam_id", [("cam01.yaml", "CAM-01"), ("cam02.yaml", "CAM-02")])
+def test_shipped_configs_load(name, cam_id):
+    cfg = load_config(CONFIG_DIR / name, env=ENV)
+    assert cfg.camera.id == cam_id
+    assert cfg.camera.api_key.startswith("test-key-")
+    # 18.1 values, including the parameters added by decisions 38, 43 and 44.
+    assert cfg.decision.window_frames == 7 and cfg.decision.min_positive_frames == 5
+    assert cfg.decision.head_count_conf == 0.25
+    assert cfg.decision.no_helmet_mean_conf_min == 0.60
+    assert cfg.association.head_rider_top_ratio == 0.50
+    assert cfg.ocr.char_conf_min == 0.50 and cfg.ocr.consensus_conf_min == 0.70
+
+
+def test_cameras_use_different_stream_ports():
+    a = load_config(CONFIG_DIR / "cam01.yaml", env=ENV)
+    b = load_config(CONFIG_DIR / "cam02.yaml", env=ENV)
+    assert a.stream.port != b.stream.port
+
+
+def test_head_count_conf_defaults_to_det_conf():
+    data = raw()
+    del data["decision"]["head_count_conf"]
+    data["model"]["det_conf"] = 0.3
+    assert parse_config(data, ENV).decision.head_count_conf == 0.3
+
+
+def test_missing_env_variable_is_reported():
+    with pytest.raises(ConfigError, match="CAM01_API_KEY"):
+        parse_config(raw(), env={})
+
+
+def test_expand_env_in_nested_values():
+    tree = {"a": ["x-${A}", {"b": "${B}/y"}], "n": 3}
+    assert expand_env(tree, {"A": "1", "B": "2"}) == {"a": ["x-1", {"b": "2/y"}], "n": 3}
+
+
+def test_missing_file_is_reported(tmp_path):
+    with pytest.raises(ConfigError, match="not found"):
+        load_config(tmp_path / "nope.yaml", env=ENV)
+
+
+def test_unparsable_yaml_is_reported(tmp_path):
+    p = tmp_path / "bad.yaml"
+    p.write_text("camera: [unclosed", encoding="utf-8")
+    with pytest.raises(ConfigError, match="cannot parse"):
+        load_config(p, env=ENV)
+
+
+def test_root_must_be_mapping():
+    with pytest.raises(ConfigError, match="mapping"):
+        parse_config([1, 2], ENV)
+
+
+@pytest.mark.parametrize("section,key,value", [
+    ("decision", "min_positive_frames", 8),        # K > W
+    ("decision", "vehicle_class_ratio", 0.5),       # both classes could win
+    ("decision", "no_helmet_mean_conf_min", 1.5),
+    ("association", "head_rider_top_ratio", 0.0),
+    ("ocr", "char_conf_min", -0.1),
+    ("stream", "port", 70000),
+])
+def test_invalid_values_are_rejected(section, key, value):
+    data = copy.deepcopy(raw())
+    data[section][key] = value
+    with pytest.raises(ConfigError, match="invalid configuration"):
+        parse_config(data, ENV)
+
+
+def test_unknown_keys_are_rejected():
+    data = raw()
+    data["decision"]["typo_threshold"] = 1
+    with pytest.raises(ConfigError, match="typo_threshold"):
+        parse_config(data, ENV)
+
+
+def test_speed_estimation_needs_four_points_when_enabled():
+    data = raw()
+    data["speed_estimation"] = {"enabled": True, "image_points": [[0, 0]] * 3, "world_points_m": [[0, 0]] * 4}
+    with pytest.raises(ConfigError, match="image_points"):
+        parse_config(data, ENV)
+    data["speed_estimation"]["image_points"] = [[0, 0]] * 4
+    assert parse_config(data, ENV).speed_estimation.enabled

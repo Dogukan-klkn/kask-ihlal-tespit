@@ -1,0 +1,88 @@
+"""PROJE.md 20.2 scenario tests on synthetic detection sequences.
+
+Each scenario runs association -> track state -> helmet rule frame by frame and, where the
+scenario concerns the plate, the OCR consensus on the track's plate history.
+"""
+from app.ocr.consensus import NO_PLATE, READ, UNREADABLE, OcrBox, consensus, read_crop
+from tests.conftest import moto
+
+FRAMES = 10
+
+
+def ocr(pipeline, track_id, crop_reads):
+    state = pipeline.registry.get(track_id)
+    reads = [read_crop([OcrBox(t, c, (0, 0, 100, 20))]) for t, c in crop_reads]
+    o = pipeline.cfg.ocr
+    return consensus(reads, plate_seen=state.plate_frames > 0,
+                     consensus_conf_min=o.consensus_conf_min, char_conf_min=o.char_conf_min)
+
+
+def test_single_rider_with_helmet_no_violation(pipeline):
+    assert pipeline.run([moto(1, heads=(("helmet", 0.9),))] * FRAMES) == []
+
+
+def test_single_rider_without_helmet(pipeline):
+    res = pipeline.run([moto(1, heads=(("no_helmet", 0.88),))] * FRAMES)
+    assert len(res) == 1
+    d = res[0].details
+    assert d["vehicle_class"] == "motorcycle" and d["vehicle_class_ratio"] == 1.0
+    assert d["rider_count"] == 1 and d["violator_count"] == 1
+    assert res[0].camera_id == "CAM-01"
+
+
+def test_two_riders_one_without_helmet(pipeline):
+    res = pipeline.run([moto(1, heads=(("helmet", 0.91), ("no_helmet", 0.88)))] * FRAMES)
+    assert len(res) == 1
+    d = res[0].details
+    assert d["rider_count"] == 2 and d["violator_count"] == 1
+    assert sorted(h["label"] for h in d["heads"]) == ["helmet", "no_helmet"]
+
+
+def test_three_riders(pipeline):
+    heads = (("no_helmet", 0.9), ("helmet", 0.9), ("no_helmet", 0.8))
+    res = pipeline.run([moto(1, heads=heads)] * FRAMES)
+    assert len(res) == 1
+    assert res[0].details["rider_count"] == 3 and res[0].details["violator_count"] == 2
+
+
+def test_passenger_hiding_driver_rider_count_is_window_max(pipeline):
+    """From behind the passenger can hide the driver's head in some frames (6.6)."""
+    both = moto(1, heads=(("helmet", 0.9), ("no_helmet", 0.9)))
+    hidden = moto(1, heads=(("no_helmet", 0.9),))
+    res = pipeline.run([hidden, both, hidden, hidden, hidden])
+    assert res[0].details["rider_count"] == 2 and res[0].details["violator_count"] == 1
+
+
+def test_bicycle_without_helmet_no_violation(pipeline):
+    assert pipeline.run([moto(1, cls="bicycle", plate=False)] * FRAMES) == []
+    assert pipeline.registry.get(1).vehicle_class(pipeline.cfg.decision.vehicle_class_ratio) == "bicycle"
+
+
+def test_motorcycle_without_plate_is_no_plate(pipeline):
+    res = pipeline.run([moto(1, plate=False)] * FRAMES)
+    assert len(res) == 1  # the violation is still produced, for manual review
+    plate = ocr(pipeline, 1, [])
+    assert plate.status == NO_PLATE and plate.text is None
+
+
+def test_unreadable_plate(pipeline):
+    res = pipeline.run([moto(1)] * FRAMES)
+    assert len(res) == 1
+    plate = ocr(pipeline, 1, [("3?A", 0.4), ("", 0.0), ("4ABC1", 0.5)])
+    assert plate.status == UNREADABLE and plate.text is None
+
+
+def test_readable_plate(pipeline):
+    pipeline.run([moto(1)] * FRAMES)
+    plate = ocr(pipeline, 1, [("34ABC12", 0.91), ("34ARC12", 0.62), ("34ABC12", 0.88)])
+    assert plate.status == READ and plate.text == "34ABC12"
+
+
+def test_two_motorcycles_side_by_side(pipeline):
+    frames = [moto(1, x=0, heads=(("helmet", 0.9),)) + moto(2, x=110, heads=(("no_helmet", 0.9),))
+              for _ in range(FRAMES)]
+    res = pipeline.run(frames)
+    assert [r.track_id for r in res] == [2]
+    assert res[0].details["rider_count"] == 1 and res[0].details["violator_count"] == 1
+    # The helmeted neighbour's head was never counted on track 2 and vice versa.
+    assert all(o.no_helmet_count == 0 for o in pipeline.registry.get(1).window)

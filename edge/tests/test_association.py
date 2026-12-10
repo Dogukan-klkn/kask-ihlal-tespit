@@ -1,0 +1,78 @@
+from app.association import (Detection, associate, coverage, head_region_of_rider,
+                             head_region_of_vehicle, iou)
+from tests.conftest import moto
+
+
+def test_geometry_helpers():
+    a, b = (0, 0, 10, 10), (5, 0, 15, 10)
+    assert iou(a, b) == 50 / 150
+    assert coverage(a, b) == 0.5
+    assert coverage(a, (0, 0, 0, 0)) == 0.0 and iou((0, 0, 0, 0), (0, 0, 0, 0)) == 0.0
+    assert head_region_of_rider((0, 100, 50, 300), 0.5) == (0, 100, 50, 200)
+    assert head_region_of_vehicle((0, 300, 100, 450), 1.5) == (0, 75.0, 100, 450)
+
+
+def test_single_motorcycle_gets_riders_heads_and_plate(cfg):
+    groups = associate(moto(1, heads=(("helmet", 0.9), ("no_helmet", 0.8))), cfg.association)
+    g = groups[1]
+    assert len(g.riders) == 2 and len(g.plates) == 1
+    assert sorted(h.cls for h in g.heads) == ["helmet", "no_helmet"]
+
+
+def test_vehicle_without_track_id_is_ignored(cfg):
+    dets = [Detection("motorcycle", 0.9, (0, 300, 100, 450), None)]
+    assert associate(dets, cfg.association) == {}
+
+
+def test_duplicate_track_id_keeps_most_confident_box(cfg):
+    dets = [Detection("motorcycle", 0.5, (0, 300, 100, 450), 1),
+            Detection("bicycle", 0.9, (0, 300, 100, 450), 1)]
+    assert associate(dets, cfg.association)[1].vehicle.cls == "bicycle"
+
+
+def test_rider_below_overlap_threshold_is_not_attached(cfg):
+    # The rider box covers only 10% of the vehicle box (threshold 0.30).
+    dets = [Detection("motorcycle", 0.9, (0, 300, 100, 450), 1),
+            Detection("rider", 0.9, (90, 100, 190, 450), 7)]
+    assert associate(dets, cfg.association)[1].riders == []
+
+
+def test_head_in_lower_part_of_rider_is_not_attached(cfg):
+    # Head centre at 75% of the rider height; the vehicle has a rider, so no fallback either.
+    dets = [Detection("motorcycle", 0.9, (0, 300, 100, 450), 1),
+            Detection("rider", 0.9, (10, 180, 90, 400), 7),
+            Detection("no_helmet", 0.9, (35, 330, 65, 360))]
+    assert associate(dets, cfg.association)[1].heads == []
+
+
+def test_fallback_region_when_no_rider_is_detected(cfg):
+    groups = associate(moto(1, heads=(("no_helmet", 0.9),), riders=False), cfg.association)
+    assert [h.cls for h in groups[1].heads] == ["no_helmet"]
+
+
+def test_head_far_above_vehicle_is_not_attached(cfg):
+    # Fallback region reaches 1.5 x 150 px above the vehicle top (y >= 75).
+    dets = [Detection("motorcycle", 0.9, (0, 300, 100, 450), 1),
+            Detection("no_helmet", 0.9, (35, 20, 65, 50))]
+    assert associate(dets, cfg.association)[1].heads == []
+
+
+def test_side_by_side_motorcycles_do_not_share_heads_or_plates(cfg):
+    dets = moto(1, x=0, heads=(("no_helmet", 0.9),)) + moto(2, x=110, heads=(("helmet", 0.9),))
+    groups = associate(dets, cfg.association)
+    assert [h.cls for h in groups[1].heads] == ["no_helmet"]
+    assert [h.cls for h in groups[2].heads] == ["helmet"]
+    assert len(groups[1].plates) == 1 and len(groups[2].plates) == 1
+    assert sum(len(g.heads) for g in groups.values()) == 2
+
+
+def test_overlapping_vehicles_assign_each_object_once(cfg):
+    # Two vehicles overlap; a head and a plate lying in both regions go to exactly one of them.
+    dets = [Detection("motorcycle", 0.9, (0, 300, 100, 450), 1),
+            Detection("motorcycle", 0.9, (60, 300, 160, 450), 2),
+            Detection("no_helmet", 0.9, (70, 200, 100, 230)),  # centre x 85: 25 px from #2, 35 from #1
+            Detection("plate", 0.8, (70, 420, 90, 440))]
+    groups = associate(dets, cfg.association)
+    assert sum(len(g.heads) for g in groups.values()) == 1
+    assert sum(len(g.plates) for g in groups.values()) == 1
+    assert len(groups[2].heads) == 1  # nearer region centre wins when overlaps tie
