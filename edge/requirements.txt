@@ -1,0 +1,4 @@
+# Edge service dependencies (Python 3.11). Pinned; F6 adds the runtime stack
+# (torch, ultralytics==8.4.183, opencv, paddleocr, fastapi) when it is installed and verified.
+pydantic==2.14.4
+PyYAML==6.0.4

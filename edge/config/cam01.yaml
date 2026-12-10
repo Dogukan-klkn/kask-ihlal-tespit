@@ -1,0 +1,51 @@
+# Edge configuration for CAM-01 (PROJE.md 18.1). All thresholds and durations live here.
+camera:
+  id: CAM-01
+  source: rtsp://localhost:8554/cam01
+  backend_url: http://localhost:3000/api/v1
+  api_key: ${CAM01_API_KEY}
+  target_fps: 15
+
+model:
+  detector: models/yolo26s-helmet6-v2.pt
+  imgsz: 960
+  half: true
+  det_conf: 0.25
+  tracker: bytetrack.yaml
+
+association:
+  rider_motor_overlap_min: 0.30   # share of the vehicle box covered by the rider box (6.3 rule 1)
+  head_up_expand_ratio: 1.5       # fallback: vehicle box extended upward by this x its height (6.3 rule 2)
+  head_rider_top_ratio: 0.50      # head centre must lie in this top share of the rider box (6.3 rule 2)
+
+decision:
+  window_frames: 7                # W
+  min_positive_frames: 5          # K
+  head_count_conf: 0.25           # head counting threshold (rider_count, no_helmet_count); default = det_conf
+  no_helmet_mean_conf_min: 0.60   # mean no_helmet confidence over the positive frames
+  vehicle_class_ratio: 0.70
+
+ocr:
+  device: cpu
+  det_model: PP-OCRv6_small_det
+  rec_model: PP-OCRv6_small_rec
+  best_n_crops: 8
+  consensus_conf_min: 0.70
+  char_conf_min: 0.50             # every winning character's OCR confidence must reach this for READ (7.6)
+
+evidence:
+  buffer_seconds: 4
+  post_event_seconds: 2
+  output_dir: evidence_tmp/
+  outbox_dir: outbox/
+
+stream:
+  enabled: true
+  port: 8001
+  width: 960
+  fps: 10
+
+speed_estimation:
+  enabled: false
+  image_points: []     # 4 points [x, y]
+  world_points_m: []   # 4 points [x, y] in metres
