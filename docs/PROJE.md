@@ -234,7 +234,7 @@ Motorcycle #5
 **Kurallar:**
 
 1. **Rider → araç:** Rider kutusunun motor kutusuyla örtüşmesi (IoU veya "motor kutusunun rider kutusu tarafından kapsanma oranı") eşiğin üstündeyse rider o araca bağlanır.
-2. **Kafa → araç:** Kafa kutusunun merkezi, araca bağlı bir rider kutusunun içinde ve onun üst bölgesinde (rider yüksekliğinin üstten `head_rider_top_ratio` kadarlık kısmı, varsayılan 0.50) olmalıdır. Rider tespit edilemediyse yedek kural: kafa merkezi, motor kutusunun yukarı doğru genişletilmiş bölgesinde (örn. motor yüksekliğinin 1.5 katı) olmalıdır.
+2. **Kafa → araç:** Kafa kutusunun merkezi, araca bağlı bir rider kutusunun içinde ve onun üst bölgesinde (rider yüksekliğinin üstten `head_rider_top_ratio` kadarlık kısmı, varsayılan 0.50) olmalıdır. Yedek kural **kafa düzeyinde** çalışır: araca bağlı hiçbir rider üzerinden atanamayan bir kafa (rider'ı tespit edilemeyen ya da rider'ı araca bağlanamayan yolcu dahil), merkezi bir motorun yukarı doğru genişletilmiş bölgesindeyse (`head_up_expand_ratio`, motor yüksekliğinin 1.5 katı) o motora atanır; motorun başka rider'ları olması bunu engellemez.
 3. **Tekil atama:** Her kafa ve her plaka **yalnızca bir araca** atanır (en yüksek örtüşen / en yakın). Yan yana giden iki motorda aynı kafa iki kez sayılmaz.
 4. **Plaka → araç:** Plaka kutusunun merkezi motor kutusunun içindeyse o motora atanır. Plaka kırpmaları track geçmişinde saklanır (OCR için en iyi kareler seçilir).
 
@@ -1435,6 +1435,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 42 | RideSafe bisiklet ön-etiketi | Güven ≥ 0.5, `motorcycle` ile IoU > 0.5 bastırma | Güven ≥ **0.65** + alanının ≥ %60'ı bir `motorcycle` kutusu içindeyse bastırma (iş bazlı ayar) | İlk tur: 50 örnekte 13 hata (5'i etiketli motosikletin alt kısmı). İkinci tur: 6/50, motosiklet karışması yok. 13.3 kural 4 uygulandı |
 | 43 | Kafa → rider "üst bölge" | Sayısal değer yoktu | `association.head_rider_top_ratio: 0.50` | Sabit eşik olmaması kuralı; RideSafe eğitim videolarında kafa merkezlerinin %99,9'u rider kutusunun üst yarısında |
 | 44 | `READ` için OCR güveni | Yalnızca uzlaşma güveni | Uzlaşma güvenine ek olarak kazanan **her** karakterin OCR güveni ≥ `ocr.char_conf_min` (0.50); 7.6 formülü ve örneği değişmez | Uzlaşma güveni yalnızca uyumu ölçüyordu: tek ve düşük güvenli bir okuma 1.00 alıp `READ` olabiliyordu |
+| 45 | Kafa ataması yedek kuralı | "Rider tespit edilemediyse" (araç düzeyinde) | **Kafa düzeyinde**: rider üzerinden atanamayan her kafa, genişletilmiş motor bölgesindeyse o motora atanır; tekil atama korunur | Rider→motor kuralı gerçek çiftlerin %82'sini tutuyor; bağlanamayan yolcunun kafası sayılmıyor, kasksızsa ihlal kaçıyordu. RideSafe doğrulama bölmesinde kafa→motor doğruluğu %90,9 → %92,3 (`ml/evaluate/eval_association.py`) |
 
 ---
 
