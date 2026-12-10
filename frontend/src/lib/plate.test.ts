@@ -1,0 +1,36 @@
+import { formatPlate, isValidPlate, normalizePlate } from './plate';
+
+describe('normalizePlate', () => {
+  it.each([
+    ['34 abc 12', '34ABC12'],
+    ['34-ABC-123', '34ABC123'],
+    [' 06 xy 4321 ', '06XY4321'],
+    ['34 çğü 12', '34CGU12'],
+    ['35 iş 123', '35IS123'],
+    ['', ''],
+  ])('%j -> %j', (input, expected) => expect(normalizePlate(input)).toBe(expected));
+});
+
+describe('isValidPlate', () => {
+  it.each(['34A1234', '34A12345', '34AB123', '34AB1234', '34ABC12', '34ABC123', '01A1234', '81ABC12'])('accepts %s', (p) =>
+    expect(isValidPlate(p)).toBe(true),
+  );
+  it.each(['00A1234', '82A1234', '34ABCD12', '34A123', '34AB12', '34ABC1', 'ABC1234', '34 ABC 12'])('rejects %s', (p) =>
+    expect(isValidPlate(p)).toBe(false),
+  );
+});
+
+describe('formatPlate (11.3)', () => {
+  it.each([
+    ['34ABC12', '34 ABC 12'],
+    ['34A1234', '34 A 1234'],
+    ['06XY4321', '06 XY 4321'],
+    ['34ABC123', '34 ABC 123'],
+  ])('%s -> %s', (input, expected) => expect(formatPlate(input)).toBe(expected));
+
+  it('leaves invalid or empty text alone', () => {
+    expect(formatPlate('XYZ')).toBe('XYZ');
+    expect(formatPlate(null)).toBe('');
+    expect(formatPlate('')).toBe('');
+  });
+});
