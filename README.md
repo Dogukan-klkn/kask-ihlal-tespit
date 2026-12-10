@@ -62,7 +62,7 @@ cd backend
 copy .env.example .env          # JWT_SECRET ve SEED_ADMIN_PASSWORD değerlerini değiştirin
 npm ci
 npx prisma generate             # Prisma istemcisini src/generated/ altına üretir
-npm run db:migrate              # tabloları oluşturur (PROJE.md bölüm 10)
+npm run db:migrate              # tabloları oluşturur (PROJE.md bölüm 10) ve uygulamanın en az yetkili veritabanı kullanıcısını hazırlar
 npm run db:seed                 # ilk Admin hesabı (SEED_ADMIN_*)
 npm run start:dev               # http://localhost:3000/api/v1
 npm test                        # birim testleri (Vitest)
@@ -77,7 +77,9 @@ curl -X POST http://localhost:3000/api/v1/ingest/violations -H "X-Camera-Key: ck
   -F "plate=@plate.jpg" -F "clip=@clip.mp4"
 ```
 
-Makinede 5432 portunu kullanan yerel bir PostgreSQL varsa: `infra/.env` içinde `POSTGRES_PORT=5433` yapın ve `backend/.env` içindeki `DATABASE_URL` adresini `localhost:5433` olarak değiştirin.
+Uygulama `DATABASE_URL` içindeki ayrı kullanıcıyla bağlanır (audit log'da yalnızca ekleme/okuma yetkisi); migration'lar tabloların sahibi olan `MIGRATION_DATABASE_URL` ile çalışır.
+
+Makinede 5432 portunu kullanan yerel bir PostgreSQL varsa: `infra/.env` içinde `POSTGRES_PORT=5433` yapın ve `backend/.env` içindeki `DATABASE_URL` ile `MIGRATION_DATABASE_URL` adreslerini `localhost:5433` olarak değiştirin.
 
 ### 5. Frontend, edge ve ML
 

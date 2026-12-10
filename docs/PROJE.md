@@ -549,7 +549,7 @@ Bağlantı JWT ile doğrulanır. İstemciler kamera odalarına (`camera:CAM-01`)
 
 - Silme fiziksel değildir: `deleted_at`, `deleted_by`, `delete_reason` doldurulur, kayıt arayüzde gizlenir.
 - Audit log'a yazılan işlemler: giriş/başarısız giriş, ihlal görüntüleme, kanıt erişimi, inceleme, düzenleme, soft delete, kullanıcı/kamera değişiklikleri, retention temizliği.
-- Audit log **yalnızca eklemelidir**.
+- Audit log **yalnızca eklemelidir**. Veritabanı düzeyinde iki katmanla korunur: (1) en az yetki — uygulama tabloların sahibi olmayan ayrı bir kullanıcıyla bağlanır (`DATABASE_URL`); bu kullanıcının `audit_logs` üzerinde yalnızca `INSERT` ve `SELECT` yetkisi vardır (`UPDATE`, `DELETE`, `TRUNCATE`, `ALTER` yok). Tabloların sahibi (`MIGRATION_DATABASE_URL`) yalnızca migration ve test sıfırlaması için kullanılır. (2) `UPDATE`/`DELETE` satırlarını reddeden tetikleyici.
 
 ### 9.6 Saklama süresi (retention)
 
@@ -671,7 +671,7 @@ Veritabanında plaka boşluksuz tutulur (`34ABC12`); arayüzde gruplar arasına 
 | **Plaka arama sadece ihlallerde** | Geçişler saklanmadığı için arama yalnızca **geçmiş ihlalleri** listeler |
 | **Geçiş istatistiği anonim** | `traffic_counts` yalnızca sayı tutar |
 | **Kanıt bütünlüğü** | SHA-256 hash edge'de hesaplanır, backend'de doğrulanır ve saklanır |
-| **Değiştirilemez iz** | Soft delete + yalnızca eklemeli audit log |
+| **Değiştirilemez iz** | Soft delete + yalnızca eklemeli audit log (uygulama veritabanı kullanıcısı audit log'u değiştiremez, silemez, boşaltamaz; 9.5) |
 | **Erişim kontrolü** | Kanıt dosyaları JWT + rol kontrolüyle **yalnızca** `GET /api/v1/evidence/:fileId` üzerinden sunulur, her erişim loglanır. Kanıt deposu hiçbir şekilde statik olarak (dosya sunucusu, statik klasör, doğrudan URL) yayınlanmaz |
 | **Saklama süresi** | Konfigüre edilebilir retention ile otomatik temizlik |
 | **Yüz bulanıklaştırma** | Bu aşamada **yok** (bilinçli karar) |
@@ -1254,7 +1254,8 @@ train:
 ### 18.4 Backend (`.env`)
 
 ```env
-DATABASE_URL=postgresql://app:app@localhost:5432/traffic
+DATABASE_URL=postgresql://traffic_app:change-me-app@localhost:5432/traffic   # uygulama (en az yetki, 9.5)
+MIGRATION_DATABASE_URL=postgresql://app:app@localhost:5432/traffic           # tablo sahibi: yalnızca migration
 JWT_SECRET=change-me
 JWT_EXPIRES_IN=8h
 STORAGE_DRIVER=local          # local | minio
@@ -1468,6 +1469,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 49 | Giriş denemesi sınırı | Yoktu | IP başına `LOGIN_RATE_LIMIT_MAX` deneme / `LOGIN_RATE_LIMIT_WINDOW_SECONDS` (varsayılan 10 / 60 sn); aşılırsa 429 + audit (9.3) | Kullanıcı kararı: parola deneme saldırılarına karşı |
 | 50 | Kanıtların sunulması | "Yetki kontrolüyle" | Kanıt deposu hiçbir şekilde statik sunulmaz; yalnızca `GET /evidence/:fileId` (12) | Kullanıcı kararı: yetkisiz erişimin tek yolu kapatılır |
 | 51 | Backend işletim parametreleri | Sabit değer yoktu | `CAMERA_OFFLINE_AFTER_SECONDS` (30), `STATS_TIMEZONE` (Europe/Istanbul), `RETENTION_CRON` (her gece 03:00) | Sabit değer kullanılmaması kuralı (NFR-09); `camera:status`, saatlik dağılım ve "her gece" temizliği bu değerlere ihtiyaç duyuyordu |
+| 52 | Audit log'un veritabanı düzeyinde korunması | Yalnızca `UPDATE`/`DELETE` tetikleyicisi (sahip kullanıcı `TRUNCATE` edebiliyordu) | En az yetki: uygulama ayrı kullanıcıyla bağlanır, `audit_logs` üzerinde yalnızca `INSERT`/`SELECT`; tablo sahibi yalnızca migration ve test sıfırlaması için (`MIGRATION_DATABASE_URL`, 9.5, 18.4) | Kullanıcı kararı: tetikleyici yerine en az yetki ilkesi; testle doğrulanır |
 
 ---
 
