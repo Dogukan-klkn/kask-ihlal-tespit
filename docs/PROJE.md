@@ -531,6 +531,7 @@ class ViolationRule(ABC):
 | GET | `/api/v1/stats/by-hour` | Hepsi | Saatlere göre ihlal dağılımı |
 | GET | `/api/v1/stats/by-camera` | Hepsi | Kameralara göre dağılım |
 | GET/POST/PATCH | `/api/v1/cameras` | Admin | Kamera yönetimi |
+| GET | `/api/v1/cameras/live` | Admin, Operator | Canlı izleme ve filtreler için salt okunur kamera listesi (`id`, `name`, `location`, `streamUrl`, `status`, `lastSeenAt`) |
 | GET/POST/PATCH | `/api/v1/users` | Admin | Kullanıcı yönetimi |
 | GET | `/api/v1/audit-logs` | Admin, Auditor | Audit log listesi |
 
@@ -1470,6 +1471,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 50 | Kanıtların sunulması | "Yetki kontrolüyle" | Kanıt deposu hiçbir şekilde statik sunulmaz; yalnızca `GET /evidence/:fileId` (12) | Kullanıcı kararı: yetkisiz erişimin tek yolu kapatılır |
 | 51 | Backend işletim parametreleri | Sabit değer yoktu | `CAMERA_OFFLINE_AFTER_SECONDS` (30), `STATS_TIMEZONE` (Europe/Istanbul), `RETENTION_CRON` (her gece 03:00) | Sabit değer kullanılmaması kuralı (NFR-09); `camera:status`, saatlik dağılım ve "her gece" temizliği bu değerlere ihtiyaç duyuyordu |
 | 52 | Audit log'un veritabanı düzeyinde korunması | Yalnızca `UPDATE`/`DELETE` tetikleyicisi (sahip kullanıcı `TRUNCATE` edebiliyordu) | En az yetki: uygulama ayrı kullanıcıyla bağlanır, `audit_logs` üzerinde yalnızca `INSERT`/`SELECT`; tablo sahibi yalnızca migration ve test sıfırlaması için (`MIGRATION_DATABASE_URL`, 9.5, 18.4) | Kullanıcı kararı: tetikleyici yerine en az yetki ilkesi; testle doğrulanır |
+| 53 | Operator'ün kamera listesine erişimi | 9.2'de Operator canlı izleyebiliyor, 9.3'te `GET /cameras` yalnızca Admin (çelişki) | Ayrı salt okunur uç: `GET /api/v1/cameras/live` (Admin, Operator); yönetim uçları yalnızca Admin kalır (9.3) | Kullanıcı kararı: Canlı Monitör ve kamera filtresi Operator için de çalışmalı; yapılandırma ve anahtar bilgisi açılmaz |
 
 ---
 
