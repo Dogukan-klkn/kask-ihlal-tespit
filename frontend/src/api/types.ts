@@ -1,0 +1,98 @@
+import type { Role } from '../lib/access';
+import type { ViolationSummary } from '../lib/format';
+
+export interface User {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+  isActive?: boolean;
+  createdAt?: string;
+}
+
+export interface Page<T> {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: T[];
+}
+
+export interface LiveCamera {
+  id: string;
+  name: string;
+  location: string | null;
+  streamUrl: string | null;
+  status: string;
+  lastSeenAt: string | null;
+}
+
+export interface Camera extends LiveCamera {
+  config: Record<string, unknown>;
+}
+
+export interface ViolationListItem extends ViolationSummary {
+  violationType: string;
+  trackId: number;
+  decisionConf: number;
+  plateConf: number | null;
+  createdAt: string;
+  needsManualReview: boolean;
+}
+
+export interface EvidenceFile {
+  id: string;
+  kind: 'ORIGINAL' | 'ANNOTATED' | 'PLATE' | 'CLIP' | 'MANIFEST';
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string;
+  createdAt: string;
+  purgedAt: string | null;
+  url: string | null;
+}
+
+export interface ViolationDetail extends Omit<ViolationListItem, 'thumbnailUrl'> {
+  speedKmhEstimate: number | null;
+  details: Record<string, unknown>;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  reviewedBy: { id: string; fullName: string } | null;
+  camera: { id: string; name: string; location: string | null };
+  riders: { label: 'helmet' | 'no_helmet'; conf: number; bbox: number[]; position: string | null }[];
+  ocrReads: { frameIndex: number | null; rawText: string; correctedText: string | null; conf: number }[];
+  files: EvidenceFile[];
+}
+
+export interface VerifyResult {
+  fileId: string;
+  kind: string;
+  expected: string;
+  actual: string | null;
+  match: boolean | null;
+  purged: boolean;
+  error?: string;
+  checkedAt: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  at: string;
+  userId: string | null;
+  actorType: string;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  ip: string | null;
+  details: Record<string, unknown> | null;
+}
+
+export interface StatsSummary {
+  from: string;
+  to: string;
+  timezone: string;
+  totalViolations: number;
+  pendingReview: number;
+  motorcycleCount: number;
+  bicycleCount: number;
+  violationRate: number | null;
+  ocrSuccessRate: number | null;
+}
