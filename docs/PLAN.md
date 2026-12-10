@@ -25,10 +25,10 @@
 
 | Faz | Ad | Veri/model gerekir mi? | Ana çıktı |
 |---|---|---|---|
-| **F0** | Repo iskeleti ve altyapı | Hayır | Monorepo, `.gitignore`, Docker Compose (PostgreSQL + MediaMTX), yayın script'leri, `.env.example` |
-| **F1** | Veri hazırlama v1 + Colab notebook'ları | **Ham veri** | `helmet6_v1.zip`, `ridesafe_split.json`, `01_train_detector.ipynb`, `02_evaluate_detector.ipynb` |
+| ✅ **F0** | Repo iskeleti ve altyapı | Hayır | Monorepo, `.gitignore`, Docker Compose (PostgreSQL + MediaMTX), yayın script'leri, `.env.example` |
+| ✅ **F1** | Veri hazırlama v1 + Colab notebook'ları | **Ham veri** | `helmet6_v1.zip`, `ridesafe_split.json`, `01_train_detector.ipynb`, `02_evaluate_detector.ipynb` |
 | ✅ **K1** | *(Kullanıcı)* v1 eğitimi — Colab | İşlenmiş veri | `yolo26s-helmet6-v1.pt` + `.json` (F2–F6 ile **paralel**) |
-| **F2** | Edge saf mantık modülleri | Hayır | `plate_format`, `consensus`, `association`, `track_state`, `rules/`, `ring_buffer`, config + pytest |
+| ✅ **F2** | Edge saf mantık modülleri | Hayır | `plate_format`, `consensus`, `association`, `track_state`, `rules/`, `ring_buffer`, config + pytest |
 | **F3** | Backend çekirdek | Hayır | Prisma şeması, Auth/JWT, RBAC, Users, Cameras (API anahtarı), Audit |
 | **F4** | Backend ihlal akışı | Hayır | Ingest, Violations, Evidence, Search, Stats, Realtime, Retention |
 | **F5** | Frontend dashboard | Hayır | Tüm sayfalar, Socket.IO bildirimleri; backend + frontend Compose'a eklenir |
@@ -245,6 +245,8 @@
 - `convert_helmet_mm.py`: yalnızca `part_4.zip` (140 klip) + `annotation.zip`; motor düzeyi etiketlerin (`D…P1…` kodları) kişi sayısı ve kasksız sayısına çevrilmesi; klip açı etiketi şablonu.
 - `ml/evaluate/eval_system.py`: ihlal P/R, yanlış alarm oranı, kişi/kasksız sayısı doğruluğu; RideSafe test videoları için `associations.json`.
 - Ablasyon (tek kare vs. W/K), performans (FPS, tespit/OCR süreleri, gecikme, `imgsz` 640/960).
+- **`rider_motor_overlap_min` seçimi:** gerçek dedektör çıktısıyla 0.05 / 0.15 / 0.30 karşılaştırılır (kafa → motor doğruluğu ve ihlal P/R), son değer kullanıcıyla birlikte seçilir. Etiket kutularıyla yapılan ilk ölçüm: [docs/reports/association_eval_ridesafe_val.md](reports/association_eval_ridesafe_val.md) (0.30'da %92,3, 0.05'te %93,7).
+- **Park halindeki motosikletler:** hareketsiz motosikletlerde sahte ihlal oranı ölçülür. Yanında duran yayaların kafaları veya kafa düzeyindeki yedek kuralla (karar 45) atanan kafalar ihlal üretiyor mu? Sorun çıkarsa çözüm seçenekleri (örn. "hareket eden track" şartı) kullanıcıya sunulur; kendiliğinden kural eklenmez.
 
 **Kabul kriterleri:** 15.2 ve 15.4 tabloları `reports/`'a yazılır; NFR-01 ölçülür.
 
