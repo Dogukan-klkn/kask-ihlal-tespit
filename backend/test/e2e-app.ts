@@ -5,8 +5,8 @@ import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { AppModule, configureApp } from '../src/app.module.js';
 import { readEnv } from '../src/config/env.js';
-import { PrismaService } from '../src/prisma/prisma.service.js';
-import { testDatabaseUrl } from './test-db.js';
+import pg from 'pg';
+import { testDatabaseUrl, testOwnerUrl } from './test-db.js';
 
 /** Inside the project (git-ignored), never in the system temp folder. */
 export const E2E_STORAGE = resolve('.test-tmp/e2e-evidence');
@@ -26,12 +26,17 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 }
 
 /** Empty every table and the evidence folder so each e2e file starts clean. */
-export async function resetState(app: INestApplication): Promise<void> {
-  const prisma = app.get(PrismaService);
-  const tables = await prisma.$queryRawUnsafe<{ tablename: string }[]>(
-    `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
-  );
-  // TRUNCATE is not a row-level UPDATE/DELETE, so the append-only audit trigger does not block it.
-  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
+export async function resetState(_app?: INestApplication): Promise<void> {
+  // The application login may not TRUNCATE (decision 52); resets run as the table owner.
+  const client = new pg.Client({ connectionString: testOwnerUrl() });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ tablename: string }>(
+      `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
+    );
+    await client.query(`TRUNCATE ${rows.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
+  } finally {
+    await client.end();
+  }
   rmSync(E2E_STORAGE, { recursive: true, force: true });
 }
