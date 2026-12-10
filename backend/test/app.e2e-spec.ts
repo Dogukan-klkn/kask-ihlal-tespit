@@ -103,6 +103,7 @@ describe('RBAC matrix (PROJE.md 9.2 / 9.3, F3 routes)', () => {
     ['post', '/api/v1/users', { email: 'x@test.io' }, ['ADMIN']],
     ['patch', '/api/v1/users/00000000-0000-4000-8000-000000000000', {}, ['ADMIN']],
     ['get', '/api/v1/cameras', undefined, ['ADMIN']],
+    ['get', '/api/v1/cameras/live', undefined, ['ADMIN', 'OPERATOR']],
     ['post', '/api/v1/cameras', {}, ['ADMIN']],
     ['patch', '/api/v1/cameras/CAM-NONE', {}, ['ADMIN']],
     ['get', '/api/v1/audit-logs', undefined, ['ADMIN', 'AUDITOR']],

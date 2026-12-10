@@ -11,6 +11,9 @@ export const CAMERA_PUBLIC = {
   id: true, name: true, location: true, streamUrl: true, config: true, lastSeenAt: true, status: true,
 } as const;
 
+/** What the live monitor needs (decision 53): no config, no key material. */
+export const CAMERA_LIVE = { id: true, name: true, location: true, streamUrl: true, status: true, lastSeenAt: true } as const;
+
 @Injectable()
 export class CamerasService {
   constructor(
@@ -20,6 +23,10 @@ export class CamerasService {
 
   list() {
     return this.prisma.camera.findMany({ select: CAMERA_PUBLIC, orderBy: { id: 'asc' } });
+  }
+
+  live() {
+    return this.prisma.camera.findMany({ select: CAMERA_LIVE, orderBy: { id: 'asc' } });
   }
 
   /** The plain API key is returned only here and on rotation; it cannot be recovered later. */

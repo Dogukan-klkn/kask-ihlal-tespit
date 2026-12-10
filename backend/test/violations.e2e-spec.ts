@@ -211,6 +211,16 @@ describe('heartbeat and camera status (FR-34)', () => {
   });
 });
 
+describe('live camera list (decision 53)', () => {
+  it('Operator gets the read-only fields only', async () => {
+    const res = await api().get('/api/v1/cameras/live').set('Authorization', auth.OPERATOR);
+    expect(res.status).toBe(200);
+    expect(res.body.map((c: any) => c.id)).toEqual(['CAM-01', 'CAM-02']);
+    expect(Object.keys(res.body[0]).sort()).toEqual(['id', 'lastSeenAt', 'location', 'name', 'status', 'streamUrl']);
+    expect((await api().get('/api/v1/cameras/live').set('Authorization', auth.AUDITOR)).status).toBe(403);
+  });
+});
+
 describe('violations API (9.3, FR-23, FR-24, FR-26)', () => {
   let id: string;
   beforeAll(async () => {
