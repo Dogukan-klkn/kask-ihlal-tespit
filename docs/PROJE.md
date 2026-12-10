@@ -234,7 +234,7 @@ Motorcycle #5
 **Kurallar:**
 
 1. **Rider → araç:** Rider kutusunun motor kutusuyla örtüşmesi (IoU veya "motor kutusunun rider kutusu tarafından kapsanma oranı") eşiğin üstündeyse rider o araca bağlanır.
-2. **Kafa → araç:** Kafa kutusunun merkezi, araca bağlı bir rider kutusunun içinde (ve onun üst bölgesinde) olmalıdır. Rider tespit edilemediyse yedek kural: kafa merkezi, motor kutusunun yukarı doğru genişletilmiş bölgesinde (örn. motor yüksekliğinin 1.5 katı) olmalıdır.
+2. **Kafa → araç:** Kafa kutusunun merkezi, araca bağlı bir rider kutusunun içinde ve onun üst bölgesinde (rider yüksekliğinin üstten `head_rider_top_ratio` kadarlık kısmı, varsayılan 0.50) olmalıdır. Rider tespit edilemediyse yedek kural: kafa merkezi, motor kutusunun yukarı doğru genişletilmiş bölgesinde (örn. motor yüksekliğinin 1.5 katı) olmalıdır.
 3. **Tekil atama:** Her kafa ve her plaka **yalnızca bir araca** atanır (en yüksek örtüşen / en yakın). Yan yana giden iki motorda aynı kafa iki kez sayılmaz.
 4. **Plaka → araç:** Plaka kutusunun merkezi motor kutusunun içindeyse o motora atanır. Plaka kırpmaları track geçmişinde saklanır (OCR için en iyi kareler seçilir).
 
@@ -359,6 +359,7 @@ Harf/rakam sınırı belirsizse olası düzeltmeler üretilir; **regex'e uyan ve
 3. Her pozisyon için aday karakterlerin güvenleri toplanır; en yüksek toplamlı karakter kazanır.
 4. Sonuç regex ile tekrar doğrulanır.
 5. Uzlaşma güveni = pozisyonlardaki kazanan oy oranlarının ortalaması (oy oranı = kazanan karakterin güven toplamı / o pozisyondaki tüm güvenlerin toplamı).
+6. Uzlaşma güveni yalnızca okumaların birbirine uyumunu ölçer. Bu yüzden ayrıca her pozisyonda kazanan karakterin OCR güveni (onu okuyan karelerdeki güvenlerinin ortalaması) `char_conf_min` (varsayılan 0.50) veya üstü olmalıdır. Tek kareden ya da düşük güvenle okunan bir plaka böylece `READ` sayılmaz.
 
 ```
 Kare 1: 34ABC12  (0.91)
@@ -373,7 +374,7 @@ Sonuç : 34ABC12  (uzlaşma güveni: (6 × 1.00 + 0.74) / 7 ≈ 0.96)
 
 | `plate_status` | Anlamı | Davranış |
 |---|---|---|
-| `READ` | Plaka bulundu, uzlaşma başarılı, güven eşiğin üstünde | Normal ihlal |
+| `READ` | Plaka bulundu, uzlaşma başarılı, uzlaşma güveni ≥ `consensus_conf_min` ve kazanan karakterlerin **her biri** ≥ `char_conf_min` | Normal ihlal |
 | `UNREADABLE` | Plaka kutusu bulundu ama OCR güvenli sonuca ulaşamadı | İhlal kaydedilir, **manuel inceleme** |
 | `NO_PLATE` | Penceredeki hiçbir karede plaka kutusu bulunamadı | İhlal kaydedilir, **manuel inceleme** |
 
@@ -1154,6 +1155,7 @@ model:
 association:
   rider_motor_overlap_min: 0.30
   head_up_expand_ratio: 1.5
+  head_rider_top_ratio: 0.50   # kafa merkezi rider kutusunun üstten bu oranlık kısmında olmalı (6.3)
 
 decision:
   window_frames: 7          # W
@@ -1168,6 +1170,7 @@ ocr:
   rec_model: PP-OCRv6_small_rec
   best_n_crops: 8
   consensus_conf_min: 0.70
+  char_conf_min: 0.50          # READ için kazanan her karakterin OCR güveni alt sınırı (7.6)
 
 evidence:
   buffer_seconds: 4
@@ -1430,6 +1433,8 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 40 | Ultralytics sürümü | `<sabit_sürüm>` | **8.4.183** (edge, Colab ve `weights/final/*.json`) | Dizüstünde kurulu, YOLO26 destekli; ağırlık uyumu |
 | 41 | Kare JPEG kalitesi | 90 | **85** (`every_n_frames` 10 korunur, ~2,5 FPS) | 90 ile `helmet6_v1` ≈ 3,7 GB, 85 ile ≈ 2,9 GB: 13.7'deki ≤ 2–3 GB hedefine girer, kare hızı hedefi korunur |
 | 42 | RideSafe bisiklet ön-etiketi | Güven ≥ 0.5, `motorcycle` ile IoU > 0.5 bastırma | Güven ≥ **0.65** + alanının ≥ %60'ı bir `motorcycle` kutusu içindeyse bastırma (iş bazlı ayar) | İlk tur: 50 örnekte 13 hata (5'i etiketli motosikletin alt kısmı). İkinci tur: 6/50, motosiklet karışması yok. 13.3 kural 4 uygulandı |
+| 43 | Kafa → rider "üst bölge" | Sayısal değer yoktu | `association.head_rider_top_ratio: 0.50` | Sabit eşik olmaması kuralı; RideSafe eğitim videolarında kafa merkezlerinin %99,9'u rider kutusunun üst yarısında |
+| 44 | `READ` için OCR güveni | Yalnızca uzlaşma güveni | Uzlaşma güvenine ek olarak kazanan **her** karakterin OCR güveni ≥ `ocr.char_conf_min` (0.50); 7.6 formülü ve örneği değişmez | Uzlaşma güveni yalnızca uyumu ölçüyordu: tek ve düşük güvenli bir okuma 1.00 alıp `READ` olabiliyordu |
 
 ---
 
