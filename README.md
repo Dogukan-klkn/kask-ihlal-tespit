@@ -55,7 +55,23 @@ infra/scripts/publish_video.sh samples/cam01.mp4 cam01
 
 Her bileşendeki `.env.example` dosyası `.env` olarak kopyalanıp düzenlenir (`backend/`, `frontend/`, `edge/`, `infra/`). `.env` dosyaları git dışındadır.
 
-### 4. Backend, frontend, edge ve ML
+### 4. Backend (NestJS + Prisma)
+
+```powershell
+cd backend
+copy .env.example .env          # JWT_SECRET ve SEED_ADMIN_PASSWORD değerlerini değiştirin
+npm ci
+npx prisma generate             # Prisma istemcisini src/generated/ altına üretir
+npm run db:migrate              # tabloları oluşturur (PROJE.md bölüm 10)
+npm run db:seed                 # ilk Admin hesabı (SEED_ADMIN_*)
+npm run start:dev               # http://localhost:3000/api/v1
+npm test                        # birim testleri (Vitest)
+npm run test:e2e                # uçtan uca testler; traffic_test veritabanını her çalıştırmada yeniden oluşturur
+```
+
+Makinede 5432 portunu kullanan yerel bir PostgreSQL varsa: `infra/.env` içinde `POSTGRES_PORT=5433` yapın ve `backend/.env` içindeki `DATABASE_URL` adresini `localhost:5433` olarak değiştirin.
+
+### 5. Frontend, edge ve ML
 
 Bu bileşenlerin kurulum ve çalıştırma adımları ilgili fazlarda eklenecektir (bkz. [docs/PLAN.md](docs/PLAN.md)).
 
