@@ -1,0 +1,195 @@
+// Database schema (PROJE.md section 10). Table and column names follow the document (snake_case);
+// CHECK-constrained text columns are PostgreSQL enums.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  OPERATOR
+  AUDITOR
+}
+
+enum PlateStatus {
+  READ
+  UNREADABLE
+  NO_PLATE
+}
+
+enum ReviewStatus {
+  NONE
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+enum EvidenceKind {
+  ORIGINAL
+  ANNOTATED
+  PLATE
+  CLIP
+  MANIFEST
+}
+
+enum HeadLabel {
+  helmet
+  no_helmet
+}
+
+enum ActorType {
+  USER
+  CAMERA
+  SYSTEM
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  fullName     String   @map("full_name")
+  role         Role
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  reviewedViolations Violation[] @relation("ReviewedBy")
+  deletedViolations  Violation[] @relation("DeletedBy")
+  auditLogs          AuditLog[]
+
+  @@map("users")
+}
+
+model Camera {
+  id         String    @id // 'CAM-01'
+  name       String
+  location   String?
+  streamUrl  String?   @map("stream_url") // MJPEG address
+  apiKeyHash String    @unique @map("api_key_hash")
+  config     Json      @default("{}") // ROI, homography points, ...
+  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz
+  status     String    @default("OFFLINE") // ONLINE | OFFLINE
+
+  violations    Violation[]
+  trafficCounts TrafficCount[]
+
+  @@map("cameras")
+}
+
+model Violation {
+  id               String       @id @db.Uuid // edge event_id (idempotency key)
+  cameraId         String       @map("camera_id")
+  violationType    String       @map("violation_type") // 'HELMET'
+  occurredAt       DateTime     @map("occurred_at") @db.Timestamptz
+  trackId          Int          @map("track_id")
+  riderCount       Int          @map("rider_count") @db.SmallInt
+  violatorCount    Int          @map("violator_count") @db.SmallInt
+  decisionConf     Float?       @map("decision_conf") @db.Real
+  plateText        String?      @map("plate_text") // normalised, e.g. '34ABC12'
+  plateStatus      PlateStatus  @map("plate_status")
+  plateConf        Float?       @map("plate_conf") @db.Real
+  reviewStatus     ReviewStatus @default(NONE) @map("review_status")
+  reviewedById     String?      @map("reviewed_by") @db.Uuid
+  reviewedAt       DateTime?    @map("reviewed_at") @db.Timestamptz
+  reviewNote       String?      @map("review_note")
+  speedKmhEstimate Float?       @map("speed_kmh_estimate") @db.Real
+  details          Json         @default("{}")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz
+  deletedById      String?      @map("deleted_by") @db.Uuid
+  deleteReason     String?      @map("delete_reason")
+
+  camera     Camera         @relation(fields: [cameraId], references: [id])
+  reviewedBy User?          @relation("ReviewedBy", fields: [reviewedById], references: [id])
+  deletedBy  User?          @relation("DeletedBy", fields: [deletedById], references: [id])
+  riders     ViolationRider[]
+  ocrReads   OcrRead[]
+  files      EvidenceFile[]
+
+  @@index([plateText])
+  @@index([occurredAt])
+  @@index([cameraId, occurredAt])
+  @@map("violations")
+}
+
+model ViolationRider {
+  id          String    @id @default(uuid()) @db.Uuid
+  violationId String    @map("violation_id") @db.Uuid
+  label       HeadLabel
+  conf        Float     @db.Real
+  bbox        Int[] // [x1, y1, x2, y2]
+  position    String? // 'driver' | 'passenger' | NULL
+
+  violation Violation @relation(fields: [violationId], references: [id])
+
+  @@index([violationId])
+  @@map("violation_riders")
+}
+
+model OcrRead {
+  id            String  @id @default(uuid()) @db.Uuid
+  violationId   String  @map("violation_id") @db.Uuid
+  frameIndex    Int?    @map("frame_index")
+  rawText       String  @map("raw_text")
+  correctedText String? @map("corrected_text")
+  conf          Float   @db.Real
+
+  violation Violation @relation(fields: [violationId], references: [id])
+
+  @@index([violationId])
+  @@map("ocr_reads")
+}
+
+model EvidenceFile {
+  id          String       @id @default(uuid()) @db.Uuid
+  violationId String       @map("violation_id") @db.Uuid
+  kind        EvidenceKind
+  storagePath String       @map("storage_path")
+  mimeType    String       @map("mime_type")
+  sizeBytes   BigInt       @map("size_bytes")
+  sha256      String       @db.Char(64)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  purgedAt    DateTime?    @map("purged_at") @db.Timestamptz
+
+  violation Violation @relation(fields: [violationId], references: [id])
+
+  @@index([violationId])
+  @@map("evidence_files")
+}
+
+// Counts only; no images or plates (PROJE.md 10, 12).
+model TrafficCount {
+  cameraId        String   @map("camera_id")
+  bucketStart     DateTime @map("bucket_start") @db.Timestamptz // 1-hour buckets
+  motorcycleCount Int      @default(0) @map("motorcycle_count")
+  bicycleCount    Int      @default(0) @map("bicycle_count")
+
+  camera Camera @relation(fields: [cameraId], references: [id])
+
+  @@id([cameraId, bucketStart])
+  @@map("traffic_counts")
+}
+
+// Append-only: UPDATE and DELETE are rejected by a trigger (see the init migration).
+model AuditLog {
+  id         BigInt    @id @default(autoincrement())
+  at         DateTime  @default(now()) @db.Timestamptz
+  userId     String?   @map("user_id") @db.Uuid
+  actorType  ActorType @map("actor_type")
+  action     String
+  entityType String?   @map("entity_type")
+  entityId   String?   @map("entity_id")
+  ip         String?
+  details    Json      @default("{}")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([at])
+  @@index([action])
+  @@map("audit_logs")
+}

@@ -42,3 +42,6 @@ coverage/
 Thumbs.db
 .idea/
 .vscode/
+
+# Generated Prisma client
+backend/src/generated/
