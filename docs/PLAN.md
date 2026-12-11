@@ -2,7 +2,8 @@
 
 > Bu dosya `PROJE.md`'deki (tek doğru kaynak) kararları **değiştirmez**; yalnızca işi teslim edilebilir fazlara böler. Bir çelişki görülürse `PROJE.md` esas alınır ve konu "Açık sorular" bölümüne yazılır.
 >
-> **Durum:** Revizyon 2 — onay bekliyor · **Tarih:** 2026-12-07
+> **Durum:** Revizyon 3 — iki session düzeni · **Tarih:** 2026-12-11
+> **Revizyon 3:** İş iki Claude Code session'ına bölündü (karar 54): **DEV** (backend, frontend, edge, infra, entegrasyon) ve **ML** (veri, Colab notebook'ları, eğitim, model analizi, ağırlıklar). Kurallar kök `CLAUDE.md`'de, anlık durum `docs/SHARED_STATE.md`'de. Her faz satırında sahip yazılıdır; bir session diğerinin faz bölümünü değiştirmez.
 > **Revizyon 2 değişiklikleri:** Veri hazırlama ve Colab notebook'ları öne alındı (karar S5). Fazlar yeni yürütme sırasına göre numaralandı. S1–S7 kararları işlendi.
 
 ---
@@ -23,22 +24,23 @@
 
 ## 2. Faz özeti (yürütme sırası)
 
-| Faz | Ad | Veri/model gerekir mi? | Ana çıktı |
-|---|---|---|---|
-| ✅ **F0** | Repo iskeleti ve altyapı | Hayır | Monorepo, `.gitignore`, Docker Compose (PostgreSQL + MediaMTX), yayın script'leri, `.env.example` |
-| ✅ **F1** | Veri hazırlama v1 + Colab notebook'ları | **Ham veri** | `helmet6_v1.zip`, `ridesafe_split.json`, `01_train_detector.ipynb`, `02_evaluate_detector.ipynb` |
-| ✅ **K1** | *(Kullanıcı)* v1 eğitimi — Colab | İşlenmiş veri | `yolo26s-helmet6-v1.pt` + `.json` (F2–F6 ile **paralel**) |
-| ✅ **F2** | Edge saf mantık modülleri | Hayır | `plate_format`, `consensus`, `association`, `track_state`, `rules/`, `ring_buffer`, config + pytest |
-| ✅ **F3** | Backend çekirdek | Hayır | Prisma şeması, Auth/JWT, RBAC, Users, Cameras (API anahtarı), Audit |
-| ✅ **F4** | Backend ihlal akışı | Hayır | Ingest, Violations, Evidence, Search, Stats, Realtime, Retention |
-| **F5** | Frontend dashboard | Hayır | Tüm sayfalar, Socket.IO bildirimleri; backend + frontend Compose'a eklenir |
-| **F6** | Edge çalışma zamanı + uçtan uca entegrasyon | Hazır COCO modeli / v1 yeterli¹ | Capture, detector, OCR worker, packager, uploader + outbox, MJPEG, heartbeat |
-| **F7** | Veri v2 + ana model (v2) | **v1 modeli (K1)** | COCO + Roboflow dönüşümü, ön-etiket, birleştirme, `helmet6_v2`; kullanıcı v2'yi Colab'da eğitir |
-| **F8** | Plaka / OCR verisi ve değerlendirmesi | Ham veri | RodoSol dönüşümü, sentetik TR plaka, `eval_ocr.py` |
-| **F9** | Sistem seviyesi değerlendirme ve performans | **v2 modeli** | HELMET dönüşümü, `eval_system.py`, ablasyon, FPS/gecikme |
-| **F10** | Opsiyonel işler | Değişken | Plaka detektörü, OCR ince ayarı, hız, sürücü/yolcu tahmini, YOLO11, TensorRT |
+| Faz | Sahip | Ad | Veri/model gerekir mi? | Ana çıktı |
+|---|---|---|---|---|
+| ✅ **F0** | DEV | Repo iskeleti ve altyapı | Hayır | Monorepo, `.gitignore`, Docker Compose (PostgreSQL + MediaMTX), yayın script'leri, `.env.example` |
+| ✅ **F1** | ML | Veri hazırlama v1 + Colab notebook'ları | **Ham veri** | `helmet6_v1.zip`, `ridesafe_split.json`, `01_train_detector.ipynb`, `02_evaluate_detector.ipynb` |
+| ✅ **K1** | ML *(kullanıcı, Colab)* | v1 eğitimi | İşlenmiş veri | `yolo26s-helmet6-v1.pt` + `.json` (F2–F6 ile **paralel**) |
+| ✅ **F2** | DEV | Edge saf mantık modülleri | Hayır | `plate_format`, `consensus`, `association`, `track_state`, `rules/`, `ring_buffer`, config + pytest |
+| ✅ **F3** | DEV | Backend çekirdek | Hayır | Prisma şeması, Auth/JWT, RBAC, Users, Cameras (API anahtarı), Audit |
+| ✅ **F4** | DEV | Backend ihlal akışı | Hayır | Ingest, Violations, Evidence, Search, Stats, Realtime, Retention |
+| ✅ **F5** | DEV | Frontend dashboard | Hayır | Tüm sayfalar, Socket.IO bildirimleri; backend + frontend Compose'a eklendi |
+| **M1** | ML | v1 model analizi | v1 run çıktıları (Drive) | Boyuta göre recall, karışıklık matrisi, eğitim eğrisi özeti; v2 ayar önerileri; v1 ağırlığının laptop'a indirilmesi |
+| **F6** | DEV | Edge çalışma zamanı + uçtan uca entegrasyon | Sahte detektör; uçtan uca test için **onaylı model**¹ | Capture, detector, OCR worker, packager, uploader + outbox, MJPEG, heartbeat |
+| **F7** | ML (veri, eğitim) + DEV (edge config) | Veri v2 + ana model (v2) | **v1 modeli (K1)** | COCO + Roboflow dönüşümü, ön-etiket, birleştirme, `helmet6_v2`; kullanıcı v2'yi Colab'da eğitir; DEV `edge/config`'i v2'ye çevirir |
+| **F8** | ML | Plaka / OCR verisi ve değerlendirmesi | Ham veri | RodoSol dönüşümü, sentetik TR plaka, `eval_ocr.py` |
+| **F9** | ML (ölçüm, rapor) + DEV (çalıştırma, performans altyapısı) | Sistem seviyesi değerlendirme ve performans | **v2 modeli** + F6 | HELMET dönüşümü, `eval_system.py`, ablasyon, FPS/gecikme |
+| **F10** | ikisi (iş bazında) | Opsiyonel işler | Değişken | Plaka detektörü, OCR ince ayarı (ML); hız, sürücü/yolcu tahmini (DEV); YOLO11, TensorRT |
 
-¹ F6 entegrasyon testleri **sahte (fake) detektör** ile yapılır. K1 bittiyse v1 modeli config'teki yol değiştirilerek takılır; v2 F7 sonunda aynı şekilde takılır.
+¹ F6 geliştirme ve entegrasyon testleri **sahte (fake) detektör** ile yapılır. Gerçek modelle uçtan uca test, ML'nin bıraktığı onaylı modeli ister (önce v1, `models/yolo26s-helmet6-v1.pt` + `.json`); v2 F7 sonunda aynı arayüz sözleşmesiyle takılır (`CLAUDE.md`).
 
 **Revizyon 1 → 2 numara eşlemesi:** eski F6 (veri v1) + eski F7'nin notebook kısmı → **F1**; eski F1 → F2; F2 → F3; F3 → F4; F4 → F5; F5 → F6; F8 → F7; F9 → F8; F10 → F9; F11 → F10. Eski F7'deki eğitim → **K1** (kullanıcı).
 
@@ -187,7 +189,23 @@
 
 ---
 
-### F6 — Edge çalışma zamanı ve uçtan uca entegrasyon
+### M1 — v1 model analizi · Sahip: ML
+
+**Önkoşul:** K1. **Ayrıntı:** `docs/SHARED_STATE.md` 3.4.
+
+**Yapılacaklar**
+- Analiz notebook'u: `helmet` / `no_helmet` / `plate` için kutu yüksekliğine göre recall (orijinal piksel < 16, 16–32, 32–64, > 64), karışıklık matrisi, `results.csv` eğitim eğrisi özeti.
+- Yakın kafalarda kare başına recall ve bunun W/K kayan pencere kuralına etkisi (öneri; değer kararını kullanıcı verir).
+- v1 ağırlığının laptop'a indirilmesi (`models/yolo26s-helmet6-v1.pt` + `.json`) ve `.json`'un arayüz sözleşmesine tamamlanması (önerilen güven eşikleri, `imgsz`).
+- v2 eğitim seçenekleri (imgsz 960/1280, epoch, `yolo26m`, videoset2) ve T4 süre tahminleri.
+
+**Kabul kriterleri:** Analiz raporu `docs/reports/` altında; v1 ağırlığı ve `.json` `models/` altında; `SHARED_STATE.md` arayüz durumu güncel.
+
+**Karşılanan:** 15.1 (ek analiz), F7 hazırlığı
+
+---
+
+### F6 — Edge çalışma zamanı ve uçtan uca entegrasyon · Sahip: DEV
 
 **Hedef:** F2 mantığını gerçek kare akışına bağlayan, backend'e kanıt gönderen edge servisi.
 
@@ -208,7 +226,7 @@
 
 ---
 
-### F7 — Veri v2 ve ana model (v2)
+### F7 — Veri v2 ve ana model (v2) · Sahip: ML (`edge/config` güncellemesi: DEV)
 
 **Önkoşul:** K1 (v1 modeli).
 
@@ -225,7 +243,7 @@
 
 ---
 
-### F8 — Plaka / OCR verisi ve değerlendirmesi
+### F8 — Plaka / OCR verisi ve değerlendirmesi · Sahip: ML (OCR worker kodu F6'da DEV)
 
 **Yapılacaklar**
 - `convert_rodosol.py`, `synth_tr_plates.py`, `ocr_eval_v1.zip`, `ml/evaluate/eval_ocr.py` (tam eşleşme, karakter doğruluğu, tek kare vs. uzlaşma, `plate_status` dağılımı).
@@ -237,7 +255,7 @@
 
 ---
 
-### F9 — Sistem seviyesi değerlendirme ve performans
+### F9 — Sistem seviyesi değerlendirme ve performans · Sahip: ML (ölçüm, rapor) + DEV (çalıştırma, performans altyapısı)
 
 **Önkoşul:** F6 + F7 (+ F8).
 
@@ -254,7 +272,7 @@
 
 ---
 
-### F10 — Opsiyonel
+### F10 — Opsiyonel · Sahip: iş bazında
 
 | İş | Koşul | Karşıladığı |
 |---|---|---|
@@ -278,7 +296,9 @@ flowchart LR
     F4 --> F5[F5 Frontend]
     F2 --> F6[F6 Edge runtime + E2E]
     F5 --> F6
-    K1 --> F7[F7 Veri v2 + model v2]
+    K1 --> M1[M1 v1 analizi - ML]
+    M1 --> F7[F7 Veri v2 + model v2]
+    M1 -. onaylı v1 .-> F6
     F2 --> F8[F8 OCR verisi/ölçüm]
     F6 --> F9[F9 Sistem değerlendirme]
     F7 --> F9
@@ -286,7 +306,14 @@ flowchart LR
     F9 --> F10[F10 Opsiyonel]
 ```
 
-- **Sıra:** F0 → F1 → (K1 paralelde) F2 → F3 → F4 → F5 → F6 → F7 → F8 → F9 → F10.
+- **İki paralel hat (karar 54):** DEV: F6 → (F7 edge config) → F9 çalıştırma altyapısı. ML: M1 → F7 → F8 → F9 ölçümleri. İki hat yalnızca arayüz sözleşmesi (`CLAUDE.md`) ve `docs/SHARED_STATE.md` üzerinden bağlanır.
+- **Session'lar arası bağımlılıklar:**
+  - F6'nın sahte detektörle yapılan kısımları ML'yi beklemez; **gerçek modelle uçtan uca test onaylı model ister** (önce v1, M1'de indirilir).
+  - F7 sonunda edge'in v2'ye geçmesi: ML modeli ve `.json`'u bırakır → DEV `edge/config`'i günceller.
+  - Eşik değişiklikleri (`decision.*`, `association.*`, `ocr.*`): ML ölçer ve önerir → kullanıcı seçer → DEV `edge/config`'i günceller.
+  - F9: ML'nin ölçüm script'leri (`eval_system.py`) DEV'in edge hattını (F6) çalıştırır; performans ölçümünün altyapısı (FPS, gecikme logları) DEV'indir.
+  - GPU paylaşılır: uzun GPU işleri `SHARED_STATE.md` → "GPU" satırına yazılır.
+- **Eski sıra (tek session):** F0 → F1 → (K1 paralelde) F2 → F3 → F4 → F5 → F6 → F7 → F8 → F9 → F10.
 - F2–F6, K1'i beklemez. F7, K1 bitmeden başlayamaz; K1 F6'dan önce biterse F7 öne çekilebilir.
 - F2 → F3 bağı teknik değil, sıralama tercihidir (tek geliştirici akışı).
 

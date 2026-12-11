@@ -1,0 +1,131 @@
+# SHARED_STATE — anlık durum ve session'lar arası iletişim
+
+> Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
+
+**Son güncelleme:** 2026-12-11 · **Güncelleyen:** DEV (iki session düzeninin kurulması)
+
+---
+
+## 1. Faz durumu
+
+| Faz | Sahip | Durum | Özet |
+|---|---|---|---|
+| F0 İskelet + altyapı | DEV | ✅ | Monorepo, Docker Compose (PostgreSQL + MediaMTX), yayın script'leri |
+| F1 Veri v1 + Colab notebook'ları | ML | ✅ | `helmet6_v1.zip`, `ridesafe_split.json`, `01_train_detector` / `02_evaluate_detector` |
+| K1 v1 eğitimi (kullanıcı, Colab) | ML | ✅ | `yolo26s-helmet6-v1` onaylandı (test mAP50 0.600) |
+| F2 Edge saf mantık | DEV | ✅ | association, track_state, kural, plaka formatı, uzlaşma, ring buffer; 102 test, %100 kapsam |
+| F3 Backend çekirdek | DEV | ✅ | Prisma şeması, JWT, RBAC, kullanıcılar, kameralar (hash'li API anahtarı), append-only audit |
+| F4 Backend ihlal akışı | DEV | ✅ | Ingest (hash, idempotency, dosya güvenliği), kanıt sunumu, arama, istatistik, Socket.IO, retention, en az yetkili DB kullanıcısı |
+| F5 Frontend | DEV | ✅ | Tüm sayfalar, rol bazlı menü, toast; backend + frontend Docker imajları; dört servis Compose ile ayağa kalkıyor |
+| M1 v1 model analizi | ML | ⏭ sıradaki | Bkz. 3.4 (a) |
+| F6 Edge runtime + uçtan uca | DEV | ⏭ sıradaki | Model gerektirmeyen kısımlar önce; uçtan uca test onaylı model ister |
+| F7 Veri v2 + model v2 | ML | bekliyor | v1 ağırlığı laptop'a indirilince ön-etiketleme |
+| F8 Plaka / OCR verisi ve ölçümü | ML | bekliyor | RodoSol, sentetik TR plaka, `eval_ocr.py` |
+| F9 Sistem değerlendirmesi | ML (ölçüm) + DEV (çalıştırma altyapısı) | bekliyor | F6 + F7 (+ F8) sonrası |
+| F10 Opsiyonel | ikisi | bekliyor | — |
+
+---
+
+## 2. DEV tarafı
+
+**Şu an:** iki session düzeninin kurulması (bu dosya, `CLAUDE.md`, PLAN güncellemesi). Ardından F6.
+
+**Sıradaki işler (F6):**
+1. Model gerektirmeyen kısımlar: `capture.py` (RTSP, yeniden bağlanma), `evidence/packager.py` (manifest + SHA-256), `evidence/uploader.py` (outbox + tekrar), heartbeat + saatlik sayaçlar, `stream.py` (MJPEG), `main.py`, sahte detektörle uçtan uca pipeline testi.
+2. OCR worker (PP-OCRv6 CPU, `paddlepaddle` CPU).
+3. `detector.py` (Ultralytics `track`, sınıf adları modelin `names` alanından doğrulanır) — v1 ağırlığı `models/` altına gelince.
+4. Entegrasyon: MediaMTX + ffmpeg → edge → backend → Socket.IO → frontend, iki kamera.
+
+**Açık sorular / notlar:**
+- ffmpeg laptop'ta kurulu mu? (PLAN 6'ya göre kurulu değildi; F6 RTSP simülasyonu ve `clip.mp4` için gerekli: `winget install Gyan.FFmpeg`.) F6 başında kontrol edilecek.
+- Docker'daki backend 3000 portunu kullanır; yerelde `npm run start:dev` öncesi `docker compose -f infra/docker-compose.yml stop backend frontend`.
+
+---
+
+## 3. ML tarafı (ML session'ın devraldığı her şey)
+
+### 3.1 `helmet6_v1` veri paketi
+- **Yerel:** `ml/datasets/helmet6_v1.zip` (~2.99 GB, 27 083 dosya; git dışı). **Drive:** `MyDrive/kask_ihlal/datasets/helmet6_v1.zip`. Paket yüklendikten sonra değiştirilmez (14.2).
+- **İçerik:** yalnızca RideSafe-400 `videoset1` (100 video). 25 FPS, her 5. kare etiketli (CVAT `step=5`); her 10. kare alındı (2.5 FPS). Uzun kenar en fazla **1280** px, **JPEG 85** (karar 41), boş görüntü oranı ≤ %10 (gerçekleşen %3.4), < 2 px kutular atıldı.
+- **Sınıflar (sıra = YOLO id, değişmez):** `motorcycle, bicycle, rider, helmet, no_helmet, plate`.
+- **Bölme:** video bazlı, seed 0, 70 / 15 / 15 video → `ml/configs/ridesafe_split.json` (pakette `meta/ridesafe_split.json`).
+
+| Bölme | Görüntü | motorcycle | bicycle | rider | helmet | no_helmet | plate |
+|---|---|---|---|---|---|---|---|
+| train | 9 732 | 48 685 | 100 | 45 345 | 19 930 | 18 154 | 23 448 |
+| val | 1 958 | 7 247 | 9 | 7 048 | 3 067 | 2 784 | 2 920 |
+| test | 1 850 | 9 478 | 11 | 7 356 | 3 232 | 3 394 | 5 067 |
+| **toplam** | **13 540** | 65 410 | 120 | 59 749 | 26 229 | 24 332 | 31 435 |
+
+- `bicycle` RideSafe'te yok; COCO modeliyle ön-etiketlendi (iş `ridesafe_bicycle`): güven ≥ **0.65**, mevcut bicycle/motorcycle ile IoU > 0.50 ise atılır, alanının ≥ **%60**'ı bir motosiklet kutusu içindeyse atılır. 50 örnek kontrolünde 6 hata (%12: kargo üç tekerlekliler, bulanık örnekler); ilk deneme (güven 0.50, yalnızca IoU) 13/50 hatalıydı ve geri alındı.
+- Paket `manifest.json`'daki `git_commit` `e7784ec`; geçmiş yeniden yazıldıktan sonra aynı içerik `a25e6cd`.
+
+### 3.2 v1 eğitimi (K1)
+- Colab Tesla T4, `yolo26s.pt` başlangıç, `imgsz` 960, 100 epoch (patience 20), `ml/configs/train_detector.yaml`.
+- **Run:** `yolo26s_helmet6_v1_e100` → Drive `MyDrive/kask_ihlal/runs/detect/yolo26s_helmet6_v1_e100/` (`weights/{best,last}.pt`, `results.csv`, `args.yaml`, grafikler, `test_metrics.json`).
+- **Onaylı ağırlık:** Drive `MyDrive/kask_ihlal/weights/final/yolo26s-helmet6-v1.pt` + `.json`.
+- **Test sonuçları** (1 850 görüntü, 28 538 kutu, 15 video):
+
+| Sınıf | P | R | mAP50 | mAP50-95 |
+|---|---|---|---|---|
+| tümü | 0.706 | 0.562 | 0.600 | 0.336 |
+| motorcycle | 0.821 | 0.693 | 0.766 | 0.433 |
+| bicycle | 0.345 | 0.818 | 0.723 | 0.488 |
+| rider | 0.819 | 0.670 | 0.735 | 0.411 |
+| helmet | 0.667 | 0.455 | 0.503 | 0.260 |
+| no_helmet | 0.772 | 0.333 | 0.447 | 0.201 |
+| plate | 0.811 | 0.404 | 0.425 | 0.220 |
+
+- `bicycle` yalnızca 11 ön-etiketli test örneğine dayanır: **anlamsız**, raporda kesin doğruluk gibi sunulmaz.
+- **Yorum:** precision yüksek, recall düşük → büyük ihtimalle küçük/uzak nesneler kaçıyor. Kayan pencere kuralı (W=7, K=5) kare başına recall 0.33 iken ihlallerin çoğunu kaçırır. Asıl önemli olan **yakın kafalarda kare başına recall**; v1 analizi bunu ölçmeli.
+
+### 3.3 Ortamlar ve araçlar
+- **Laptop ML ortamı:** `ml/.venv` (Python 3.11.9; `torch 2.6.0+cu124`, `torchvision 0.21.0+cu124`, `ultralytics==8.4.183`, OpenCV, pytest). Kurulum: `ml/requirements.txt` başındaki komutlar.
+- **Edge ortamı:** `edge/.venv` (Python 3.11; DEV'in).
+- **Ultralytics sürümü sabit:** `8.4.183` (laptop, edge ve Colab aynı; karar 40).
+- **Notebook'lar elle düzenlenmez:** `ml/notebooks/build_notebooks.py` → `python ml/notebooks/build_notebooks.py`.
+- **Önceden eğitilmiş modeller:** `models/pretrained/yolo26n.pt`, `yolo26s.pt`.
+- **Ham veri (`datasets_raw/`, salt okunur):** `ridesafe400/` (yalnızca videoset1 videoları indirildi), `coco_subset/`, `roboflow/`, `helmet_mm/` (HELMET: yalnızca `part_4` + `annotation.zip`), `RodoSol/`.
+
+### 3.4 Bekleyen ML işleri (sırayla)
+- **(a) v1 analiz notebook'u:** `helmet` / `no_helmet` / `plate` için kutu yüksekliğine göre recall (orijinal piksel: < 16, 16–32, 32–64, > 64), karışıklık matrisi, `results.csv` eğitim eğrisi özeti.
+- **(b) v1 ağırlığının laptop'a indirilmesi:** kullanıcıya Drive yolunu (`MyDrive/kask_ihlal/weights/final/yolo26s-helmet6-v1.pt` + `.json`) ve hedefi (`models/yolo26s-helmet6-v1.pt` + `.json`) ver. Şu an `models/` altında yok.
+- **(c) `helmet6_v2` hazırlığı (13.3 v2 adımları):** v1 ile COCO ve Roboflow'da eksik sınıfların ön-etiketlenmesi, birleştirme (perceptual hash, kaynak bazlı bölme korunur), paketleme.
+- **(d) v2 eğitim ayarları:** analiz sonucuna göre `imgsz` 960 / 1280, epoch, `yolo26m`, videoset2 seçenekleri ve T4 süre tahminleri; kullanıcıya seçenek olarak sunulur.
+- **(e) Açı etiketleri:** `ml/configs/ridesafe_test_angles.csv` 15 test videosunun hepsinde `angle` **boş**; kullanıcı dolduracak. Dolunca `02_evaluate_detector` ile arka açı alt kümesi raporlanır.
+- **(f) F9 ölçüm notları:** `rider_motor_overlap_min` 0.05 / 0.15 / 0.30 karşılaştırması gerçek dedektör çıktısıyla (etiketlerle ilk ölçüm: `docs/reports/association_eval_ridesafe_val.md`, 0.30'da %92.3, 0.05'te %93.7; şimdilik 0.30); park halindeki motosikletlerde sahte ihlal ölçümü (sorun çıkarsa seçenekler kullanıcıya sunulur, kendiliğinden kural eklenmez); K/W ayarının gerçek kare başına recall'a göre önerilmesi.
+- **(g) Arayüz sözleşmesi açığı:** notebook'un yazdığı model `.json`'unda **önerilen güven eşikleri yok** ve `imgsz` yalnızca `train_config` içinde. v1 için ek alanlar ve v2 için notebook güncellemesi (CLAUDE.md "Arayüz sözleşmesi").
+
+### 3.5 ML ile ilgili bilinen ayrıntılar
+- RideSafe: 25 FPS, her 5. kare etiketli; `frame_sampling.every_n_frames` (`ml/configs/prep.yaml`) 5'in katı olmalı.
+- İki ayrı COCO ID uzayı (13.6): **COCO alt kümesi dışa aktarımı** `0=bicycle, 1=motorcycle`; **hazır COCO modeli** orijinal ID'ler (`1=bicycle, 3=motorcycle`). Biri diğerinin yerine kullanılmaz (`ml/configs/prep.yaml` → `class_maps`).
+- HELMET (Myanmar): yalnızca `part_4` (140 klip), motor düzeyi etiketler `annotation.zip`'te; **yalnızca değerlendirme** (F9), eğitime girmez.
+- Windows yolunda Türkçe karakter var: görüntü okuma/yazma `np.fromfile` + `cv2.imdecode` / `imencode` ile.
+
+---
+
+## 4. Arayüz durumu (ML → DEV)
+
+| Model | Durum | Edge'de kullanımı |
+|---|---|---|
+| `yolo26s-helmet6-v1` | Onaylı (Drive'da), **laptop'ta yok** | İndirilince F6 geliştirme ve uçtan uca test için geçici model |
+| `yolo26s-helmet6-v2` | Henüz yok | F7 sonrası ana model; `edge/config` buna geçer |
+
+- Onaylı v2 gelene kadar edge geliştirmesinde **v1** kullanılır. v1 indirilene kadar DEV, model gerektirmeyen kısımlarla (sahte detektör) ilerler.
+- Edge'deki eşikler şu an `edge/config/cam01.yaml` / `cam02.yaml` içinde (karar penceresi W=7, K=5; `no_helmet_mean_conf_min` 0.60; `rider_motor_overlap_min` 0.30).
+
+---
+
+## 5. GPU
+
+| Session | İş | Başlangıç |
+|---|---|---|
+| — | (boş) | — |
+
+---
+
+## 6. Session'lar arası mesajlar
+
+| Tarih | Kimden | Kime | Mesaj | Durum |
+|---|---|---|---|---|
+| 2026-12-11 | DEV | ML | Hoş geldin. Önce 3.4 (a) analiz ve (b) v1 indirme talimatı. v1 laptop'a geldiğinde burada haber ver; DEV `detector.py`'yi ona göre bağlayacak. 3.4 (g) sözleşme açığını v1 `.json`'u için de kapat. | açık |
