@@ -27,13 +27,18 @@ Trafik kamerası görüntüsünde motosikletleri ve üzerindeki tüm kişileri t
 
 ## Hızlı başlangıç
 
-### 1. Altyapı (PostgreSQL + MediaMTX)
+### 1. Sunucu tarafı (PostgreSQL + backend + frontend + MediaMTX)
 
 ```powershell
-copy infra\.env.example infra\.env      # isteğe bağlı; varsayılanlar aynıdır
-docker compose -f infra/docker-compose.yml up -d
-docker compose -f infra/docker-compose.yml ps   # iki servis de "healthy" olmalı
+copy infra\.env.example infra\.env      # APP_DB_PASSWORD değerini değiştirin
+copy backend\.env.example backend\.env  # JWT_SECRET ve SEED_ADMIN_PASSWORD değerlerini değiştirin
+docker compose -f infra/docker-compose.yml up -d --build
+docker compose -f infra/docker-compose.yml ps
 ```
+
+- Panel: http://localhost:5173 — ilk giriş `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (backend açılışta migration, uygulama veritabanı kullanıcısı ve ilk Admin'i kendisi hazırlar)
+- API: http://localhost:3000/api/v1
+- Yalnızca altyapı gerekiyorsa (backend'i yerelde geliştirirken): `docker compose -f infra/docker-compose.yml up -d postgres mediamtx`
 
 - PostgreSQL: `localhost:5432`, kullanıcı/parola `app/app`, veritabanı `traffic`
 - MediaMTX RTSP: `rtsp://localhost:8554/<yayın_adı>` (yayın ve okuma TCP ile yapılır)
@@ -81,9 +86,20 @@ Uygulama `DATABASE_URL` içindeki ayrı kullanıcıyla bağlanır (audit log'da 
 
 Makinede 5432 portunu kullanan yerel bir PostgreSQL varsa: `infra/.env` içinde `POSTGRES_PORT=5433` yapın ve `backend/.env` içindeki `DATABASE_URL` ile `MIGRATION_DATABASE_URL` adreslerini `localhost:5433` olarak değiştirin.
 
-### 5. Frontend, edge ve ML
+### 5. Frontend (React + Vite)
 
-Bu bileşenlerin kurulum ve çalıştırma adımları ilgili fazlarda eklenecektir (bkz. [docs/PLAN.md](docs/PLAN.md)).
+```powershell
+cd frontend
+copy .env.example .env          # VITE_API_URL, VITE_WS_URL (PROJE.md 18.5)
+npm ci
+npm run dev                     # http://localhost:5173
+npm test                        # birim testleri (Vitest)
+npm run build                   # dist/ (Docker imajı nginx ile sunar)
+```
+
+### 6. Edge ve ML
+
+Edge çalışma zamanının adımları F6'da eklenecektir (bkz. [docs/PLAN.md](docs/PLAN.md)).
 
 Colab notebook'ları (`ml/notebooks/*.ipynb`) elle düzenlenmez: hücreleri `ml/notebooks/build_notebooks.py` içinde değiştirip `python ml/notebooks/build_notebooks.py` ile yeniden üretin.
 
