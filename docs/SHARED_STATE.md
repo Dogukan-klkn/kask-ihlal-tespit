@@ -130,7 +130,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| — | (boş) | — |
+| ML | M1: v1 çıkarımı (val/test görüntüleri + val/test videoları 5 FPS), ml/.venv | 2026-12-11 16:45 |
 
 ---
 
