@@ -76,6 +76,27 @@ def imwrite_jpg(path: Path, img, quality: int) -> None:
     buf.tofile(str(path))
 
 
+def open_video(path: Path):
+    """cv2.VideoCapture for a file inside the repo.
+
+    VideoCapture cannot open non-ASCII absolute paths on Windows, so the file is opened through
+    its path relative to the current directory (run scripts from the repo root). This keeps
+    temporary video files inside the project instead of the system temp folder.
+    """
+    import os
+
+    import cv2
+
+    rel = os.path.relpath(path)
+    if not rel.isascii():
+        fail(f"Video path relative to the current directory is not ASCII ({rel}); "
+             "run the script from the repo root")
+    cap = cv2.VideoCapture(rel)
+    if not cap.isOpened():
+        fail(f"Could not open video {path}")
+    return cap
+
+
 # ---------------------------------------------------------------- YOLO labels
 Box = tuple[int, float, float, float, float]  # cls, cx, cy, w, h (normalized)
 

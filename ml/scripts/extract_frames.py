@@ -5,7 +5,8 @@
 - Images are resized so the long side is <= `max_long_side` and saved as JPEG.
   Labels are normalized, so resizing does not change them.
 - The split comes from ridesafe_split.json (video level, no leakage).
-- Each video is extracted from its zip to a system temp folder, processed, then deleted (disk budget).
+- Each video is extracted from its zip to <work>/_tmp/, processed, then deleted (disk budget).
+  Run from the repo root (cv2 opens the video through a relative, ASCII path).
 - Resumable: finished videos are recorded in <work>/.done/.
 
 Output: <out_root>/work/<package.name>/{images,labels}/{train,val,test}/rs_<video>_<frame>.{jpg,txt}
@@ -17,12 +18,11 @@ import argparse
 import csv
 import random
 import shutil
-import tempfile
 import zipfile
 from pathlib import Path
 
-from common import (Box, class_ids, fail, imwrite_jpg, load_config, read_json, require_dir,
-                    require_file, resolve, run_main, write_yolo, xyxy_to_yolo)
+from common import (Box, class_ids, fail, imwrite_jpg, load_config, open_video, read_json,
+                    require_dir, require_file, resolve, run_main, write_yolo, xyxy_to_yolo)
 
 __version__ = "1.0.0"
 
@@ -68,9 +68,7 @@ def process_video(mp4: Path, ann: dict, selected: list[int], split: str, work: P
                   cls: dict[str, int], fs: dict) -> list[dict]:
     import cv2
 
-    cap = cv2.VideoCapture(str(mp4))
-    if not cap.isOpened():
-        fail(f"Could not open video {mp4}")
+    cap = open_video(mp4)
     vw, vh = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     if (vw, vh) != (ann["width"], ann["height"]):
         print(f"WARNING {ann['video']}: video {vw}x{vh} != annotation {ann['width']}x{ann['height']}")
@@ -138,8 +136,9 @@ def main() -> None:
                             int(fs["every_n_frames"]), float(fs["max_empty_ratio"]),
                             int(cfg["split"]["seed"]), video)
         zp, member = idx[video]
-        # System temp dir: cv2.VideoCapture cannot open non-ASCII paths on Windows (repo path has "ü").
-        tmp = Path(tempfile.mkdtemp(prefix="ridesafe_"))
+        # Inside the project (no system temp); open_video() handles the non-ASCII repo path.
+        tmp = work / "_tmp"
+        tmp.mkdir(exist_ok=True)
         try:
             with zipfile.ZipFile(zp) as z:
                 mp4 = Path(z.extract(member, tmp))
