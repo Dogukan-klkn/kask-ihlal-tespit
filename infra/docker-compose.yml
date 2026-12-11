@@ -1,4 +1,4 @@
-# Server-side infrastructure. Backend and frontend services are added in a later phase.
+# Server side: PostgreSQL, backend, frontend and MediaMTX (NFR-08). The edge runs on the host.
 # Usage (from repo root): docker compose -f infra/docker-compose.yml up -d
 name: kask-ihlal
 
@@ -38,5 +38,40 @@ services:
       retries: 5
       start_period: 5s
 
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # JWT, retention, limits and seed values come from backend/.env (18.4); the database and
+    # storage settings below override it for the container network.
+    env_file: ../backend/.env
+    environment:
+      # Least privilege (decision 52): the API logs in as APP_DB_USER, migrations as the owner.
+      # Use URL-safe passwords (letters, digits, - _ .) or percent-encode them.
+      DATABASE_URL: postgresql://${APP_DB_USER:-traffic_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in infra/.env}@postgres:5432/${POSTGRES_DB:-traffic}
+      MIGRATION_DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-traffic}
+      STORAGE_PATH: /data/evidence
+      CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-5173}
+      PORT: "3000"
+    ports:
+      - "${BACKEND_PORT:-3000}:3000"
+    volumes:
+      - evidence:/data/evidence
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        VITE_API_URL: http://localhost:${BACKEND_PORT:-3000}/api/v1
+        VITE_WS_URL: http://localhost:${BACKEND_PORT:-3000}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+
 volumes:
   pgdata:
+  evidence:

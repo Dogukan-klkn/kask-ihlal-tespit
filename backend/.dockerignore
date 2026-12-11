@@ -1,0 +1,8 @@
+node_modules
+dist
+storage
+.test-tmp
+src/generated
+.env
+*.tsbuildinfo
+coverage
