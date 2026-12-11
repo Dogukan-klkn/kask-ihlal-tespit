@@ -81,7 +81,7 @@
 - **Önce kontrol (rapora girer):** RideSafe kutu geometrisi (`helmet`/`no-helmet` kafa düzeyinde mi?), baskın görüş açısı, karelerde bisiklet. Geometri kafa düzeyinde değilse durulur ve sorulur (13.5).
 - `convert_ridesafe.py`: CVAT video XML → YOLO; `outside="1"` atlanır; poligonlar yok sayılır; `associations.json`. Videoset listesi parametredir (şimdilik `videoset1`); diğer videosetler videoları indirildiğinde aynı script ile eklenir.
 - **Bölme:** `ml/scripts/make_split.py` → `ml/configs/ridesafe_split.json`. Video bazında %70/%15/%15, `seed=0`. Dosya bir kez üretilir ve repoya commit edilir. Yeni videoset eklenirse mevcut atamalar korunur, yalnızca yeni videolar bölünür.
-- `extract_frames.py` (her `every_n_frames` karede bir kare, uzun kenar ≤ 1280, JPEG 90), boş kare dengesi (≤ %10).
+- `extract_frames.py` (her `every_n_frames` karede bir kare, uzun kenar ≤ 1280, JPEG 85, karar 41), boş kare dengesi (≤ %10).
 - `visualize_samples.py` (30 rastgele kare), `prelabel.py` (hazır COCO modeliyle `bicycle`; mevcut etiketlere dokunmaz; `motorcycle` ile IoU > 0.5 çakışan atılır; 50 örnek kontrol).
 - `package_dataset.py` → `ml/datasets/helmet6_v1.zip` (`data.yaml` + `manifest.json`).
 - `ml/configs/train_detector.yaml` (18.3, `ultralytics_version: "8.4.183"`; v1 için `dataset_zip: datasets/helmet6_v1.zip`, `run_name: yolo26s_helmet6_v1_e100`).

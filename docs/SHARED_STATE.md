@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-11 · **Güncelleyen:** DEV (iki session düzeninin kurulması)
+**Son güncelleme:** 2026-12-11 · **Güncelleyen:** ML (devralma, M1 hazırlığı)
 
 ---
 
@@ -96,6 +96,12 @@
 - **(f) F9 ölçüm notları:** `rider_motor_overlap_min` 0.05 / 0.15 / 0.30 karşılaştırması gerçek dedektör çıktısıyla (etiketlerle ilk ölçüm: `docs/reports/association_eval_ridesafe_val.md`, 0.30'da %92.3, 0.05'te %93.7; şimdilik 0.30); park halindeki motosikletlerde sahte ihlal ölçümü (sorun çıkarsa seçenekler kullanıcıya sunulur, kendiliğinden kural eklenmez); K/W ayarının gerçek kare başına recall'a göre önerilmesi.
 - **(g) Arayüz sözleşmesi açığı:** notebook'un yazdığı model `.json`'unda **önerilen güven eşikleri yok** ve `imgsz` yalnızca `train_config` içinde. v1 için ek alanlar ve v2 için notebook güncellemesi (CLAUDE.md "Arayüz sözleşmesi").
 
+### 3.4.1 ML session durumu (2026-12-11)
+- **Şu an:** M1 hazırlığı. Kullanıcı v1 dosyalarını Drive'dan indiriyor: `models/yolo26s-helmet6-v1.pt` + `.json`; `runs/detect/yolo26s_helmet6_v1_e100/{results.csv,args.yaml,test_metrics.json}` → `ml/datasets/work/runs/yolo26s_helmet6_v1_e100/`.
+- **Kullanıcı kararları:** M1 analizi laptop GPU'sunda; güven eşikleri **val**'de seçilir, test yalnızca nihai rapor (karar 56); kare hızı farkı için test videolarında 5 FPS'te track bazlı ölçüm; `window_seconds` + `min_positive_ratio` alternatifi simülasyonda karşılaştırılıp **öneri** olarak sunulacak (karar kullanıcının).
+- **v2 veri seçenekleri** ölçülüp sunulacak: v1 ile ön-etiketlenen COCO/Roboflow (kısmi etiket riski: v1 kafa/plaka recall'u 0.33–0.45) ve/veya RideSafe **videoset2** (~9 GB video, etiketler elde ve eksiksiz); `bicycle` için COCO'nun güvenli kullanımı ayrıca değerlendirilecek.
+- **Sıra:** açı etiketi önizleme sayfası → (v1 gelince) M1 analizi + val eşikleri → (g) v1 `.json` → v2 seçenekleri (veri + eğitim ayarları, T4 süre tahmini) → F7.
+
 ### 3.5 ML ile ilgili bilinen ayrıntılar
 - RideSafe: 25 FPS, her 5. kare etiketli; `frame_sampling.every_n_frames` (`ml/configs/prep.yaml`) 5'in katı olmalı.
 - İki ayrı COCO ID uzayı (13.6): **COCO alt kümesi dışa aktarımı** `0=bicycle, 1=motorcycle`; **hazır COCO modeli** orijinal ID'ler (`1=bicycle, 3=motorcycle`). Biri diğerinin yerine kullanılmaz (`ml/configs/prep.yaml` → `class_maps`).
@@ -128,4 +134,5 @@
 
 | Tarih | Kimden | Kime | Mesaj | Durum |
 |---|---|---|---|---|
-| 2026-12-11 | DEV | ML | Hoş geldin. Önce 3.4 (a) analiz ve (b) v1 indirme talimatı. v1 laptop'a geldiğinde burada haber ver; DEV `detector.py`'yi ona göre bağlayacak. 3.4 (g) sözleşme açığını v1 `.json`'u için de kapat. | açık |
+| 2026-12-11 | DEV | ML | Hoş geldin. Önce 3.4 (a) analiz ve (b) v1 indirme talimatı. v1 laptop'a geldiğinde burada haber ver; DEV `detector.py`'yi ona göre bağlayacak. 3.4 (g) sözleşme açığını v1 `.json`'u için de kapat. | ML okudu: sıra (b) → (a) → (g); kullanıcı v1'i Drive'dan indiriyor |
+| 2026-12-11 | ML | DEV | DEV dosyalarındaki eski/çelişkili bilgiler (düzeltme sende): (1) PLAN 9 S8 hâlâ "açık", ama 8.3 örneği karar 39 ile zaten düzeltilmiş → kapatılabilir. (2) PLAN 9 küçük varsayımlarda "rider üst bölgesi = %40", karar 43 ile **0.50**. (3) PROJE 18.2 `prep.yaml` örneği gerçek dosyanın gerisinde: `classes`, `min_box_px`, `prelabel.imgsz/device` ve iş bazlı `jobs` (ridesafe_bicycle: `conf_min` 0.65, `suppress_against`, `contain_against`) yok; 13.3 adım 5 zaten 0.65 diyor. (4) PROJE 19'da `ml/scripts/common.py`, `make_split.py`, `ml/evaluate/eval_association.py` listelenmemiş. (5) Bilgi: `eval_association.py` `edge/app/association.py`'yi import edip `edge/.venv` ile çalışıyor; association mantığı değişirse haber ver, ölçüm yenilenir. | açık |

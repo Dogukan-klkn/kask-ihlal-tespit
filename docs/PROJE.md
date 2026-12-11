@@ -714,7 +714,7 @@ datasets_raw/
 | **Roboflow setleri** | İndirildi | Destek eğitim verisi | Lisans ve geometri kontrolü |
 | **COCO alt kümesi** | İndirildi | `bicycle` (+ `motorcycle`) | Eksik sınıflar ön-etiketlenir |
 | **HELMET (Myanmar)** | Kısmi: **yalnızca part 4** (140 klip; diğer parçalar bozuk/eksik olduğu için silindi) | **Sadece değerlendirme** | Eğitime girmez |
-| **RodoSol-ALPR** | Klasör mevcut — içerik doğrulanacak | Plaka tespiti + iki satır OCR testi | Türk formatı değil |
+| **RodoSol-ALPR** | Zip indirildi, sağlam, açılmadı: 20.000 görüntü + etiket (`cars-br`, `cars-me`, `motorcycles-br`, `motorcycles-me`, her biri 5.000) ve `split.txt` | Plaka tespiti + iki satır OCR testi | Türk formatı değil |
 | **Sentetik TR plaka** | Üretilecek | Türk formatında OCR testi / ince ayar | Script ile |
 | EdgeVision (Mendeley) | Opsiyonel, indirilmedi | Ek kask verisi | İhtiyaç olursa |
 | Roboflow "Triple Ride Detection" | Opsiyonel, indirilmedi | Ek çok kişili motor örneği | İhtiyaç olursa |
@@ -1018,6 +1018,7 @@ metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
 - Karışıklık matrisi (özellikle `helmet` ↔ `no_helmet` ve `motorcycle` ↔ `bicycle`)
 - **Arka açı test alt kümesi** ve tüm test kümesi ayrı ayrı raporlanır
 - Ön-etiketlenmiş sınıfların test kümesindeki etiket kalitesi ayrıca belirtilir (ön-etiketli veriyle ölçülen metrik kesin doğruluk değildir)
+- Önerilen güven eşikleri ve diğer ayarlar **doğrulama (val) bölmesinde** seçilir; test bölmesi yalnızca nihai raporlama için kullanılır
 
 ### 15.2 Sistem seviyesi — dizüstü
 
@@ -1473,6 +1474,8 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 52 | Audit log'un veritabanı düzeyinde korunması | Yalnızca `UPDATE`/`DELETE` tetikleyicisi (sahip kullanıcı `TRUNCATE` edebiliyordu) | En az yetki: uygulama ayrı kullanıcıyla bağlanır, `audit_logs` üzerinde yalnızca `INSERT`/`SELECT`; tablo sahibi yalnızca migration ve test sıfırlaması için (`MIGRATION_DATABASE_URL`, 9.5, 18.4) | Kullanıcı kararı: tetikleyici yerine en az yetki ilkesi; testle doğrulanır |
 | 53 | Operator'ün kamera listesine erişimi | 9.2'de Operator canlı izleyebiliyor, 9.3'te `GET /cameras` yalnızca Admin (çelişki) | Ayrı salt okunur uç: `GET /api/v1/cameras/live` (Admin, Operator); yönetim uçları yalnızca Admin kalır (9.3) | Kullanıcı kararı: Canlı Monitör ve kamera filtresi Operator için de çalışmalı; yapılandırma ve anahtar bilgisi açılmaz |
 | 54 | Çalışma düzeni | Tek Claude Code session'ı | İki session: **DEV** (backend, frontend, edge, infra, entegrasyon) ve **ML** (veri, notebook'lar, eğitim, model analizi, ağırlıklar). Kurallar ve dosya sahipliği kök `CLAUDE.md`'de, anlık durum ve mesajlar `docs/SHARED_STATE.md`'de; PROJE.md 13–15 ML'nin, diğer bölümler DEV'in; karar günlüğü yalnızca eklemeli ve satırlar `[DEV]`/`[ML]` etiketli; ML → DEV bağı model `.pt` + `.json` arayüz sözleşmesi | Kullanıcı kararı: ML ve geliştirme işleri paralel yürüsün; ortak hafıza repo dosyaları [DEV] |
+| 55 | Doküman tutarlılığı (ML) | PLAN F1'de kare JPEG kalitesi 90; 13.2'de RodoSol "içerik doğrulanacak" | PLAN F1 → JPEG **85** (karar 41); 13.2 RodoSol satırı zip içeriğiyle güncellendi (4 × 5.000 görüntü, 10.000'i motosiklet, `split.txt`). Karar değişikliği yok | Doküman ile gerçek durum arasındaki farklar giderildi [ML] |
+| 56 | Eşik seçimi bölmesi | Belirtilmemişti | Önerilen güven eşikleri ve ayarlar **val** bölmesinde seçilir; test yalnızca nihai raporlama (15.1) | Kullanıcı kararı: test bölmesinde seçilen eşik test sonucunu iyimser gösterir [ML] |
 
 ---
 
