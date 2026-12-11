@@ -61,3 +61,16 @@ def test_yolo_conversion(parsed, cfg):
     moto = [b for b in boxes if b[0] == cls["motorcycle"]][0]
     assert moto == pytest.approx((0, 0.15, 0.6, 0.1, 0.4))
     assert all(0 <= v <= 1 for b in boxes for v in b[1:])
+
+
+def test_task_export_with_original_size_under_task(cfg):
+    """CVAT task exports (some videoset2-4 files) nest original_size inside meta/task."""
+    xml = FIXTURE.read_text(encoding="utf-8")
+    size = xml[xml.index("    <original_size>"):xml.index("</original_size>") + len("</original_size>\n")]
+    task_xml = (xml.replace(size, "").replace("<job>", "<task>")
+                .replace("    </job>\n", size.replace("    <", "      <") + "    </task>\n"))
+    assert "<task>" in task_xml and task_xml.index("<original_size>") < task_xml.index("</task>")
+    d = parse_cvat_video_xml(task_xml.encode(), cfg["ridesafe"]["label_map"], cfg["frame_sampling"]["min_box_px"])
+    ref = parse_cvat_video_xml(FIXTURE.read_bytes(), cfg["ridesafe"]["label_map"], cfg["frame_sampling"]["min_box_px"])
+    assert (d["width"], d["height"], d["step"]) == (1000, 500, 5)
+    assert d["frames"] == ref["frames"]

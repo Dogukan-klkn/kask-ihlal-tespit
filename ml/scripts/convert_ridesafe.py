@@ -39,10 +39,14 @@ def parse_cvat_video_xml(xml_bytes: bytes, label_map: dict[str, str], min_box_px
     root = ET.fromstring(xml_bytes)
     meta = root.find("meta")
     job = meta.find("job") if meta.find("job") is not None else meta.find("task")
-    if job is None or meta.find("original_size") is None:
-        fail("Unexpected CVAT XML: missing meta/job or meta/original_size")
-    width = int(meta.findtext("original_size/width"))
-    height = int(meta.findtext("original_size/height"))
+    # Job exports keep original_size under meta/, task exports under meta/task/ (videoset2-4).
+    size = meta.find("original_size")
+    if size is None and job is not None:
+        size = job.find("original_size")
+    if job is None or size is None:
+        fail("Unexpected CVAT XML: missing meta/job|task or original_size")
+    width = int(size.findtext("width"))
+    height = int(size.findtext("height"))
     ff = job.findtext("frame_filter") or ""
     m = re.search(r"step\s*=\s*(\d+)", ff)
     step = int(m.group(1)) if m else 1
