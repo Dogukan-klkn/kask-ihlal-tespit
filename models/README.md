@@ -6,7 +6,7 @@ Ağırlık dosyaları (`*.pt`, `*.onnx`, `*.engine`) git dışındadır. Onaylan
 |---|---|---|---|---|---|---|
 | `pretrained/yolo26n.pt` | Ultralytics (COCO) | — | — | — | — | Hız karşılaştırması (opsiyonel) |
 | `pretrained/yolo26s.pt` | Ultralytics (COCO) | — | — | — | — | Eğitim başlangıcı; `bicycle` ön-etiketleme (COCO ID 1) |
-| `yolo26s-helmet6-v1.pt` | Colab (K1) | `helmet6_v1` | 8.4.183 | 0.600 | 0.336 | Ön-etiketleme ve hattın uçtan uca doğrulanması. Onaylandı |
+| `yolo26s-helmet6-v1.pt` | Colab (K1) | `helmet6_v1` | 8.4.183 | 0.600 | 0.336 | Ön-etiketleme ve hattın uçtan uca doğrulanması. Onaylandı; laptop'ta mevcut (2026-12-12), `.json` arayüz alanlarıyla tamamlandı |
 | `yolo26s-helmet6-v2.pt` | Colab (F7) | `helmet6_v2` | 8.4.183 | _eğitim sonrası_ | _eğitim sonrası_ | Ana model |
 
 ## `yolo26s-helmet6-v1` test sonuçları
@@ -23,8 +23,16 @@ Ağırlık dosyaları (`*.pt`, `*.onnx`, `*.engine`) git dışındadır. Onaylan
 | no_helmet | 3394 | 0.772 | 0.333 | 0.447 | 0.201 |
 | plate | 5067 | 0.811 | 0.404 | 0.425 | 0.220 |
 
+### Arayüz (`yolo26s-helmet6-v1.json` → `interface`)
+
+- Sınıflar ve sıra: `motorcycle, bicycle, rider, helmet, no_helmet, plate` (0–5) · `imgsz` 960 · veri `helmet6_v1` · Ultralytics 8.4.183.
+- Önerilen güven: `det_conf` **0.25**, değişiklik önerilmiyor (val'de kafa sınıflarının en iyi F1 noktası 0.23–0.24). Sınıf bazlı val en iyi F1 eşikleri: motorcycle 0.34, rider 0.34, helmet 0.24, no_helmet 0.23, plate 0.29 (bicycle anlamsız).
+- Eşikler **val**'de seçildi (karar 56). `decision.*` değerleri `.json`'da yok; seçenekler [v1 analiz raporunda](../docs/reports/v1_model_analysis.md) (7. bölüm), seçimi kullanıcı yapar.
+- Drive'dan gelen özgün `.json`'un alanları değiştirilmedi; özgün kopya `ml/datasets/work/runs/yolo26s_helmet6_v1_e100/yolo26s-helmet6-v1.drive.json` (git dışı).
+- Ultralytics 8.4.183'te `half` parametresi kullanımdan kalkıyor; yerine `quantize=16` geliyor (`half=True` hâlâ ona çevriliyor).
+
 Notlar:
 - `bicycle` etiketleri ön-etiketlemeyle üretildi (RideSafe'te bisiklet sınıfı yok) ve testte yalnızca 11 örnek var. Bu sınıfın metrikleri kesin doğruluk değildir (PROJE.md 15.1).
-- Küçük nesnelerde (`helmet`, `no_helmet`, `plate`) recall düşük. v2 (F7) için iyileştirme konusu.
-- Arka açı test alt kümesi henüz raporlanmadı. `ml/configs/ridesafe_test_angles.csv` doldurulduktan sonra `02_evaluate_detector.ipynb` ile eklenecek.
+- Küçük nesnelerde (`helmet`, `no_helmet`, `plate`) recall düşük: test `no_helmet` recall'u 16 pikselden küçük kafalarda 0.10, 32 pikselden büyüklerde 0.70–0.84. Eğitim erken durdurmayla 34. epoch'ta bitti (en iyi epoch 14). Ayrıntılar: [v1 analiz raporu](../docs/reports/v1_model_analysis.md).
+- Arka açı test alt kümesi (11 video, 1 578 görüntü) laptop'ta raporlandı: sonuçlar tüm test kümesiyle neredeyse aynı (rapor 4. bölüm).
 - Paketin `manifest.json` dosyasındaki `git_commit` değeri `e7784ec`. Commit geçmişi yeniden yazıldıktan sonra aynı içeriğin commit'i `a25e6cd`.

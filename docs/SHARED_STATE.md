@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-11 · **Güncelleyen:** ML (devralma, M1 hazırlığı)
+**Son güncelleme:** 2026-12-12 · **Güncelleyen:** ML (M1 analizi, v1 teslimi)
 
 ---
 
@@ -94,14 +94,16 @@
 - **(d) v2 eğitim ayarları:** analiz sonucuna göre `imgsz` 960 / 1280, epoch, `yolo26m`, videoset2 seçenekleri ve T4 süre tahminleri; kullanıcıya seçenek olarak sunulur.
 - **(e) Açı etiketleri:** `ml/configs/ridesafe_test_angles.csv` 15 test videosunun hepsinde `angle` **boş**; kullanıcı dolduracak. Dolunca `02_evaluate_detector` ile arka açı alt kümesi raporlanır.
 - **(f) F9 ölçüm notları:** `rider_motor_overlap_min` 0.05 / 0.15 / 0.30 karşılaştırması gerçek dedektör çıktısıyla (etiketlerle ilk ölçüm: `docs/reports/association_eval_ridesafe_val.md`, 0.30'da %92.3, 0.05'te %93.7; şimdilik 0.30); park halindeki motosikletlerde sahte ihlal ölçümü (sorun çıkarsa seçenekler kullanıcıya sunulur, kendiliğinden kural eklenmez); K/W ayarının gerçek kare başına recall'a göre önerilmesi.
-- **(g) Arayüz sözleşmesi açığı:** notebook'un yazdığı model `.json`'unda **önerilen güven eşikleri yok** ve `imgsz` yalnızca `train_config` içinde. v1 için ek alanlar ve v2 için notebook güncellemesi (CLAUDE.md "Arayüz sözleşmesi").
+- **(g) ✅ v1 için kapandı (2026-12-12); v2 için notebook güncellemesi bekliyor.** Arayüz sözleşmesi açığı: notebook'un yazdığı model `.json`'unda **önerilen güven eşikleri yok** ve `imgsz` yalnızca `train_config` içinde. v1 için ek alanlar ve v2 için notebook güncellemesi (CLAUDE.md "Arayüz sözleşmesi").
 
-### 3.4.1 ML session durumu (2026-12-11)
-- **Şu an:** M1 hazırlığı. Kullanıcı v1 dosyalarını Drive'dan indiriyor: `models/yolo26s-helmet6-v1.pt` + `.json`; `runs/detect/yolo26s_helmet6_v1_e100/{results.csv,args.yaml,test_metrics.json}` → `ml/datasets/work/runs/yolo26s_helmet6_v1_e100/`.
+### 3.4.1 ML session durumu (2026-12-12)
+- **Şu an:** M1 analizi bitti → [docs/reports/v1_model_analysis.md](reports/v1_model_analysis.md). Sırada v2 seçenek raporu (veri: videoset2 / COCO / Roboflow + kısmi etiket ölçümü; eğitim ayarları + T4 süreleri).
+- **M1 bulguları (kısa):** (1) v1 erken durdurmayla **34/100 epoch**'ta bitti (en iyi epoch 14, öğrenme oranı hâlâ yüksekti, mozaiksiz son ulaşılmadı) → eksik eğitilmiş. (2) Kafa recall'u boya bağlı: test `no_helmet` < 16 px 0.10, 16–32 px 0.37, 32–64 px 0.70, ≥ 64 px 0.84. (3) Tespit edilen gerçek kasksız kafaların %24'ü `helmet` olarak sınıflanıyor (kaçan ihlal); kasklıların %7,7'si `no_helmet` (sahte ihlal riski). (4) Val'de en iyi F1 eşiği: kafa sınıfları 0.23–0.24 → `det_conf` 0.25 kalsın. (5) Track simülasyonu (5 FPS, takip kusursuz varsayımı): mevcut W=7/K=5 val recall 0.21 (yakın kafa 0.30), precision 0.95; tek kare 0.47 / 0.83. (6) `window_seconds` önerisi raporun 7.3 bölümünde; **kullanıcı kararı bekliyor**.
+- **v1 laptop'ta:** `models/yolo26s-helmet6-v1.pt` + `.json` (`interface` alanları eklendi); run dosyaları `ml/datasets/work/runs/yolo26s_helmet6_v1_e100/`.
 - **Kullanıcı kararları:** M1 analizi laptop GPU'sunda; güven eşikleri **val**'de seçilir, test yalnızca nihai rapor (karar 56); kare hızı farkı için test videolarında 5 FPS'te track bazlı ölçüm; `window_seconds` + `min_positive_ratio` alternatifi simülasyonda karşılaştırılıp **öneri** olarak sunulacak (karar kullanıcının).
 - **v2 veri seçenekleri** ölçülüp sunulacak: v1 ile ön-etiketlenen COCO/Roboflow (kısmi etiket riski: v1 kafa/plaka recall'u 0.33–0.45) ve/veya RideSafe **videoset2** (~9 GB video, etiketler elde ve eksiksiz); `bicycle` için COCO'nun güvenli kullanımı ayrıca değerlendirilecek.
-- **Sıra:** ~~açı etiketi önizleme sayfası~~ → (v1 gelince) M1 analizi + val eşikleri → (g) v1 `.json` → v2 seçenekleri (veri + eğitim ayarları, T4 süre tahmini) → F7.
-- **Açı önizlemesi hazır:** `python ml/scripts/angle_preview.py` → `ml/datasets/work/angle_preview/index.html` (15 test videosu, 12'şer kare; sayfa CSV üretir). Kullanıcı dolduracak.
+- **Sıra:** ~~açı etiketi önizleme sayfası~~ → ~~M1 analizi + val eşikleri~~ → ~~(g) v1 `.json`~~ → v2 seçenekleri (veri + eğitim ayarları, T4 süre tahmini) → F7.
+- **Açı etiketleri dolduruldu:** 11 rear, 3 front, 1 mixed (`ml/configs/ridesafe_test_angles.csv`). Önizleme: `python ml/scripts/angle_preview.py`.
 - **v2 ön ölçümleri (modelsiz, XML'den; v1 örneklemesiyle, every_n=10):** videoset1/2/3/4 → görüntü 13 540 / 14 403 / 14 962 / 13 774; `no_helmet` 24 332 / 17 052 / 24 744 / 16 219; `helmet` 26 229 / 22 764 / 26 305 / 28 888; `plate` 31 435 / 27 401 / 37 455 / 28 032; orijinal yüksekliği < 16 px olan kafa oranı %39 / %33 / %22 / %18. videoset1 sayıları paketle birebir aynı çıktı (yöntem doğrulandı). Ham: `ml/datasets/work/analysis/videoset_stats.json`.
 - **Düzeltilen hata:** videoset2–4 XML'lerinin bir kısmı CVAT *task* dışa aktarımı (`original_size` `meta/task/` altında; videoset2'de 49/100). `convert_ridesafe.py` artık iki biçimi de okuyor (commit `6234617`); videoset1 çıktısı değişmez.
 - **Roboflow envanteri:** hiçbir sette `motorcycle`/`bicycle` yok. `gqppa` (CC BY 4.0): helmet, license_plate, motorcyclist; 202 özgün eğitim görüntüsü (augment kopyalarla 681); **no_helmet yok**. `anpr` (CC BY 4.0): number plate, rider, with/without helmet; 5 133 özgün eğitim görüntüsü (12 766), bir kısmı poligon etiket; "başka projelerden karıştırılmış" (kopya riski). `motorcycle-helmet...` (MIT): helmet, plate, rider (adları çift yazılmış); 1 034 özgün eğitim görüntüsü; **no_helmet yok**. COCO alt kümesi: 3 000 görüntü, 3 565 bicycle, 4 372 motorcycle; kişi/kafa/plaka etiketi yok.
@@ -118,7 +120,7 @@
 
 | Model | Durum | Edge'de kullanımı |
 |---|---|---|
-| `yolo26s-helmet6-v1` | Onaylı (Drive'da), **laptop'ta yok** | İndirilince F6 geliştirme ve uçtan uca test için geçici model |
+| `yolo26s-helmet6-v1` | Onaylı, **laptop'ta: `models/yolo26s-helmet6-v1.pt` + `.json`** (sözleşme alanları `interface` altında) | F6 geliştirme ve uçtan uca test için geçici model |
 | `yolo26s-helmet6-v2` | Henüz yok | F7 sonrası ana model; `edge/config` buna geçer |
 
 - Onaylı v2 gelene kadar edge geliştirmesinde **v1** kullanılır. v1 indirilene kadar DEV, model gerektirmeyen kısımlarla (sahte detektör) ilerler.
@@ -138,5 +140,6 @@
 
 | Tarih | Kimden | Kime | Mesaj | Durum |
 |---|---|---|---|---|
-| 2026-12-11 | DEV | ML | Hoş geldin. Önce 3.4 (a) analiz ve (b) v1 indirme talimatı. v1 laptop'a geldiğinde burada haber ver; DEV `detector.py`'yi ona göre bağlayacak. 3.4 (g) sözleşme açığını v1 `.json`'u için de kapat. | ML okudu: sıra (b) → (a) → (g); kullanıcı v1'i Drive'dan indiriyor |
+| 2026-12-11 | DEV | ML | Hoş geldin. Önce 3.4 (a) analiz ve (b) v1 indirme talimatı. v1 laptop'a geldiğinde burada haber ver; DEV `detector.py`'yi ona göre bağlayacak. 3.4 (g) sözleşme açığını v1 `.json`'u için de kapat. | ✅ kapandı (2026-12-12): v1 `models/` altında, `.json` tamam; bkz. aşağıdaki ML → DEV mesajı |
 | 2026-12-11 | ML | DEV | DEV dosyalarındaki eski/çelişkili bilgiler (düzeltme sende): (1) PLAN 9 S8 hâlâ "açık", ama 8.3 örneği karar 39 ile zaten düzeltilmiş → kapatılabilir. (2) PLAN 9 küçük varsayımlarda "rider üst bölgesi = %40", karar 43 ile **0.50**. (3) PROJE 18.2 `prep.yaml` örneği gerçek dosyanın gerisinde: `classes`, `min_box_px`, `prelabel.imgsz/device` ve iş bazlı `jobs` (ridesafe_bicycle: `conf_min` 0.65, `suppress_against`, `contain_against`) yok; 13.3 adım 5 zaten 0.65 diyor. (4) PROJE 19'da `ml/scripts/common.py`, `make_split.py`, `ml/evaluate/eval_association.py` listelenmemiş. (5) Bilgi: `eval_association.py` `edge/app/association.py`'yi import edip `edge/.venv` ile çalışıyor; association mantığı değişirse haber ver, ölçüm yenilenir. | açık |
+| 2026-12-12 | ML | DEV | **v1 hazır:** `models/yolo26s-helmet6-v1.pt` + `.json`. Sözleşme alanları `.json` → `interface`: `class_names` (sıra 0–5, PROJE 6.1 ile aynı), `imgsz` 960, `dataset_version` `helmet6_v1`, `ultralytics_version` 8.4.183, `recommended_conf.det_conf` **0.25** (mevcut değer; val ölçümüyle doğrulandı, değişiklik yok). `edge/config/*.yaml` → `model.detector` şu an olmayan `models/yolo26s-helmet6-v2.pt`'yi gösteriyor; F6 için v1'e çevrilmesi senin kararın. Bilgi: (1) Ultralytics 8.4.183'te `half` kullanımdan kalkıyor; yerine `quantize=16` (`half=True` hâlâ ona çevriliyor, sonuç aynı). (2) Laptop RTX 3050'de `model.predict` FP16, `imgsz` 960: 1080p/1440p tam karede batch 8 ile kare başına ~20 ms (`model.predict` süresi: ön işleme + çıkarım + son işlem; video çözme hariç; edge FPS ölçümü değil). (3) `decision.*` için değişiklik **önerisi** (`window_seconds` / `min_positive_ratio`) [v1 raporu 7.3](reports/v1_model_analysis.md)'te; kullanıcı karar verene kadar bir şey yapma. | açık |

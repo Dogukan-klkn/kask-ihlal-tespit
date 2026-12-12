@@ -1,0 +1,194 @@
+{
+  "model": "yolo26s-helmet6-v1",
+  "approved_at": "2026-12-10T07:36:31+00:00",
+  "run_dir": "/content/drive/MyDrive/kask_ihlal/runs/detect/yolo26s_helmet6_v1_e100",
+  "dataset": {
+    "name": "helmet6_v1",
+    "created_at": "2026-12-07T23:15:20+03:00",
+    "git_commit": "e7784ec",
+    "classes": [
+      "motorcycle",
+      "bicycle",
+      "rider",
+      "helmet",
+      "no_helmet",
+      "plate"
+    ]
+  },
+  "train_config": {
+    "drive_root": "/content/drive/MyDrive/kask_ihlal",
+    "dataset_zip": "datasets/helmet6_v1.zip",
+    "pretrained": "weights/pretrained/yolo26s.pt",
+    "run_name": "yolo26s_helmet6_v1_e100",
+    "final_name": "yolo26s-helmet6-v1",
+    "ultralytics_version": "8.4.183",
+    "train": {
+      "imgsz": 960,
+      "epochs": 100,
+      "patience": 20,
+      "batch": -1,
+      "amp": true,
+      "cos_lr": true,
+      "close_mosaic": 10,
+      "fliplr": 0.5,
+      "flipud": 0.0,
+      "save_period": 5,
+      "seed": 0,
+      "deterministic": true,
+      "workers": 2
+    },
+    "quick_test": {
+      "fraction": 0.05,
+      "epochs": 1,
+      "run_suffix": "_quicktest"
+    }
+  },
+  "repo_commit": "5f9858d",
+  "ultralytics_version": "8.4.183",
+  "torch_version": "2.14.1+cu130",
+  "gpu": "Tesla T4",
+  "python": "3.13.18",
+  "test_metrics": {
+    "metrics/precision(B)": 0.7058011563986321,
+    "metrics/recall(B)": 0.5622139977413335,
+    "metrics/mAP50(B)": 0.5998899862725557,
+    "metrics/mAP50-95(B)": 0.335582782594088,
+    "fitness": 0.335582782594088,
+    "per_class": {
+      "motorcycle": {
+        "precision": 0.8209934584014188,
+        "recall": 0.6930787085883098,
+        "mAP50": 0.7664472094899784,
+        "mAP50-95": 0.4332126007841749
+      },
+      "bicycle": {
+        "precision": 0.3452391960035174,
+        "recall": 0.8181818181818182,
+        "mAP50": 0.7227982204362802,
+        "mAP50-95": 0.48826257175660154
+      },
+      "rider": {
+        "precision": 0.8189518964603589,
+        "recall": 0.6696574225122349,
+        "mAP50": 0.7352961195889417,
+        "mAP50-95": 0.4110310362185401
+      },
+      "helmet": {
+        "precision": 0.6671829229184686,
+        "recall": 0.45451732673267325,
+        "mAP50": 0.5029019625763833,
+        "mAP50-95": 0.26020053020975253
+      },
+      "no_helmet": {
+        "precision": 0.7715628903151471,
+        "recall": 0.3333785928595171,
+        "mAP50": 0.44692568437964064,
+        "mAP50-95": 0.20054185404384234
+      },
+      "plate": {
+        "precision": 0.8108765742928817,
+        "recall": 0.4044701175734477,
+        "mAP50": 0.4249707211641105,
+        "mAP50-95": 0.22024810255161675
+      }
+    }
+  },
+  "interface": {
+    "contract": "CLAUDE.md 'Arayuz sozlesmesi (ML -> DEV)'; added by the ML session on 2026-12-12, original Colab fields unchanged",
+    "class_names": [
+      "motorcycle",
+      "bicycle",
+      "rider",
+      "helmet",
+      "no_helmet",
+      "plate"
+    ],
+    "class_ids": {
+      "motorcycle": 0,
+      "bicycle": 1,
+      "rider": 2,
+      "helmet": 3,
+      "no_helmet": 4,
+      "plate": 5
+    },
+    "imgsz": 960,
+    "dataset_version": "helmet6_v1",
+    "ultralytics_version": "8.4.183",
+    "precision_note": "Ultralytics 8.4.183 deprecates `half`; `quantize=16` is the replacement (half=True still maps to it).",
+    "recommended_conf": {
+      "det_conf": 0.25,
+      "per_class_val_max_f1": {
+        "motorcycle": 0.34,
+        "bicycle": 0.55,
+        "rider": 0.34,
+        "helmet": 0.24,
+        "no_helmet": 0.23,
+        "plate": 0.29
+      },
+      "selected_on": "val split (decision 56); test reported separately",
+      "notes": [
+        "det_conf 0.25 (current edge value) is close to the val max-F1 point of the head classes (helmet 0.24, no_helmet 0.23); no change proposed.",
+        "bicycle has only 9 val / 11 test pre-labelled boxes: its threshold is not meaningful.",
+        "decision.* (W/K, head_count_conf, no_helmet_mean_conf_min) are NOT set here; see docs/reports/v1_model_analysis.md section 7 (user decides)."
+      ]
+    },
+    "laptop_metrics": {
+      "source": "model.predict on the packaged test split, RTX 3050 Laptop, FP16, imgsz 960 (ml/evaluate/analyze_detector.py)",
+      "test_at_val_threshold": {
+        "motorcycle": {
+          "threshold": 0.34,
+          "precision": 0.8552,
+          "recall": 0.6663,
+          "f1": 0.749,
+          "n_gt": 9478
+        },
+        "bicycle": {
+          "threshold": 0.55,
+          "precision": 0.4444,
+          "recall": 0.7273,
+          "f1": 0.5517,
+          "n_gt": 11
+        },
+        "rider": {
+          "threshold": 0.34,
+          "precision": 0.8481,
+          "recall": 0.6468,
+          "f1": 0.7339,
+          "n_gt": 7356
+        },
+        "helmet": {
+          "threshold": 0.24,
+          "precision": 0.616,
+          "recall": 0.4855,
+          "f1": 0.543,
+          "n_gt": 3232
+        },
+        "no_helmet": {
+          "threshold": 0.23,
+          "precision": 0.6894,
+          "recall": 0.3727,
+          "f1": 0.4838,
+          "n_gt": 3394
+        },
+        "plate": {
+          "threshold": 0.29,
+          "precision": 0.8009,
+          "recall": 0.4,
+          "f1": 0.5336,
+          "n_gt": 5067
+        }
+      },
+      "test_AP50_predict_path": {
+        "motorcycle": 0.7585,
+        "bicycle": 0.7134,
+        "rider": 0.7268,
+        "helmet": 0.4862,
+        "no_helmet": 0.3903,
+        "plate": 0.4194
+      },
+      "rear_subset_videos": 11,
+      "note": "test_metrics (Colab, Ultralytics val) stays the official mAP; the val pipeline adds multi-label low-confidence boxes that raise AP but not the edge's behaviour above conf 0.25."
+    },
+    "report": "docs/reports/v1_model_analysis.md"
+  }
+}
