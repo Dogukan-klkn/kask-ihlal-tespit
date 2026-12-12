@@ -88,16 +88,22 @@ Kurgu v1 raporu 7.1 ile aynı (5 FPS, takip ve araç tespiti kusursuz varsayıl�
 - Val'de 177 pozitif ve 211 negatif motosiklet var; negatiflerde %2,8, 6 motosiklet demek. Birkaç puanlık farklar gürültü sayılmalı.
 - Karar 57'nin ara değerleri (0,45 sn / 0.70 / 5) 5 FPS'te **simüle edilemez**: 0,45 saniyeye yalnızca 3 kare düşüyor. Edge'de 15 FPS'in altında çalışırsa 0,45 sn'lik pencereye 5 kare sığmayabilir (~11 FPS'in altında) ve kural **hiç tetiklenmez**. Nihai değer seçilirken edge'in gerçek FPS'i bilinmeli.
 
-## 7. Laptop hızı
+## 7. Laptop hızı (RTX 3050 Laptop, 1080p kare, FP16)
 
-Edge hızı için geçerli bir ölçüm **yok**. Kontrol ölçümü laptop pildeyken (%24) ve Silent güç modunda yapıldı; GPU saati 1072/2100 MHz'te kaldı. O koşulda, 1080p karede toplam `model.predict` süresi:
+Medyan `model.predict` süresi (ön işleme + çıkarım + son işlem). Laptop prizde, Performans modunda; 96 test karesi. Aralıklar iki turun sonucudur.
 
-| Batch | v1 (960) | v1.1 (1280) |
+| | v1 (960) | v1.1 (1280) |
 |---|---|---|
-| 1 | 72,5 ms | 79,3 ms |
-| 8 | 21,9 ms/kare | 42,0 ms/kare |
+| Batch 1, medyan | 20,5 ms | 22,7–23,9 ms |
+| Batch 1, p95 | 29,3–29,4 ms | 28,5–33,3 ms |
+| Batch 2 (iki kamera), kare başına | 12,9–14,2 ms | 21,1 ms |
+| Batch 8, kare başına | 11,6–11,8 ms | 19,9–20,1 ms |
+| Pilde + Silent modda, batch 1 | 72,5 ms | 79,3 ms |
 
-Ölçüm, laptop prize takılı ve performans modundayken tekrarlanacak. Hedef 15 FPS, kare başına ~67 ms demek.
+- 15 FPS'te kare başına bütçe ~67 ms. v1.1 tek kamerada bunun ~%35'ini, iki kamerada (30 kare/sn) batch 1 ile ~%70'ini, batch 2 ile ~%63'ünü kullanır.
+- Batch 1'de 1280'in ek maliyeti yalnızca 2–3 ms. Batch büyüdükçe fark ~1,7 kata çıkar.
+- **Pilde ve Silent modda** v1.1 tek kamerada bile 15 FPS'e yetişmez (79 ms ≈ 12,6 FPS). Demo prizde ve Performans modunda yapılmalı.
+- Ölçüm kısa (~40 sn) ve yalnızca dedektörü kapsıyor. Video çözme, takip, OCR, kanıt yazma, MJPEG yayını ve uzun süreli ısınma dahil değil; uçtan uca FPS F9'da ölçülecek.
 
 ## 8. v2'ye etkileri
 
