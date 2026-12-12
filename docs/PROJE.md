@@ -255,13 +255,18 @@ Karar **motosiklet track'i** üzerinden verilir. Her kare için:
 **İhlal kuralı (varsayılan):**
 
 ```
-Pencere = son W = 7 kare (track'in görüldüğü kareler)
+Pencere = track'in son window_seconds saniyede görüldüğü kareler (t_şimdi − t < window_seconds)
+n = penceredeki kare sayısı
 Eğer:
-  - pencerede no_helmet_count_t >= 1 olan kare sayısı >= K = 5            VE
+  - pencerede no_helmet_count_t >= 1 olan kare sayısı >= max(min_frames, ⌈min_positive_ratio · n⌉)   VE
   - bu karelerdeki no_helmet güven ortalaması >= no_helmet_mean_conf_min (0.60)   VE
   - aracın sınıf oylaması = motorcycle
 ise → HELMET_VIOLATION (bu track için bir kez)
 ```
+
+- Pencere **saniye** cinsindendir (karar 57): kural kare hızından (`target_fps`, işleme hızı, düşen kareler) bağımsızdır. Pencerenin dolması beklenmez; `min_frames` tek kareden karar verilmesini önler.
+- Ara değerler (v2 ölçümüne kadar) eski W = 7 / K = 5 kuralının 15 FPS'teki karşılığıdır: `window_seconds` 0.45 (7 kare), `min_positive_ratio` 0.70 (⌈0.70 · 7⌉ = 5), `min_frames` 5. Nihai değerler v2 modeliyle val bölmesinde ölçülüp kullanıcı tarafından seçilir.
+- Ortalama, her pozitif karedeki en yüksek `no_helmet` güveni üzerinden alınır.
 
 - Sayım eşiği (`head_count_conf`) ile ortalama eşiği (`no_helmet_mean_conf_min`) **ayrı parametrelerdir**. Sayım da 0.60 ile yapılsaydı ortalama koşulu her zaman sağlanır ve anlamsızlaşırdı.
 
@@ -1032,7 +1037,7 @@ metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
 | Kişi sayısı doğruluğu | `rider_count` gerçek değerle eşleşme oranı |
 | Kasksız sayısı doğruluğu | `violator_count` gerçek değerle eşleşme oranı |
 
-**Ablasyon:** Tek kare kararı vs. kayan pencere (farklı W/K değerleri). Bu tablo temporal kararın yanlış alarmı ne kadar azalttığını sayısal olarak gösterir.
+**Ablasyon:** Tek kare kararı vs. kayan pencere (farklı `window_seconds` / `min_positive_ratio` / `min_frames` değerleri, karar 57). Bu tablo temporal kararın yanlış alarmı ne kadar azalttığını sayısal olarak gösterir.
 
 ### 15.3 OCR seviyesi
 
@@ -1175,8 +1180,9 @@ association:
   head_rider_top_ratio: 0.50   # kafa merkezi rider kutusunun üstten bu oranlık kısmında olmalı (6.3)
 
 decision:
-  window_frames: 7          # W
-  min_positive_frames: 5    # K
+  window_seconds: 0.45      # pencere süresi (sn); ara değer, v2 ile seçilecek (karar 57)
+  min_positive_ratio: 0.70  # penceredeki pozitif kare oranı alt sınırı
+  min_frames: 5             # pozitif kare sayısı alt sınırı
   head_count_conf: 0.25           # kafa sayımı eşiği (rider_count, no_helmet_count); varsayılan = det_conf
   no_helmet_mean_conf_min: 0.60   # pozitif karelerdeki no_helmet güven ortalaması alt sınırı
   vehicle_class_ratio: 0.70
@@ -1476,6 +1482,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 54 | Çalışma düzeni | Tek Claude Code session'ı | İki session: **DEV** (backend, frontend, edge, infra, entegrasyon) ve **ML** (veri, notebook'lar, eğitim, model analizi, ağırlıklar). Kurallar ve dosya sahipliği kök `CLAUDE.md`'de, anlık durum ve mesajlar `docs/SHARED_STATE.md`'de; PROJE.md 13–15 ML'nin, diğer bölümler DEV'in; karar günlüğü yalnızca eklemeli ve satırlar `[DEV]`/`[ML]` etiketli; ML → DEV bağı model `.pt` + `.json` arayüz sözleşmesi | Kullanıcı kararı: ML ve geliştirme işleri paralel yürüsün; ortak hafıza repo dosyaları [DEV] |
 | 55 | Doküman tutarlılığı (ML) | PLAN F1'de kare JPEG kalitesi 90; 13.2'de RodoSol "içerik doğrulanacak" | PLAN F1 → JPEG **85** (karar 41); 13.2 RodoSol satırı zip içeriğiyle güncellendi (4 × 5.000 görüntü, 10.000'i motosiklet, `split.txt`). Karar değişikliği yok | Doküman ile gerçek durum arasındaki farklar giderildi [ML] |
 | 56 | Eşik seçimi bölmesi | Belirtilmemişti | Önerilen güven eşikleri ve ayarlar **val** bölmesinde seçilir; test yalnızca nihai raporlama (15.1) | Kullanıcı kararı: test bölmesinde seçilen eşik test sonucunu iyimser gösterir [ML] |
+| 57 | Karar penceresi tanımı | Kare cinsinden: son W = 7 kare, K = 5 pozitif (`window_frames`, `min_positive_frames`) | **Saniye cinsinden**: son `window_seconds` içinde görülen n kare; pozitif ≥ max(`min_frames`, ⌈`min_positive_ratio` · n⌉); pencerenin dolması beklenmez (6.5, 18.1). Ara değerler eski kuralın 15 FPS karşılığı (0.45 sn / 0.70 / 5); nihai değerler v2 ile val'de ölçülüp seçilir | Kullanıcı kararı (seçenek A): kural FPS'ten bağımsız olsun. v1 simülasyonunda (val, 5 FPS) W7/K5 recall 0.21; pencere ve oran ayarı recall/yanlış alarm dengesini değiştiriyor (`reports/v1_model_analysis.md` 7) [ML] |
 
 ---
 
