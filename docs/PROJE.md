@@ -1039,6 +1039,8 @@ metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
 
 **Ablasyon:** Tek kare kararı vs. kayan pencere (farklı `window_seconds` / `min_positive_ratio` / `min_frames` değerleri, karar 57). Bu tablo temporal kararın yanlış alarmı ne kadar azalttığını sayısal olarak gösterir.
 
+**Pencere değerlerinin seçim ölçütleri (karar 58):** val'de recall, precision ve negatiflerde yanlış alarm oranına ek olarak, edge'in **ölçülen gerçek FPS'inde** pencereye sığan en az kare sayısı (düzenli aralıkta ⌈`window_seconds` · FPS⌉) `min_frames`'ten küçük olmamalıdır; aksi halde kural hiç tetiklenmez. Kasklı → `no_helmet` karışma oranı val ve test için ayrıca raporlanır.
+
 ### 15.3 OCR seviyesi
 
 | Metrik | Veri |
@@ -1483,6 +1485,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 55 | Doküman tutarlılığı (ML) | PLAN F1'de kare JPEG kalitesi 90; 13.2'de RodoSol "içerik doğrulanacak" | PLAN F1 → JPEG **85** (karar 41); 13.2 RodoSol satırı zip içeriğiyle güncellendi (4 × 5.000 görüntü, 10.000'i motosiklet, `split.txt`). Karar değişikliği yok | Doküman ile gerçek durum arasındaki farklar giderildi [ML] |
 | 56 | Eşik seçimi bölmesi | Belirtilmemişti | Önerilen güven eşikleri ve ayarlar **val** bölmesinde seçilir; test yalnızca nihai raporlama (15.1) | Kullanıcı kararı: test bölmesinde seçilen eşik test sonucunu iyimser gösterir [ML] |
 | 57 | Karar penceresi tanımı | Kare cinsinden: son W = 7 kare, K = 5 pozitif (`window_frames`, `min_positive_frames`) | **Saniye cinsinden**: son `window_seconds` içinde görülen n kare; pozitif ≥ max(`min_frames`, ⌈`min_positive_ratio` · n⌉); pencerenin dolması beklenmez (6.5, 18.1). Ara değerler eski kuralın 15 FPS karşılığı (0.45 sn / 0.70 / 5); nihai değerler v2 ile val'de ölçülüp seçilir | Kullanıcı kararı (seçenek A): kural FPS'ten bağımsız olsun. v1 simülasyonunda (val, 5 FPS) W7/K5 recall 0.21; pencere ve oran ayarı recall/yanlış alarm dengesini değiştiriyor (`reports/v1_model_analysis.md` 7) [ML] |
+| 58 | Edge geçici modeli ve pencere seçim ölçütü | Geçici model v1 (`imgsz` 960); pencere değerleri için yalnızca recall / yanlış alarm | v2'ye kadar edge'de **`yolo26s-helmet6-v1.1`, `imgsz` 1280**. Pencere değerleri v2 ile seçilirken edge'in gerçek FPS'inde sığan en az kare sayısı da ölçüttür (15) | Kullanıcı kararı: v1.1 test `no_helmet` mAP50 0.447 → 0.548; dedektör batch 1'de ~23 ms (v1 ~21 ms, prizde). Düşük FPS'te kural hiç tetiklenmeyebilir (`reports/v1_1_model_analysis.md` 6, 7) [ML] |
 
 ---
 

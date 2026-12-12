@@ -71,7 +71,27 @@
 | Kasksız → `helmet` (kaçan ihlal) | %25,2 | %21,5 | %24,4 | **%16,4** (308 / 1 880) |
 | Kasklı → `no_helmet` (sahte ihlal riski) | %8,6 | %6,5 | %7,7 | **%10,1** (197 / 1 947) |
 
-Kaçan ihlal yönündeki karışma iki bölmede de azaldı. Sahte ihlal yönü val'de iyileşirken testte kötüleşti; net bir sonuç yok, v2'de izlenmeli.
+Kaçan ihlal yönündeki karışma iki bölmede de azaldı. Sahte ihlal yönü val'de iyileşirken testte kötüleşti; nedeni aşağıda incelendi.
+
+### 5.1 Kasklı → `no_helmet`: val ve test neden ayrışıyor?
+
+Aynı videonun kafaları birbirine çok benzediği için belirsizlik videolar yeniden örneklenerek hesaplandı (10.000 bootstrap, [`head_confusion_by_video.py`](../../ml/evaluate/head_confusion_by_video.py)).
+
+| | v1 | v1.1 | Fark (eşli, %95 aralık) |
+|---|---|---|---|
+| Val | %8,6 (5,1–16,6) | %6,5 (3,6–11,9) | −2,1 puan (−5,6 … −0,0) |
+| Test | %7,7 (4,6–12,3) | %10,1 (5,8–16,8) | +2,4 puan (−0,2 … +6,1) |
+
+| Test, kafa yüksekliği | v1 | v1.1 |
+|---|---|---|
+| < 16 px | 8 / 194 (%4,1) | **64 / 363 (%17,6)** |
+| 16–32 px | 65 / 703 (%9,2) | 99 / 808 (%12,3) |
+| ≥ 32 px | 54 / 757 (%7,1) | **34 / 776 (%4,4)** |
+
+- **15 video az:** v1.1'de test ile val arasındaki farkın %95 aralığı sıfırı içeriyor (−3,2 … +10,9 puan). Testteki artış da tek başına kesin değil. Veri, farkın video seçiminden gelmesiyle uyumlu; bunu kanıtlamıyor.
+- **Artış birkaç videoda toplanıyor:** testteki +70 hatanın 60'ı üç videodan geliyor (`20211109124006` +22, `20211125081955` +22, `20221010143306` +16).
+- **Artış küçük kafalarda:** v1.1 16 pikselin altında neredeyse iki kat fazla kasklı kafa buluyor, ama bunların sınıfını daha sık karıştırıyor. 32 piksel ve üstünde sahte ihlal yönü testte de iyileşti. Val'de 16 pikselin altında böyle bir artış yok (30/295 → 44/490, %10,2 → %9,0).
+- **v2'de izlenecek:** bu oran val ve test için, boya göre ve video bazlı aralıkla raporlanacak. Küçük kafaların karar sayımına girmesini sınırlayan bir alt boy sınırı da seçenek olarak ölçülecek.
 
 ## 6. Karar simülasyonu
 
@@ -86,7 +106,7 @@ Kurgu v1 raporu 7.1 ile aynı (5 FPS, takip ve araç tespiti kusursuz varsayıl�
 | W=7, K=5 (eski kural) | 0.21 → 0.38 | 0.30 → 0.50 | 0.95 → 0.92 | %0,5 → %1,4 | 0.19 → 0.31 | 0.93 → 0.92 |
 
 - Val'de 177 pozitif ve 211 negatif motosiklet var; negatiflerde %2,8, 6 motosiklet demek. Birkaç puanlık farklar gürültü sayılmalı.
-- Karar 57'nin ara değerleri (0,45 sn / 0.70 / 5) 5 FPS'te **simüle edilemez**: 0,45 saniyeye yalnızca 3 kare düşüyor. Edge'de 15 FPS'in altında çalışırsa 0,45 sn'lik pencereye 5 kare sığmayabilir (~11 FPS'in altında) ve kural **hiç tetiklenmez**. Nihai değer seçilirken edge'in gerçek FPS'i bilinmeli.
+- Karar 57'nin ara değerleri (0,45 sn / 0.70 / 5) 5 FPS'te **simüle edilemez**: 0,45 saniyeye yalnızca 3 kare düşüyor. Düzenli kare aralığında pencereye ⌈`window_seconds` · FPS⌉ kare sığar. 5 kare için FPS > 4 / 0,45 ≈ **8,9** gerekir; altında kural **hiç tetiklenmez**, hemen üstünde ise 5 karenin 5'i de pozitif olmalı. Nihai değer seçilirken edge'in gerçek FPS'inde sığan kare sayısı ölçüt olacak (karar 58).
 
 ## 7. Laptop hızı (RTX 3050 Laptop, 1080p kare, FP16)
 
