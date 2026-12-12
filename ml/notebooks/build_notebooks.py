@@ -133,7 +133,7 @@ Kullanım:
 # --- Parameters ---
 REPO_URL = 'https://github.com/Dogukan-klkn/kask-ihlal-tespit.git'
 REPO_REF = 'main'                              # branch, tag or commit
-CONFIG = 'ml/configs/train_detector.yaml'      # which training config to use
+CONFIG = 'ml/configs/train_detector.yaml'      # which training config to use (v1.1: train_detector_v1_1.yaml)
 QUICK_TEST = True                              # small subset + 1 epoch (PROJE.md 20.2)
 RESUME = False                                 # continue from runs/detect/<run>/weights/last.pt
 APPROVE_FINAL = False                          # copy best.pt to weights/final (last cell)
@@ -227,6 +227,16 @@ else:
         'gpu': torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         'python': platform.python_version(),
         'test_metrics': TEST_RESULTS,
+        # Interface contract fields for DEV (CLAUDE.md 'Arayuz sozlesmesi'). recommended_conf is
+        # filled later by the ML session from val-split analysis (decision 56), never from test.
+        'interface': {
+            'class_names': list(DATA_MANIFEST['classes']),
+            'class_ids': {c: i for i, c in enumerate(DATA_MANIFEST['classes'])},
+            'imgsz': cfg['train']['imgsz'],
+            'dataset_version': DATA_MANIFEST['name'],
+            'ultralytics_version': ultralytics.__version__,
+            'recommended_conf': None,
+        },
     }
     json.dump(meta, open(f"{final_dir}/{cfg['final_name']}.json", 'w'), indent=2)
     print('approved ->', final_pt)
@@ -248,7 +258,7 @@ Not: ön-etiketlenmiş sınıflar (örn. `bicycle`) için ölçülen metrikler k
 # --- Parameters ---
 REPO_URL = 'https://github.com/Dogukan-klkn/kask-ihlal-tespit.git'
 REPO_REF = 'main'
-CONFIG = 'ml/configs/train_detector.yaml'      # dataset_zip / final_name are read from here
+CONFIG = 'ml/configs/train_detector.yaml'      # dataset_zip / final_name are read from here (v1.1: train_detector_v1_1.yaml)
 MODEL = None                                   # default: weights/final/<final_name>.pt
 ANGLES_CSV = 'ml/configs/ridesafe_test_angles.csv'
 '''),

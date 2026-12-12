@@ -1,0 +1,31 @@
+# Colab training config for experiment v1.1 (PROJE.md 18.3). Read by ml/notebooks/01_train_detector.ipynb
+# when CONFIG = 'ml/configs/train_detector_v1_1.yaml'. Paths are relative to drive_root.
+# Same data and settings as v1 (train_detector.yaml) except:
+#   imgsz 960 -> 1280   small heads/plates (43% of test heads < 16 px, docs/reports/v1_model_analysis.md)
+#   patience 20 -> 0    early stopping off: v1 stopped at epoch 34 with lr still high and close_mosaic
+#                       never reached; the full 100-epoch curve also shows whether val loss turns up
+#   save_period 5 -> 10 fewer ~20 MB epoch checkpoints on Drive (last.pt is still written every epoch)
+drive_root: /content/drive/MyDrive/kask_ihlal
+dataset_zip: datasets/helmet6_v1.zip
+pretrained: weights/pretrained/yolo26s.pt
+run_name: yolo26s_helmet6_v1_1_img1280_e100   # separate run folder: v1 outputs are never touched
+final_name: yolo26s-helmet6-v1.1              # weights/final/<final_name>.pt + .json
+ultralytics_version: "8.4.183"
+train:
+  imgsz: 1280
+  epochs: 100
+  patience: 0
+  batch: -1
+  amp: true
+  cos_lr: true
+  close_mosaic: 10
+  fliplr: 0.5
+  flipud: 0.0
+  save_period: 10
+  seed: 0
+  deterministic: true
+  workers: 2
+quick_test:
+  fraction: 0.05
+  epochs: 1
+  run_suffix: _quicktest
