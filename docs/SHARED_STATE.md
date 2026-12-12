@@ -134,7 +134,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| — | (boş) | — |
+| ML | v1.1 çıkarımı (görüntü + video, val/test) | 2026-12-12 |
 
 ---
 
