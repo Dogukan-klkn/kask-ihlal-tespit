@@ -3,18 +3,20 @@
 # Same data and settings as v1 (train_detector.yaml) except:
 #   imgsz 960 -> 1280   small heads/plates (43% of test heads < 16 px, docs/reports/v1_model_analysis.md)
 #   patience 20 -> 0    early stopping off: v1 stopped at epoch 34 with lr still high and close_mosaic
-#                       never reached; the full 100-epoch curve also shows whether val loss turns up
+#                       never reached; the full-schedule curve also shows whether val loss turns up
+#   epochs 100 -> 60    ~14 h instead of ~23 h on a T4 (estimate); cosine lr and close_mosaic still
+#                       run in full because they scale with epochs
 #   save_period 5 -> 10 fewer epoch checkpoints on Drive (with optimizer state, larger than the
 #                       20 MB final .pt); last.pt is still written every epoch, so resume is unaffected
 drive_root: /content/drive/MyDrive/kask_ihlal
 dataset_zip: datasets/helmet6_v1.zip
 pretrained: weights/pretrained/yolo26s.pt
-run_name: yolo26s_helmet6_v1_1_img1280_e100   # separate run folder: v1 outputs are never touched
+run_name: yolo26s_helmet6_v1_1_img1280_e60    # separate run folder: v1 outputs are never touched
 final_name: yolo26s-helmet6-v1.1              # weights/final/<final_name>.pt + .json
 ultralytics_version: "8.4.183"
 train:
   imgsz: 1280
-  epochs: 100
+  epochs: 60
   patience: 0
   batch: -1
   amp: true
