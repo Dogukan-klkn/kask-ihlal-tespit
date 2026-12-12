@@ -1,0 +1,117 @@
+# v1.1 model analizi (`yolo26s-helmet6-v1.1`) ve v1 ile karşılaştırma
+
+- **Tarih:** 2026-12-12 · **Hazırlayan:** ML session
+- **Model:** `models/yolo26s-helmet6-v1.1.pt` (Colab L4, `helmet6_v1`, repo commit `5e477c9`, config [`train_detector_v1_1.yaml`](../../ml/configs/train_detector_v1_1.yaml))
+- **Yöntem:** [v1 raporuyla](v1_model_analysis.md) aynı kod, aynı val/test bölmesi; tek fark `imgsz` 1280. Eşikler val'de seçildi (karar 56).
+
+## 1. Özet
+
+1. **v1.1 bütün sınıflarda mAP'te v1'den iyi.** Test mAP50 0.600 → 0.676, mAP50-95 0.336 → 0.401; `no_helmet` mAP50 0.447 → 0.548.
+2. **Aynı veriyle daha uzun eğitim kazandırmaz.** En iyi epoch 30; sonrasında eğitim kaybı düşerken val sınıflandırma kaybı yükseliyor (aşırı öğrenme).
+3. **Mevcut karar kuralı** (W=7, K=5, 5 FPS simülasyon) val'de kasksız motosikletlerin %38'ini yakalıyor (v1: %21), yakın kafalarda %50 (v1: %30). Precision 0.95 → 0.92.
+4. **Kazancın nedeni ayrıştırılamıyor:** çözünürlükle birlikte optimizer ve eğitim takvimi de değişti (2. bölüm).
+5. **`det_conf` 0.25 kalsın.**
+
+## 2. Eğitim eğrisi
+
+| Epoch | 1 | 14 | 20 | **30** | 40 | 50 | 60 |
+|---|---|---|---|---|---|---|---|
+| Train box | 1.880 | 1.649 | 1.591 | 1.517 | 1.443 | 1.389 | 1.321 |
+| Val box | 1.856 | 1.757 | 1.740 | **1.715** | 1.722 | 1.736 | 1.750 |
+| Train cls | 1.957 | 0.923 | 0.856 | 0.769 | 0.697 | 0.656 | 0.597 |
+| Val cls | 1.388 | 1.120 | 1.088 | **1.063** | 1.130 | 1.172 | 1.181 |
+| Val mAP50-95 | 0.297 | 0.363 | 0.365 | **0.396** | 0.383 | 0.385 | 0.381 |
+
+- Val kaybı epoch ~30'dan sonra yükseliyor, mAP ise hafifçe geriliyor. Teslim edilen `best.pt` epoch 30'un ağırlığıdır, yani bu bölümden etkilenmez.
+- Mozaiksiz son 10 epoch (51–60) mAP'i artırmadı.
+- v1'de val kaybı yükselmeye başlamadan eğitim durmuştu (34 epoch).
+- Süre: L4'te medyan 420 sn/epoch, toplam 7,0 saat.
+
+**Deneydeki kontrolsüz değişiklik:** `optimizer: auto`, toplam adım 10.000'i geçerse MuSGD (lr 0.01), geçmezse AdamW seçiyor. 9.732 eğitim görüntüsüyle 100 epoch ≈ 15.300, 60 epoch ≈ 9.180 adım. Epoch sayısının 60'a indirilmesi bu yüzden optimizer'ı AdamW'ye (lr 0.001) çevirdi. v1 ile v1.1 arasında çözünürlük, optimizer, takvim ve batch birlikte farklı. **v2 config'inde optimizer ve `lr0` açıkça yazılmalı.**
+
+## 3. Sınıf bazında sonuçlar
+
+**Resmi test sonuçları (Colab `val`, mAP50 / mAP50-95):**
+
+| Sınıf | v1 | v1.1 |
+|---|---|---|
+| Tümü | 0.600 / 0.336 | **0.676 / 0.401** |
+| motorcycle | 0.766 / 0.433 | 0.812 / 0.489 |
+| rider | 0.735 / 0.411 | 0.785 / 0.474 |
+| helmet | 0.503 / 0.260 | 0.616 / 0.343 |
+| no_helmet | 0.447 / 0.201 | **0.548 / 0.255** |
+| plate | 0.425 / 0.220 | 0.561 / 0.308 |
+| bicycle (11 örnek, anlamsız) | 0.723 / 0.488 | 0.733 / 0.535 |
+
+**Val'de en iyi F1 eşiği, test'e uygulanmış (laptop `predict`, P / R / F1):**
+
+| Sınıf | Eşik | Test (tümü) | Test (arka) | v1 test F1 |
+|---|---|---|---|---|
+| motorcycle | 0.25 | 0.847 / 0.735 / 0.787 | 0.852 / 0.732 / 0.787 | 0.749 |
+| rider | 0.35 | 0.867 / 0.691 / 0.769 | 0.878 / 0.691 / 0.773 | 0.734 |
+| helmet | 0.27 | 0.719 / 0.545 / 0.620 | 0.719 / 0.544 / 0.619 | 0.543 |
+| no_helmet | 0.27 | 0.696 / 0.469 / 0.560 | 0.706 / 0.468 / 0.563 | 0.484 |
+| plate | 0.27 | 0.818 / 0.519 / 0.635 | 0.821 / 0.519 / 0.636 | 0.534 |
+
+## 4. Boya göre recall (test, güven ≥ 0.25, v1 → v1.1)
+
+| Sınıf | < 16 px | 16–32 px | 32–64 px | ≥ 64 px |
+|---|---|---|---|---|
+| helmet | 0.14 → 0.22 | 0.62 → 0.70 | 0.83 → 0.88 | 0.96 → 0.97 |
+| no_helmet | 0.10 → 0.22 | 0.37 → **0.54** | 0.70 → 0.78 | 0.84 → 0.86 |
+| plate | 0.23 → 0.38 | 0.77 → 0.83 | 0.87 → 0.86 | 0.89 → 0.89 |
+
+- Kazanç 32 pikselin altında yoğunlaşıyor. 16 pikselin altındaki kasksız kafaların ~%78'i hâlâ kaçıyor; bu boyda `no_helmet` precision'ı da yalnızca 0.42.
+- Plaka genişliğine göre: < 40 px 0.34 → 0.47; 40–60 px 0.91 → 0.94; 60–80 px 0.86 → **0.80**; ≥ 80 px 0.90 → 0.90. 60–80 px'teki düşüş testte 172 plakaya dayanıyor; val'de aynı aralık 0.93.
+
+## 5. `helmet` ↔ `no_helmet` karışması (tespit edilen kafalar içinde, güven ≥ 0.25)
+
+| | v1 val | v1.1 val | v1 test | v1.1 test |
+|---|---|---|---|---|
+| Kasksız → `helmet` (kaçan ihlal) | %25,2 | %21,5 | %24,4 | **%16,4** (308 / 1 880) |
+| Kasklı → `no_helmet` (sahte ihlal riski) | %8,6 | %6,5 | %7,7 | **%10,1** (197 / 1 947) |
+
+Kaçan ihlal yönündeki karışma iki bölmede de azaldı. Sahte ihlal yönü val'de iyileşirken testte kötüleşti; net bir sonuç yok, v2'de izlenmeli.
+
+## 6. Karar simülasyonu
+
+Kurgu v1 raporu 7.1 ile aynı (5 FPS, takip ve araç tespiti kusursuz varsayılıyor). `head_count_conf` 0.25, ortalama ≥ 0.60. Hücreler v1 → v1.1.
+
+| Kural | Val recall | Val recall (yakın) | Val precision | Val negatiflerde yanlış alarm | Test recall | Test precision |
+|---|---|---|---|---|---|---|
+| Tek kare | 0.47 → 0.64 | 0.66 → 0.84 | 0.83 → 0.82 | %6,6 → %8,5 | 0.41 → 0.55 | 0.89 → 0.84 |
+| S=0,6 sn, r=0,5, en az 2 | 0.36 → 0.53 | 0.50 → 0.70 | 0.90 → 0.89 | %2,4 → %2,8 | 0.32 → 0.43 | 0.89 → 0.91 |
+| S=0,6 sn, r=0,5, en az 3 | 0.33 → 0.48 | 0.46 → 0.64 | 0.91 → 0.90 | %1,9 → %2,8 | 0.30 → 0.41 | 0.92 → 0.93 |
+| S=1,0 sn, r=0,5, en az 2 | 0.29 → 0.46 | 0.40 → 0.62 | 0.93 → 0.90 | %0,9 → %2,8 | 0.27 → 0.38 | 0.91 → 0.92 |
+| W=7, K=5 (eski kural) | 0.21 → 0.38 | 0.30 → 0.50 | 0.95 → 0.92 | %0,5 → %1,4 | 0.19 → 0.31 | 0.93 → 0.92 |
+
+- Val'de 177 pozitif ve 211 negatif motosiklet var; negatiflerde %2,8, 6 motosiklet demek. Birkaç puanlık farklar gürültü sayılmalı.
+- Karar 57'nin ara değerleri (0,45 sn / 0.70 / 5) 5 FPS'te **simüle edilemez**: 0,45 saniyeye yalnızca 3 kare düşüyor. Edge'de 15 FPS'in altında çalışırsa 0,45 sn'lik pencereye 5 kare sığmayabilir (~11 FPS'in altında) ve kural **hiç tetiklenmez**. Nihai değer seçilirken edge'in gerçek FPS'i bilinmeli.
+
+## 7. Laptop hızı
+
+Edge hızı için geçerli bir ölçüm **yok**. Kontrol ölçümü laptop pildeyken (%24) ve Silent güç modunda yapıldı; GPU saati 1072/2100 MHz'te kaldı. O koşulda, 1080p karede toplam `model.predict` süresi:
+
+| Batch | v1 (960) | v1.1 (1280) |
+|---|---|---|
+| 1 | 72,5 ms | 79,3 ms |
+| 8 | 21,9 ms/kare | 42,0 ms/kare |
+
+Ölçüm, laptop prize takılı ve performans modundayken tekrarlanacak. Hedef 15 FPS, kare başına ~67 ms demek.
+
+## 8. v2'ye etkileri
+
+- **Veri önceliği:** aynı veriyle daha uzun eğitim aşırı öğreniyor; sıradaki kaldıraç veri çeşitliliği (videoset2) ve augmentation.
+- **Eğitim:** 1280 ile devam; epoch sayısı 40–60 arası yeterli görünüyor, veri büyüyünce yeniden bakılmalı; optimizer sabitlenmeli.
+
+## 9. Kısıtlar
+
+v1 raporu 9. bölümdeki kısıtlar geçerli. Ek olarak tek tohumla (seed 0) tek eğitim yapıldı; eğitimden eğitime değişkenlik ölçülmedi.
+
+## 10. Tekrar üretme
+
+```powershell
+ml\.venv\Scripts\python ml/evaluate/predict_cache.py --model models/yolo26s-helmet6-v1.1.pt --imgsz 1280 --batch 4 --source images videos --out ml/datasets/work/analysis/yolo26s-helmet6-v1.1
+ml\.venv\Scripts\python ml/evaluate/analyze_detector.py --analysis ml/datasets/work/analysis/yolo26s-helmet6-v1.1 --run ml/datasets/work/runs/yolo26s_helmet6_v1_1_img1280_e60
+edge\.venv\Scripts\python ml/evaluate/simulate_decision.py --split val --analysis ml/datasets/work/analysis/yolo26s-helmet6-v1.1 --head-conf 0.25 0.35 --mean-min 0.6 0.5
+```
