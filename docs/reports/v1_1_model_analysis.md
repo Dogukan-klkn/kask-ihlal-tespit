@@ -132,6 +132,8 @@ Medyan `model.predict` süresi (ön işleme + çıkarım + son işlem). Laptop p
 
 ## 9. Kısıtlar
 
+**Bölme sızıntısı (2026-12-13'te bulundu):** videolar ardışık yolculuk parçaları; 15 test videosunun 9'unda en yakın eğitim klibi 5 dakikadan yakın. Test metrikleri iyimser olabilir. Ayrıntı ve öneri: [v2 seçenekleri, bölüm 3](v2_options.md).
+
 v1 raporu 9. bölümdeki kısıtlar geçerli. Ek olarak tek tohumla (seed 0) tek eğitim yapıldı; eğitimden eğitime değişkenlik ölçülmedi.
 
 ## 10. Tekrar üretme

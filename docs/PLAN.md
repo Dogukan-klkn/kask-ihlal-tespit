@@ -193,7 +193,7 @@
 
 **Önkoşul:** K1. **Ayrıntı:** `docs/SHARED_STATE.md` 3.4.
 
-**Durum (2026-12-12):** analiz, val eşikleri, karar simülasyonu ve v1 teslimi bitti → [reports/v1_model_analysis.md](reports/v1_model_analysis.md). v1.1 (`imgsz` 1280, 60 epoch) eğitildi ve analiz edildi → [reports/v1_1_model_analysis.md](reports/v1_1_model_analysis.md). Kalan: v2 eğitim ve veri seçenekleri raporu.
+**Durum (2026-12-12):** analiz, val eşikleri, karar simülasyonu ve v1 teslimi bitti → [reports/v1_model_analysis.md](reports/v1_model_analysis.md). v1.1 (`imgsz` 1280, 60 epoch) eğitildi ve analiz edildi → [reports/v1_1_model_analysis.md](reports/v1_1_model_analysis.md). v2 seçenek raporu → [reports/v2_options.md](reports/v2_options.md), kullanıcı kararı bekliyor.
 
 **Yapılacaklar**
 - Analiz notebook'u: `helmet` / `no_helmet` / `plate` için kutu yüksekliğine göre recall (orijinal piksel < 16, 16–32, 32–64, > 64), karışıklık matrisi, `results.csv` eğitim eğrisi özeti.
