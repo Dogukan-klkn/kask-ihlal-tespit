@@ -135,7 +135,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| — | (boş) | — |
+| ML | v2 veri ölçümü: COCO + Roboflow çıkarımı (kısa) | 2026-12-13 |
 
 ---
 
