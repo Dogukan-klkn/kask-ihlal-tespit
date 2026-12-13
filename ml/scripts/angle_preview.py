@@ -78,7 +78,8 @@ def contact_sheet(mp4: Path, ann: dict, frames: list[int], cols: int, tile_w: in
     return np.vstack(rows)
 
 
-def write_html(out: Path, videos: list[str], current: dict[str, str], meta: dict[str, dict]) -> None:
+def write_html(out: Path, videos: list[str], current: dict[str, str], meta: dict[str, dict],
+               csv_path: str = "ml/configs/ridesafe_test_angles.csv") -> None:
     cards = []
     for v in videos:
         m = meta[v]
@@ -107,7 +108,7 @@ Turuncu: etiketli motosiklet, mor: etiketli plaka. Karelerin sol üstünde video
 <div id="bar"><span id="count"></span> <button onclick="makeCsv()">CSV oluştur</button>
 <button onclick="download()">CSV indir</button></div>
 {''.join(cards)}
-<h2>ml/configs/ridesafe_test_angles.csv</h2>
+<h2>{html.escape(csv_path)}</h2>
 <textarea id="csv" readonly></textarea>
 <script>
 const VIDEOS = {json.dumps(videos)};
@@ -123,7 +124,7 @@ function download() {{
   makeCsv();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([document.getElementById("csv").value], {{type: "text/csv"}}));
-  a.download = "ridesafe_test_angles.csv"; a.click();
+  a.download = "{Path(csv_path).name}"; a.click();
 }}
 document.addEventListener("change", makeCsv); makeCsv();
 </script></body></html>
@@ -145,7 +146,9 @@ def main() -> None:
     split = read_json(require_file(resolve(rs["split_file"]), "Split file"))
     ann_dir = require_dir(out_root / "interim" / "ridesafe" / "videos",
                           "Converted annotations (run convert_ridesafe.py first)")
-    out = out_root / "work" / "angle_preview"
+    # one page per package version, so the v1 page stays untouched
+    out = out_root / "work" / ("angle_preview" if cfg["package"]["name"] == "helmet6_v1"
+                               else f"angle_preview_{cfg['package']['name']}")
     tmp = out / "_tmp"
     tmp.mkdir(parents=True, exist_ok=True)
 
@@ -181,7 +184,7 @@ def main() -> None:
             print(f"[{i}/{len(videos)}] {v}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    write_html(out, videos, read_angles(resolve(rs["angles_file"])), meta)
+    write_html(out, videos, read_angles(resolve(rs["angles_file"])), meta, rs["angles_file"])
     print(f"Open {out / 'index.html'}")
 
 

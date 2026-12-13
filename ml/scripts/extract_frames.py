@@ -24,7 +24,7 @@ from pathlib import Path
 from common import (Box, class_ids, fail, imwrite_jpg, load_config, open_video, read_json,
                     require_dir, require_file, resolve, run_main, write_yolo, xyxy_to_yolo)
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 def select_frames(frames: dict[str, list], start: int, stop: int, step: int, every_n: int,
@@ -40,6 +40,11 @@ def select_frames(frames: dict[str, list], start: int, stop: int, step: int, eve
     rng = random.Random(f"{seed}:{video}")
     keep_empty = sorted(rng.sample(empty, min(allowed, len(empty))))
     return sorted(nonempty + keep_empty)
+
+
+def every_n_for(fs: dict, split: str) -> int:
+    """Sampling step of a split: optional `every_n_frames_by_split` overrides `every_n_frames`."""
+    return int(fs.get("every_n_frames_by_split", {}).get(split, fs["every_n_frames"]))
 
 
 def frame_boxes(recs: list[dict], width: int, height: int, cls: dict[str, int]) -> list[Box]:
@@ -133,7 +138,7 @@ def main() -> None:
             fail(f"Video {video} is in the split file but not in any video zip")
         ann = read_json(require_file(ann_dir / f"{video}.json", f"Annotation JSON of {video}"))
         sel = select_frames(ann["frames"], ann["start_frame"], ann["stop_frame"], ann["step"],
-                            int(fs["every_n_frames"]), float(fs["max_empty_ratio"]),
+                            every_n_for(fs, split["videos"][video]["split"]), float(fs["max_empty_ratio"]),
                             int(cfg["split"]["seed"]), video)
         zp, member = idx[video]
         # Inside the project (no system temp); open_video() handles the non-ASCII repo path.

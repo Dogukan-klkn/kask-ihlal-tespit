@@ -119,7 +119,7 @@ train_cells = [
 PROJE.md 14.3'teki oturum akışı. **Colab'da GPU çalışma zamanı** ile çalıştırın (Çalışma zamanı → Çalışma zamanı türünü değiştir → GPU).
 
 Ön koşullar (Drive, PROJE.md 14.2):
-- `MyDrive/kask_ihlal/datasets/<paket>.zip` (örn. `helmet6_v1.zip`)
+- `MyDrive/kask_ihlal/datasets/<paket>.zip` (örn. `helmet6_v2.zip`)
 - `MyDrive/kask_ihlal/weights/pretrained/yolo26s.pt`
 
 Kullanım:
@@ -133,7 +133,7 @@ Kullanım:
 # --- Parameters ---
 REPO_URL = 'https://github.com/Dogukan-klkn/kask-ihlal-tespit.git'
 REPO_REF = 'main'                              # branch, tag or commit
-CONFIG = 'ml/configs/train_detector.yaml'      # which training config to use (v1.1: train_detector_v1_1.yaml)
+CONFIG = 'ml/configs/train_detector_v2.yaml'   # which training config to use (v1: train_detector.yaml)
 QUICK_TEST = True                              # small subset + 1 epoch (PROJE.md 20.2)
 RESUME = False                                 # continue from runs/detect/<run>/weights/last.pt
 APPROVE_FINAL = False                          # copy best.pt to weights/final (last cell)
@@ -250,7 +250,7 @@ eval_cells = [
 
 PROJE.md 15.1: sınıf bazında ve ortalama mAP@0.5, mAP@0.5:0.95, Precision ve Recall; karışıklık matrisi (özellikle `helmet` ↔ `no_helmet` ve `motorcycle` ↔ `bicycle`). Sonuçlar **tüm test kümesi** ve **arka açı (`rear`) alt kümesi** için ayrı ayrı `MyDrive/kask_ihlal/reports/` altına yazılır.
 
-Arka açı alt kümesi, repodaki `ml/configs/ridesafe_test_angles.csv` dosyasından okunur. Açı sütunu doldurulmadıysa yalnızca tüm test kümesi raporlanır.
+Arka açı alt kümesi, repodaki `ANGLES_CSV` dosyasından okunur (v2 paketi: `ridesafe_test_angles_v2.csv`). Açı sütunu doldurulmadıysa yalnızca tüm test kümesi raporlanır.
 
 Not: ön-etiketlenmiş sınıflar (örn. `bicycle`) için ölçülen metrikler kesin doğruluk değildir (15.1).
 '''),
@@ -258,9 +258,9 @@ Not: ön-etiketlenmiş sınıflar (örn. `bicycle`) için ölçülen metrikler k
 # --- Parameters ---
 REPO_URL = 'https://github.com/Dogukan-klkn/kask-ihlal-tespit.git'
 REPO_REF = 'main'
-CONFIG = 'ml/configs/train_detector.yaml'      # dataset_zip / final_name are read from here (v1.1: train_detector_v1_1.yaml)
+CONFIG = 'ml/configs/train_detector_v2.yaml'   # dataset_zip / final_name are read from here
 MODEL = None                                   # default: weights/final/<final_name>.pt
-ANGLES_CSV = 'ml/configs/ridesafe_test_angles.csv'
+ANGLES_CSV = 'ml/configs/ridesafe_test_angles_v2.csv'   # v1 package: ridesafe_test_angles.csv
 '''),
     ("code", COMMON_SETUP),
     ("code", CLONE),

@@ -1,0 +1,98 @@
+# Data preparation config of helmet6_v2 (PROJE.md 18.2, decisions 59-63; docs/reports/v2_options.md).
+# helmet6_v1 stays reproducible with prep.yaml. All paths are relative to the repo root.
+raw_root: datasets_raw
+out_root: ml/datasets
+
+# Target class list of the 6-class detector (PROJE.md 6.1). Order = YOLO class id.
+classes: [motorcycle, bicycle, rider, helmet, no_helmet, plate]
+
+frame_sampling:
+  every_n_frames: 10        # must be a multiple of the annotation step (RideSafe: 5); 25 fps -> 2.5 fps
+  every_n_frames_by_split: {train: 15}   # val/test keep 10 (decision 60)
+  max_long_side: 1280
+  jpeg_quality: 85          # 90 -> 85 to keep helmet6_v1 within the 2-3 GB budget (PROJE.md 22 #41)
+  max_empty_ratio: 0.10
+  min_box_px: 2             # boxes smaller than this (original pixels, either side) are dropped
+
+prelabel:
+  coco_model: models/pretrained/yolo26s.pt
+  v1_model: models/yolo26s-helmet6-v1.1.pt
+  conf_min: 0.50
+  iou_dedup: 0.50
+  review_samples: 50
+  imgsz: 1280
+  device: 0                 # GPU index or "cpu"
+  # Which target classes each prelabel run may add, and which existing classes suppress a prediction:
+  #  suppress_against: IoU > iou_dedup with an existing box of a listed class -> dropped
+  #  contain_against:  >= fraction of the prediction's area inside an existing box of that class -> dropped
+  #  conf_min:         per-job override of the global conf_min (PROJE.md 13.3 rule 4)
+  jobs:
+    ridesafe_bicycle:
+      model: coco_model
+      class_map: coco_pretrained_model
+      add_classes: [bicycle]
+      # First run (conf 0.50, IoU rule only): 13/50 reviewed samples wrong (motorcycles inside
+      # labelled motorcycle boxes, push carts, shadows) -> threshold raised, containment rule added.
+      conf_min: 0.65
+      suppress_against:
+        bicycle: [bicycle, motorcycle]
+      contain_against:
+        bicycle: {motorcycle: 0.60}
+
+split:
+  train: 0.70               # ratios are not used by session_guard
+  val: 0.15
+  test: 0.15
+  by: session_guard         # decision 59: clips are consecutive parts of the same drives
+  guard_minutes: 10
+  base_split_file: ml/configs/ridesafe_split.json   # what v1/v1.1 were trained on
+  seed: 0
+
+# Two DIFFERENT COCO id spaces (PROJE.md 13.6). Never use one in place of the other.
+class_maps:
+  # datasets_raw/coco_subset export (re-indexed by the exporter)
+  coco_subset_export:
+    0: bicycle
+    1: motorcycle
+  # Pretrained COCO model (models/pretrained/yolo26s.pt) uses original COCO ids; person (0) is not used.
+  coco_pretrained_model:
+    1: bicycle
+    3: motorcycle
+
+ridesafe:
+  dir: ridesafe400
+  videosets: [videoset1, videoset2]
+  xml_zip: "{videoset}_xml_annots_with_rider_motor_poly.zip"
+  video_zips: ["{videoset}_videos_part1.zip", "{videoset}_videos_part2.zip"]
+  split_file: ml/configs/ridesafe_split_v2.json
+  angles_file: ml/configs/ridesafe_test_angles_v2.csv
+  annotation_step: 5        # CVAT job frame_filter "step=5"
+  label_map:                # CVAT label -> target class; polylines are ignored
+    motorcycle: motorcycle
+    rider: rider
+    helmet: helmet
+    no_helmet: no_helmet
+    no-helmet: no_helmet
+    license_plate: plate
+    license plate: plate
+
+package:
+  name: helmet6_v2
+  sources: [ridesafe, coco_bicycle]
+  visualize_samples: 30
+
+# COCO images with bicycles nobody is riding (decision 62). Existing COCO boxes are kept as they are;
+# an image is dropped when any of the rules below suggests an object our classes would miss a label for.
+coco_bicycle:
+  dir: coco_subset
+  person_conf: 0.15         # COCO model person threshold (low on purpose: missing a rider is worse)
+  person_imgsz: 960
+  rider_overlap_min: 0.20   # person counts as "on" a bicycle if >= this share of its box overlaps it
+  our_model_conf:           # drop the image if v1.1 sees one of these classes at >= conf
+    plate: 0.10             # RideSafe labels motorcycle plates only (99.9%), so car plates are not added
+    rider: 0.25
+    helmet: 0.25
+    no_helmet: 0.25
+  motorcycle_conf: 0.50     # COCO model: motorcycle not labelled in the export
+  holdout_ratio: 0.15       # kept out of the package to measure bicycle -> motorcycle confusion
+  review_samples: 50

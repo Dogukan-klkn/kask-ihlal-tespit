@@ -1,0 +1,36 @@
+# Colab training config of v2 (PROJE.md 18.3, decision 63). Read by ml/notebooks/01_train_detector.ipynb
+# when CONFIG = 'ml/configs/train_detector_v2.yaml'. Paths are relative to drive_root.
+# Compared with v1.1 only the data changes on purpose; the rest is pinned to what v1.1 really used:
+#   optimizer/lr0/momentum  v1.1's `optimizer: auto` resolved to AdamW, lr 0.002*5/(4+6)=0.001, 0.9
+#                           (auto depends on the step count, see docs/reports/v1_1_model_analysis.md 2)
+#   batch 4                 fixed, not AutoBatch: the run may be split over T4 and L4 sessions and must
+#                           not change its batch on resume. Gradients still accumulate to nbs=64.
+#   epochs 45, patience 0   v1.1 peaked at epoch 30 on less varied data; best.pt is kept anyway
+drive_root: /content/drive/MyDrive/kask_ihlal
+dataset_zip: datasets/helmet6_v2.zip
+pretrained: weights/pretrained/yolo26s.pt
+run_name: yolo26s_helmet6_v2_img1280_e45
+final_name: yolo26s-helmet6-v2            # weights/final/<final_name>.pt + .json
+ultralytics_version: "8.4.183"
+train:
+  imgsz: 1280
+  epochs: 45
+  patience: 0
+  batch: 4
+  optimizer: AdamW
+  lr0: 0.001
+  momentum: 0.9
+  warmup_bias_lr: 0.0                      # `auto` sets this too
+  amp: true
+  cos_lr: true
+  close_mosaic: 10
+  fliplr: 0.5
+  flipud: 0.0
+  save_period: 5
+  seed: 0
+  deterministic: true
+  workers: 2
+quick_test:
+  fraction: 0.05
+  epochs: 1
+  run_suffix: _quicktest

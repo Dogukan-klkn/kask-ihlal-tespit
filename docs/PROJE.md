@@ -715,9 +715,9 @@ datasets_raw/
 
 | Veri seti | Durum | Rol | Not |
 |---|---|---|---|
-| **RideSafe-400** | Etiketler (4 videoset) + videoset1 videoları indirildi. **Şimdilik yalnızca videoset1'in 100 videosu kullanılır** | **Ana eğitim verisi** + çok kişili motor kontrolü | Resmi video→bölme listesi yok; bölme video bazında kendimiz yapılır (bkz. a). Diğer videosetler gerekirse sonra indirilir ve aynı script'le eklenir |
-| **Roboflow setleri** | İndirildi | Destek eğitim verisi | Lisans ve geometri kontrolü |
-| **COCO alt kümesi** | İndirildi | `bicycle` (+ `motorcycle`) | Eksik sınıflar ön-etiketlenir |
+| **RideSafe-400** | Etiketler (4 videoset) + videoset1 ve videoset2 videoları indirildi. v1: videoset1; **v2: videoset1 + videoset2** (karar 59) | **Ana eğitim verisi** + çok kişili motor kontrolü | Resmi video→bölme listesi yok; bölme video bazında kendimiz yapılır (bkz. a). Diğer videosetler gerekirse sonra indirilir ve aynı script'le eklenir |
+| **Roboflow setleri** | İndirildi | **Değerlendirildi, reddedildi** (karar 61) | Yapay gürültü/mozaik/döndürme, farklı kutu tanımı, eksik etiket |
+| **COCO alt kümesi** | İndirildi | `bicycle` | Yalnızca üzerinde kimse olmayan bisiklet görüntüleri (karar 62); ön-etiketleme yok |
 | **HELMET (Myanmar)** | Kısmi: **yalnızca part 4** (140 klip; diğer parçalar bozuk/eksik olduğu için silindi) | **Sadece değerlendirme** | Eğitime girmez |
 | **RodoSol-ALPR** | Zip indirildi, sağlam, açılmadı: 20.000 görüntü + etiket (`cars-br`, `cars-me`, `motorcycles-br`, `motorcycles-me`, her biri 5.000) ve `split.txt` | Plaka tespiti + iki satır OCR testi | Türk formatı değil |
 | **Sentetik TR plaka** | Üretilecek | Türk formatında OCR testi / ince ayar | Script ile |
@@ -733,14 +733,16 @@ datasets_raw/
 - **Etiket formatı:** CVAT for Video 1.1 XML. Etiketler: `rider`, `motorcycle`, `helmet`, `no-helmet`, `license plate`. Ayrıca rider ve motosiklet için poligon (polyline) maskeleri var — **kullanılmaz**.
 - **Rider–motor ilişkisi:** Rider'ın `association_id` değeri motosikletin `motor_track_id` değerine eşitse rider o motora aittir. Bu bilgi kişi sayısı ve çok kişili motor mantığının doğrulanmasında **gerçek etiket** olarak kullanılır.
 - **Resmi bölme:** README'de yalnızca sayılar var (300 eğitim / 50 doğrulama / 50 test video); hangi videonun hangi bölmede olduğunu gösteren liste **yoktur** (`vids_names_videosetX.txt` yalnızca video adlarını içerir).
-- **Kullanılan bölme:** videoset1'in 100 videosu **video bazında** %70 eğitim / %15 doğrulama / %15 test olarak, sabit seed (0) ile bölünür. Liste tekrarlanabilirlik için `ml/configs/ridesafe_split.json` dosyasına kaydedilir. Diğer videosetlerin videoları ileride indirilirse aynı script ile, mevcut atamalar değişmeden eklenir.
+- **Kullanılan bölme (v1; v2 için bkz. 13.4):** videoset1'in 100 videosu **video bazında** %70 eğitim / %15 doğrulama / %15 test olarak, sabit seed (0) ile bölünür. Liste tekrarlanabilirlik için `ml/configs/ridesafe_split.json` dosyasına kaydedilir. Diğer videosetlerin videoları ileride indirilirse aynı script ile, mevcut atamalar değişmeden eklenir.
 - **Kontrol edilecekler (ilk iş):**
   1. `helmet` / `no-helmet` kutuları **sadece kafayı mı** kapsıyor? (Bizim tanımımız kafa düzeyi.) Kişinin tamamını kapsıyorsa bkz. 13.5.
   2. Motosikletler ağırlıklı olarak **arkadan mı** görünüyor? (Dashcam ön araç akışını arkadan görür; doğrulanacak.)
   3. Karelerde **bisiklet** var mı? Bu sette `bicycle` sınıfı yoktur → ön-etiketleme gerekir (bkz. 13.3, adım 5).
 - **Plakalar** Hindistan plakasıdır: `plate` tespiti için kullanılır, Türk OCR testi için kullanılmaz.
 
-#### b) Roboflow setleri — destek eğitim verisi
+#### b) Roboflow setleri — değerlendirildi, reddedildi (karar 61)
+
+> Üç set incelendi (`docs/reports/v2_options.md` 5): görüntülere tuz-biber gürültüsü, mozaik, döndürme ve renk bozma gömülü; iki sette `rider` kutusu motosikleti de kapsıyor; `motorcycle` etiketi hiçbirinde, `no_helmet` ikisinde yok; etiketler eksik. v1.1 kafaların en fazla %22'sini bulduğu için ön-etiketleme de güvenilir değil. Aşağıdaki maddeler tarihçe içindir.
 
 - İndirilen setler: "Motorcycle Helmet and License plate detection", "Helmet Detection and Number Plate Detection", "Helmet, Rider, ANPR Detection" (YOLO formatı).
 - Görüntü sayısı küçük ama çeşitliliği artırır. Lisanslar ve kutu geometrisi kontrol edilir; Roboflow'un **augmentation ile çoğaltılmış kopyaları** doğrulama/test bölmelerine girmemelidir.
@@ -785,9 +787,9 @@ Hazırlama **iteratif** yapılır: önce etiketleri en eksiksiz olan veriyle ilk
 
 **v2 — genişletilmiş veri seti (`helmet6_v2`)**
 
-8. **COCO alt kümesi:** Mevcut `bicycle` ve `motorcycle` etiketleri korunur; `rider`, `helmet`, `no_helmet`, `plate` **v1 modeliyle** ön-etiketlenir (güven ≥ 0.5) ve örnekleme ile kontrol edilir.
-9. **Roboflow setleri:** Sınıflar eşlenir; eksik sınıflar (genellikle `motorcycle`, `bicycle`, bazen `rider`) v1 modeli ve COCO modeliyle ön-etiketlenir. Augmentation ile çoğaltılmış kopyalar yalnızca eğitim bölmesinde tutulur.
-10. **Birleştirme** (`merge_datasets.py`): Tüm kaynaklar tek YOLO klasöründe birleştirilir, perceptual hash ile yakın kopyalar temizlenir, kaynak bazlı bölme korunur.
+8. **RideSafe videoset1 + videoset2** (karar 59, 60): adım 1–6 `ml/configs/prep_v2.yaml` ile; bölme 13.4'teki 10 dakika kuralına göre, eğitimde 15, val/test'te 10 karede bir örnekleme.
+9. **COCO bisikletleri** (`convert_coco_subset.py`, karar 62): yalnızca motosiklet içermeyen ve üzerinde kimse olmayan bisiklet görüntüleri, yalnızca eğitim bölmesine. `rider`/kafa/plaka **ön-etiketlenmez**; v1.1'in plaka (≥ 0.10), rider veya kafa (≥ 0.25) gördüğü görüntüler çıkarılır. RideSafe'te plakaların %99,9'u motosiklet üzerindedir (otomobil plakaları etiketsiz), bu yüzden otomobil plakası etiketlemek ana veriyle çelişirdi. Görüntülerin %15'i bisiklet ölçümü için paket dışında tutulur.
+10. Roboflow kullanılmaz (karar 61); bu nedenle ayrı bir birleştirme adımı (`merge_datasets.py`) gerekmez.
 11. **Paketleme:** `helmet6_v2.zip`.
 
 > **Ön-etiketleme kuralları:** (1) Yalnızca **eksik sınıflar** eklenir; kaynakta var olan etiketlere dokunulmaz. (2) Aynı sınıfta mevcut bir kutuyla IoU > 0.5 çakışan tahmin eklenmez. (3) Her kaynak için en az 50 örnek görsel olarak kontrol edilir ve kontrol sonucu `manifest.json`'a yazılır. (4) Ön-etiket hata oranı yüksekse eşik yükseltilir veya o kaynak çıkarılır.
@@ -801,7 +803,8 @@ Hazırlama **iteratif** yapılır: önce etiketleri en eksiksiz olan veriyle ilk
 ### 13.4 Bölme (split) kuralları
 
 - Bölme **kare bazında değil, video/klip/kaynak bazında** yapılır. Aynı videodan kareler hem eğitimde hem testte olursa sonuçlar gerçekte olduğundan iyi çıkar (veri sızıntısı).
-- Varsayılan oranlar: eğitim %70, doğrulama %15, test %15.
+- Varsayılan oranlar: eğitim %70, doğrulama %15, test %15 (v1).
+- **v2: 10 dakika kuralı (karar 59).** RideSafe videoları aynı yolculukların ardışık 1 dakikalık parçalarıdır; rastgele video bölmesi komşu parçaları eğitim ve teste dağıtır. v2'de val/test videolarının hiçbiri v1/v1.1 eğitiminde kullanılmamıştır ve eğitim videolarına (v1'inkiler dahil) ve birbirlerine 10 dakikadan yakın değildir. Araya düşen videolar kullanılmaz. Atamalar: `ml/configs/ridesafe_split_v2.json` (131 eğitim / 16 val / 16 test / 37 kullanılmayan).
 - Test bölmesindeki her RideSafe videosu için baskın açı manuel etiketlenir (`rear` / `front` / `mixed`). **Ana test sonucu `rear` alt kümesi üzerinden raporlanır.**
 - Eğitimde tüm açılar kullanılır (kask her açıdan görünür; daha fazla eğitim verisi).
 
@@ -843,12 +846,12 @@ Bir kaynakta `helmet` / `no-helmet` kutusu kafa yerine **kişinin tamamını** k
 | RideSafe etiket zip'leri (4) | Dizüstü | 0,65 GB |
 | RideSafe videoset1 videoları | Dizüstü | 9,3 GB (+ açılmış hali ~9,3 GB; zip'ler sonra silinebilir) |
 | HELMET part 4 | Dizüstü | ~4 GB |
-| `helmet6_v1.zip` | Drive | Hedef ≤ 2–3 GB |
-| `helmet6_v2.zip` | Drive | Hedef ≤ 3–4 GB |
+| `helmet6_v1.zip` | Drive | 3,0 GB |
+| `helmet6_v2.zip` | Drive | ~4–5 GB (boyut hedefi yok, karar 60) |
 | `runs/` (eğitim başına) | Drive | ~50–200 MB |
 | `weights/` | Drive | Model başına ~20–50 MB |
 
-> Ücretsiz Google Drive kotası 15 GB'tır (Gmail ve Fotoğraflar ile ortak). Bu yüzden **ham veri ve video Drive'a yüklenmez**; eski veri sürümlerinin zip'leri gerekmedikçe silinir. Kare örnekleme oranı (`every_n_frames`) ve JPEG kalitesi paket boyutunu ayarlamak için kullanılır.
+> Drive'da 15 TB alan vardır; **depolama bir kısıt değildir** ve paket boyutu için üst sınır yoktur (karar 60). Kare örnekleme oranı (`every_n_frames`) ve JPEG kalitesi yalnızca eğitim süresi ve doğruluğa göre seçilir. Ham veri ve video yine Drive'a yüklenmez (dizüstünde işlenir).
 
 ---
 
@@ -982,6 +985,8 @@ metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
 - Ücretsiz Colab oturumu sınırlı süreli ve kesilebilir olduğundan uzun eğitimler `resume` ile parçalı yürütülebilir.
 
 ### 14.4 Kask + araç detektörü — eğitim ayarları
+
+> Aşağıdaki tablo v1 ayarlarıdır. **v2 (karar 63, `ml/configs/train_detector_v2.yaml`):** `imgsz` 1280, 45 epoch, `patience` 0, `batch` 4 (sabit), `optimizer` AdamW, `lr0` 0.001; augmentation v1.1 ile aynı. `optimizer: auto` ve `batch: -1` kullanılmaz: ilki adım sayısına, ikincisi GPU'ya göre değişir ve parçalı eğitimi tutarsız yapar.
 
 | Parametre | Değer | Not |
 |---|---|---|
@@ -1416,7 +1421,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | Küçük ve iki satırlı plaka | OCR başarısı düşebilir | En iyi kare seçimi, iyileştirme, format kuralları, uzlaşma, `UNREADABLE` durumu |
 | Colab oturum süresi sınırlı / kesilebilir | Eğitim yarıda kalır | Çıktılar Drive'a, `save_period`, `resume=True` |
 | Colab GPU türü garanti değil | Eğitim süresi değişir | `batch=-1`; gerekirse `imgsz=640` veya `yolo26n` |
-| Drive kotası (ücretsiz 15 GB) | Yer yetmeyebilir | Ham veri yüklenmez; kare örnekleme ve JPEG kalitesi ile paket boyutu kontrolü; eski sürümler silinir |
+| ~~Drive kotası~~ | Kısıt değil: 15 TB alan var (karar 60) | Ham veri yine yüklenmez |
 | Drive'dan küçük dosya okuma yavaş | Eğitim çok yavaşlar | Zip → `/content` kopyala → aç |
 | Dizüstü 4 GB VRAM'de çıkarım hızı | FPS düşebilir | `imgsz=640`, FP16, TensorRT; OCR CPU'da |
 | HELMET indirmesi çok yavaş | Değerlendirme verisi sınırlı | Mevcut parçalar yeterli; RideSafe test videoları ek değerlendirme |
@@ -1486,6 +1491,11 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 56 | Eşik seçimi bölmesi | Belirtilmemişti | Önerilen güven eşikleri ve ayarlar **val** bölmesinde seçilir; test yalnızca nihai raporlama (15.1) | Kullanıcı kararı: test bölmesinde seçilen eşik test sonucunu iyimser gösterir [ML] |
 | 57 | Karar penceresi tanımı | Kare cinsinden: son W = 7 kare, K = 5 pozitif (`window_frames`, `min_positive_frames`) | **Saniye cinsinden**: son `window_seconds` içinde görülen n kare; pozitif ≥ max(`min_frames`, ⌈`min_positive_ratio` · n⌉); pencerenin dolması beklenmez (6.5, 18.1). Ara değerler eski kuralın 15 FPS karşılığı (0.45 sn / 0.70 / 5); nihai değerler v2 ile val'de ölçülüp seçilir | Kullanıcı kararı (seçenek A): kural FPS'ten bağımsız olsun. v1 simülasyonunda (val, 5 FPS) W7/K5 recall 0.21; pencere ve oran ayarı recall/yanlış alarm dengesini değiştiriyor (`reports/v1_model_analysis.md` 7) [ML] |
 | 58 | Edge geçici modeli ve pencere seçim ölçütü | Geçici model v1 (`imgsz` 960); pencere değerleri için yalnızca recall / yanlış alarm | v2'ye kadar edge'de **`yolo26s-helmet6-v1.1`, `imgsz` 1280**. Pencere değerleri v2 ile seçilirken edge'in gerçek FPS'inde sığan en az kare sayısı da ölçüttür (15) | Kullanıcı kararı: v1.1 test `no_helmet` mAP50 0.447 → 0.548; dedektör batch 1'de ~23 ms (v1 ~21 ms, prizde). Düşük FPS'te kural hiç tetiklenmeyebilir (`reports/v1_1_model_analysis.md` 6, 7) [ML] |
+| 59 | v2 bölmesi | Video bazında rastgele %70/15/15 (videoset başına) | **10 dakika kuralı:** val/test videoları v1/v1.1 eğitiminde kullanılmamış ve o eğitim videolarına, v2 eğitimine ve birbirlerine > 10 dk uzak; araya düşen videolar kullanılmaz (13.4). v1.1 ve v2 aynı temiz testte karşılaştırılır; eski test ayrıca raporlanır | Kullanıcı kararı: klipler ardışık yolculuk parçaları; v1'de 15 test videosunun 9'u bir eğitim klibine ≤ 5 dk (`reports/v2_options.md` 3) [ML] |
+| 60 | v2 örnekleme ve paket boyutu | 10 karede bir; paket ≤ 3–4 GB | Eğitimde **15**, val/test'te 10 karede bir; paket boyutu sınırı **kaldırıldı** (13.7) | Kullanıcı kararı: Drive'da 15 TB alan var; seçim eğitim süresi ve doğruluğa göre [ML] |
+| 61 | Roboflow setleri | Destek eğitim verisi | **Değerlendirildi, reddedildi** | Kullanıcı kararı: gömülü gürültü/mozaik/döndürme, uyumsuz kutu tanımı, eksik etiket; v1.1 ile ön-etiketleme güvenilir değil (`reports/v2_options.md` 5) [ML] |
+| 62 | COCO kullanımı | Tümü, eksik sınıflar v1 ile ön-etiketli | Yalnızca üzerinde kimse olmayan bisiklet görüntüleri; plaka görünen görüntüler **çıkarılır**, plaka ön-etiketlenmez | Kullanıcı kararı. RideSafe'te plakaların %99,9'u motosiklet üzerinde, otomobil plakaları etiketsiz: COCO'da etiketlemek ana veriyle çelişirdi [ML] |
+| 63 | v2 eğitim ayarları | 100 epoch, `patience` 20, `batch` ve optimizer otomatik | 1280, 45 epoch, `patience` 0, `batch` 4, AdamW `lr0` 0.001; augmentation v1.1 ile aynı | Kullanıcı kararı: yalnızca verinin katkısı ölçülsün. `batch` sabit, çünkü eğitim T4/L4 oturumlarına bölünebilir [ML] |
 
 ---
 

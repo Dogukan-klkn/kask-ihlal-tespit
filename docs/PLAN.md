@@ -35,7 +35,7 @@
 | ✅ **F5** | DEV | Frontend dashboard | Hayır | Tüm sayfalar, Socket.IO bildirimleri; backend + frontend Compose'a eklendi |
 | **M1** | ML | v1 model analizi | v1 run çıktıları (Drive) | Boyuta göre recall, karışıklık matrisi, eğitim eğrisi özeti; v2 ayar önerileri; v1 ağırlığının laptop'a indirilmesi |
 | **F6** | DEV | Edge çalışma zamanı + uçtan uca entegrasyon | Sahte detektör; uçtan uca test için **onaylı model**¹ | Capture, detector, OCR worker, packager, uploader + outbox, MJPEG, heartbeat |
-| **F7** | ML (veri, eğitim) + DEV (edge config) | Veri v2 + ana model (v2) | **v1 modeli (K1)** | COCO + Roboflow dönüşümü, ön-etiket, birleştirme, `helmet6_v2`; kullanıcı v2'yi Colab'da eğitir; DEV `edge/config`'i v2'ye çevirir |
+| **F7** | ML (veri, eğitim) + DEV (edge config) | Veri v2 + ana model (v2) | **v1 modeli (K1)** | RideSafe videoset1+2 (10 dk korumalı bölme), COCO bisikletleri, `helmet6_v2` (karar 59–63); kullanıcı v2'yi Colab'da eğitir; DEV `edge/config`'i v2'ye çevirir |
 | **F8** | ML | Plaka / OCR verisi ve değerlendirmesi | Ham veri | RodoSol dönüşümü, sentetik TR plaka, `eval_ocr.py` |
 | **F9** | ML (ölçüm, rapor) + DEV (çalıştırma, performans altyapısı) | Sistem seviyesi değerlendirme ve performans | **v2 modeli** + F6 | HELMET dönüşümü, `eval_system.py`, ablasyon, FPS/gecikme |
 | **F10** | ikisi (iş bazında) | Opsiyonel işler | Değişken | Plaka detektörü, OCR ince ayarı (ML); hız, sürücü/yolcu tahmini (DEV); YOLO11, TensorRT |
@@ -233,13 +233,14 @@
 **Önkoşul:** K1 (v1 modeli).
 
 **Yapılacaklar**
-- `convert_coco_subset.py` (`class_maps.coco_subset_export` eşlemesi), `convert_roboflow.py` (13.6; augmentation kopyaları yalnızca eğitimde; 13.5 geometri kontrolü).
-- `prelabel.py` v1 modu (eksik `rider`/`helmet`/`no_helmet`/`plate`), COCO modeli ile eksik `motorcycle`/`bicycle` (`class_maps.coco_pretrained_model`).
-- `merge_datasets.py` (perceptual hash, kaynak bazlı bölme korunur; RideSafe için `ridesafe_split.json` kullanılır) → `helmet6_v2.zip`.
+- RideSafe videoset1 + videoset2, 10 dakika korumalı bölme (karar 59, 60; `ml/configs/prep_v2.yaml`).
+- `convert_coco_subset.py`: yalnızca üzerinde kimse olmayan bisikletler (karar 62). Roboflow reddedildi (karar 61).
+- `prelabel.py`: RideSafe'te eksik `bicycle` (COCO modeli), v1'deki gibi.
+- `package_dataset.py` → `helmet6_v2.zip`.
 - Kullanıcı v2'yi aynı notebook ile Colab'da eğitir; v1/v2 karşılaştırması; `edge/config` v2'ye işaret eder.
 
 **Kabul kriterleri**
-- Her kaynak için ≥ 50 örnek kontrolü manifest'te; `helmet6_v2.zip` ≤ 3–4 GB; Drive kota içinde.
+- Her kaynak için ≥ 50 örnek kontrolü manifest'te; v1.1 ve v2 temiz testte yan yana raporlanır.
 
 **Karşılanan:** FR-02 (eğitilmiş model), FR-35, FR-36, FR-37, NFR-10, NFR-12
 

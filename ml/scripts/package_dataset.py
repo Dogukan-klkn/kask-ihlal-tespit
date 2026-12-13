@@ -24,7 +24,7 @@ import yaml
 from common import (SPLITS, fail, git_commit, load_config, read_json, read_yolo, require_dir,
                     require_file, resolve, run_main, write_json)
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 def dataset_stats(work: Path, names: list[str]) -> dict:
@@ -108,6 +108,10 @@ def main() -> None:
             fail(f"Pre-label review of job '{r['job']}' is pending; record it with prelabel.py review")
         prelabels.append(r)
 
+    for sp in sorted(work.glob("source_*.json")):
+        if read_json(sp)["review"]["status"] != "done" and not args.allow_pending_review:
+            fail(f"Review of extra source '{sp.stem}' is pending")
+
     zip_path = out_root / f"{pkg}.zip"
     if zip_path.exists():
         fail(f"{zip_path.name} already exists. Packages are immutable; bump the version instead.")
@@ -127,8 +131,10 @@ def main() -> None:
             "annotation_step": cfg["ridesafe"]["annotation_step"],
             "convert_summary": convert_summary,
         }],
+        "extra_sources": [read_json(p) for p in sorted(work.glob("source_*.json"))],
         "frame_sampling": cfg["frame_sampling"],
         "split": {"by": split["by"], "seed": split["seed"], "ratios": split["ratios"],
+                  "guard_minutes": split.get("guard_minutes"),
                   "file": "meta/ridesafe_split.json", "videos_per_split": stats["videos_per_split"]},
         "prelabel": prelabels,
         "stats": stats,
