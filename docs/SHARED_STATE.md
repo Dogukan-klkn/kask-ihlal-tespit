@@ -98,7 +98,7 @@
 
 ### 3.4.1 ML session durumu (2026-12-14)
 - **`helmet6_v2` paketi hazır (2026-12-14):** `ml/datasets/helmet6_v2.zip` (3,71 GB, sha256 `8a142bdb…`), eğitim 12 707 (12 457 RideSafe + 250 COCO) / val 2 266 / test 2 017 görüntü, 131/16/16 video. COCO'dan 294 görüntü kaldı (683 tahmin edilmişti; [v2_options.md](reports/v2_options.md) bölüm 6). **Sıradaki adım kullanıcıda:** zip'i Drive'a yükleyip notebook 01 ile v2 eğitimi.
-- **Sürüyor (ML, GPU):** v1 ve v1.1'in temiz val/test ölçümü; sonuç v1.1 raporuna "eski test" / "temiz test" olarak eklenecek. Kısıt: temiz val'in 5 videosu v1 val'den (v1.1'in en iyi epoch seçiminde kullanıldı); temiz testte böyle video yok.
+- **Temiz test ölçüldü (v1.1 raporu, bölüm 9):** beş sınıf ortalaması mAP50 v1 0.643, **v1.1 0.722** (eski testte 0.556 / 0.638). v2 bu 0.722 ile karşılaştırılacak. Temiz test daha kolay; eski testle fark sızıntı ölçüsü değildir. Yanlış alarm: 5 FPS'te en az 2 pozitif kare %7,7, en az 3 kare %2,6.
 - **Şu an:** M1 analizi bitti → [docs/reports/v1_model_analysis.md](reports/v1_model_analysis.md). **v1.1 eğitildi ve analiz edildi** → [docs/reports/v1_1_model_analysis.md](reports/v1_1_model_analysis.md): test mAP50 0.600 → 0.676, `no_helmet` 0.447 → 0.548; en iyi epoch 30/60, sonrasında aşırı öğrenme. Kasklı → `no_helmet` oranı testte %7,7 → %10,1 (artış küçük kafalarda ve 3 videoda; ≥ 32 px'te iyileşti; rapor 5.1), v2'de ayrıca izlenecek. Uyarı: 60 epoch, `optimizer: auto` yüzünden MuSGD yerine AdamW seçtirdi; v2 config'inde optimizer sabitlenecek. Laptop hızı (prizde, Performans): batch 1 v1 ~21 ms, v1.1 ~23 ms. videoset2 indirildi ve doğrulandı. **v2 seçenek raporu hazır** → [docs/reports/v2_options.md](reports/v2_options.md); **kullanıcı kararı bekliyor** (bölme, örnekleme, COCO/Roboflow, eğitim ayarı). Önemli bulgu: klipler ardışık yolculuk parçaları, mevcut rastgele bölme eğitim/test arasında sızıntıya açık; v1/v1.1 test metrikleri iyimser olabilir.
 - **Karar 57 (seçenek A):** karar penceresi saniye cinsinden (`window_seconds`, `min_positive_ratio`, `min_frames`); PROJE 6.5/18.1 güncellendi, DEV'e uygulama mesajı yazıldı. Ara değerler 0.45 / 0.70 / 5 (eski kuralın 15 FPS karşılığı); nihai değerler v2 ile.
 - **Aşırı öğrenme mi, eksik eğitim mi (v1 results.csv):** klasik aşırı öğrenme yok (val loss yükselmiyor; val mAP50-95'in 5 epoch ortalaması epoch ~32'ye kadar yavaşça artıyor). Ama genelleme farkı açılıyor (val−train box loss: epoch 14'te 0.11, 34'te 0.21) ve val box loss epoch 14'ten sonra düz → veri çeşitliliği sınırı belirtisi. **v1.1 ile kesinleşti:** epoch ~30'dan sonra val cls loss yükseliyor (1.063 → 1.181) → v2'de öncelik veri çeşitliliği.
@@ -137,7 +137,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| ML | helmet6_v2: bisiklet ön-etiketi, COCO taraması, temiz test ölçümü | 2026-12-14 |
+| – | boş | – |
 
 ---
 
