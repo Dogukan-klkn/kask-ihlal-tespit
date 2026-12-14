@@ -94,5 +94,7 @@ coco_bicycle:
     helmet: 0.25
     no_helmet: 0.25
   motorcycle_conf: 0.50     # COCO model: motorcycle not labelled in the export
+  min_bicycle_side: 0.10    # largest bicycle / longest image side; below this a rider cannot be ruled out by eye
+  exclude_file: ml/configs/coco_bicycle_excluded_v2.csv  # every remaining image was checked by eye
   holdout_ratio: 0.15       # kept out of the package to measure bicycle -> motorcycle confusion
   review_samples: 50

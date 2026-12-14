@@ -1,6 +1,6 @@
 import pytest
 from common import PrepError
-from convert_coco_subset import drop_reason, is_riding
+from convert_coco_subset import drop_reason, is_riding, largest_side, read_exclusions
 from extract_frames import every_n_for
 from make_split import check_guard, drive_chains, guarded_split, nearest_minutes
 
@@ -54,3 +54,14 @@ def test_coco_drop_rules():
     assert drop_reason([bike], [beside], False, {"plate": .12}, .2, conf) == "our_model_plate"
     assert drop_reason([bike], [], True, {}, .2, conf) == "motorcycle"
     assert drop_reason([bike], [beside], False, {"plate": .05}, .2, conf) is None
+
+
+def test_largest_side_uses_pixels():
+    assert largest_side([(1, .5, .5, .1, .1), (1, .5, .5, .05, .3)], 640, 320) == pytest.approx(.15)
+    assert largest_side([], 640, 320) == 0
+
+
+def test_read_exclusions(tmp_path):
+    f = tmp_path / "x.csv"
+    f.write_text("image,reason\n000001,ridden\n", encoding="utf-8")
+    assert read_exclusions(f) == {"000001": "ridden"}

@@ -5,6 +5,8 @@ COCO has no rider/helmet/plate labels, and v1.1 pre-labelling misses most of the
 no motorcycle, no person on a bicycle, and no plate/rider/head found by our own model.
 Car plates are not pre-labelled: RideSafe labels plates of motorcycles only, so adding car plates
 would contradict the main data.
+Two more filters: images whose largest bicycle is too small to see whether it is ridden are dropped
+(`min_bicycle_side`), and so are the images listed in `exclude_file` after looking at every image.
 
 Selected images go to images/train as coco_<id>.jpg; `holdout_ratio` of them go to
 <work>/bicycle_eval/ and stay out of the package. Run after prelabel.py (it needs bicycle-free labels).
@@ -14,6 +16,7 @@ Usage: python ml/scripts/convert_coco_subset.py --config ml/configs/prep_v2.yaml
 from __future__ import annotations
 
 import argparse
+import csv
 import random
 import shutil
 from collections import Counter
@@ -22,7 +25,7 @@ from pathlib import Path
 from common import (class_ids, fail, imread, load_config, read_yolo, require_dir, require_file,
                     resolve, run_main, write_json, write_yolo, yolo_to_xyxy)
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 COCO_PERSON, COCO_MOTORCYCLE = 0, 3  # original COCO ids of the pretrained model
 
 
@@ -34,6 +37,16 @@ def is_riding(person, bicycle, overlap_min: float) -> bool:
     if iw <= 0 or ih <= 0 or area <= 0:
         return False
     return iw * ih / area >= overlap_min and person[1] < (bicycle[1] + bicycle[3]) / 2
+
+
+def largest_side(boxes: list, width: int, height: int) -> float:
+    """Longest side of the largest box as a share of the longest image side. boxes: (cls, x, y, w, h)."""
+    return max((max(w * width, h * height) for _, _, _, w, h in boxes), default=0.0) / max(width, height)
+
+
+def read_exclusions(path: Path) -> dict[str, str]:
+    with path.open(encoding="utf-8", newline="") as f:
+        return {r["image"]: r["reason"] for r in csv.DictReader(f)}
 
 
 def drop_reason(bicycles: list, persons: list, has_motorcycle: bool, ours: dict[str, float],
@@ -85,6 +98,9 @@ def main() -> None:
     lo = min(float(cc["person_conf"]), float(cc["motorcycle_conf"]))
     pc = list(predict(coco, cand, cc["person_imgsz"], lo, [COCO_PERSON, COCO_MOTORCYCLE], pl["device"]))
     po = list(predict(ours, cand, pl["imgsz"], min(cc["our_model_conf"].values()), None, pl["device"]))
+    excluded = read_exclusions(require_file(resolve(cc["exclude_file"]), "Exclusion list"))
+    if unknown := set(excluded) - {p.stem for p in cand}:
+        fail(f"{len(unknown)} excluded images are not candidates, e.g. {sorted(unknown)[:3]}")
     reasons, keep = Counter(), []
     for p, a, b in zip(cand, pc, po):
         top: dict[str, float] = {}
@@ -94,6 +110,12 @@ def main() -> None:
                           [x for c, f, x in a if c == COCO_PERSON and f >= cc["person_conf"]],
                           any(c == COCO_MOTORCYCLE and f >= cc["motorcycle_conf"] for c, f, _ in a),
                           top, float(cc["rider_overlap_min"]), cc["our_model_conf"])
+        if why is None:
+            h, w = imread(p).shape[:2]
+            if largest_side(labels[p], w, h) < float(cc["min_bicycle_side"]):
+                why = "too_small"
+            elif p.stem in excluded:
+                why = f"visual_{excluded[p.stem]}"
         reasons[why or "kept"] += 1
         if why is None:
             keep.append(p)
