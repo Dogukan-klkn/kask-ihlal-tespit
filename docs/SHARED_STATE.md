@@ -143,7 +143,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| — | (boş) | — |
+| ML | helmet6_v2: bisiklet ön-etiketi, COCO taraması, temiz test ölçümü | 2026-12-14 |
 
 ---
 
