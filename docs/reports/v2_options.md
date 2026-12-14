@@ -86,6 +86,8 @@ Gözle kontrol set başına 12 örnekle yapıldı. Hiçbirinde `motorcycle` etik
 
 **Kalan boşluk:** bunlar park halindeki bisikletler; sürülen bisiklet örneği neredeyse gelmiyor. Ayrıca PROJE 6.1 bisiklet sürücüsünü de `rider` sayıyor, ama RideSafe'te bisiklet sürücüsü ve kafası etiketli değil. Sürülen bisiklet için ileride ~200 görüntü elle etiketlenebilir.
 
+**Uygulama sonucu (2026-12-14):** tahmin edilen 683 yerine **294 görüntü / 522 bisiklet** kaldı (250 eğitim, 44 paket dışı kontrol). Otomatik kurallar 487 görüntü bıraktı; bunların 114'ünde bisiklet, binilip binilmediği seçilemeyecek kadar küçüktü. Kalan 373'ün hepsine gözle bakıldı ve 79'u çıkarıldı: 17 binilen bisiklet, 15 görünür plaka, 11 kask, 20 gerçek bisiklet olmayan (tabela, oyuncak, gölge), 16 belirsiz kutu. Kontrol 320 piksellik küçük görüntülerle yapıldı; çok küçük plaka veya kask gözden kaçmış olabilir.
+
 ## 7. Eğitim ayarları ve süre
 
 Süreler v1.1'in ölçülen hızından (L4, 1280: 9.732 görüntü için 420 sn/epoch) orantıyla hesaplanan **tahminlerdir**. B bölmesi, COCO dahil:

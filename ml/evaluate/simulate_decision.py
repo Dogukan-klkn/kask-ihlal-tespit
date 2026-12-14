@@ -189,6 +189,7 @@ def main() -> None:
     ap.add_argument("--split", default="val", choices=["val", "test"])
     ap.add_argument("--analysis", default="ml/datasets/work/analysis/yolo26s-helmet6-v1")
     ap.add_argument("--edge-config", default="edge/config/cam01.yaml")
+    ap.add_argument("--angles", default="ml/configs/ridesafe_test_angles.csv", help="view angles of the test videos")
     ap.add_argument("--head-conf", type=float, nargs="*", default=[0.25])
     ap.add_argument("--mean-min", type=float, nargs="*", default=[0.6])
     ap.add_argument("--near-px", type=float, default=32.0)
@@ -211,11 +212,12 @@ def main() -> None:
     interim = REPO / "ml/datasets/interim/ridesafe/videos"
     videos = [json.loads((interim / f"{n}.json").read_text(encoding="utf-8")) for n in names]
     angles = {}
-    angle_csv = REPO / "ml/configs/ridesafe_test_angles.csv"
-    if args.split == "test" and angle_csv.is_file():
+    if args.split == "test":
         import csv
-        with open(angle_csv, encoding="utf-8", newline="") as f:
+        with open(REPO / args.angles, encoding="utf-8", newline="") as f:
             angles = {r["video"]: r["angle"].strip() for r in csv.DictReader(f)}
+        if missing := set(names) - set(angles):
+            raise SystemExit(f"{args.angles} has no angle for {sorted(missing)}")
 
     report = {"script_version": __version__, "split": args.split, "videos": len(videos),
               "fps_simulated": FPS_SOURCE / videos[0]["step"], "model": meta["model"],

@@ -788,7 +788,7 @@ Hazırlama **iteratif** yapılır: önce etiketleri en eksiksiz olan veriyle ilk
 **v2 — genişletilmiş veri seti (`helmet6_v2`)**
 
 8. **RideSafe videoset1 + videoset2** (karar 59, 60): adım 1–6 `ml/configs/prep_v2.yaml` ile; bölme 13.4'teki 10 dakika kuralına göre, eğitimde 15, val/test'te 10 karede bir örnekleme.
-9. **COCO bisikletleri** (`convert_coco_subset.py`, karar 62): yalnızca motosiklet içermeyen ve üzerinde kimse olmayan bisiklet görüntüleri, yalnızca eğitim bölmesine. `rider`/kafa/plaka **ön-etiketlenmez**; v1.1'in plaka (≥ 0.10), rider veya kafa (≥ 0.25) gördüğü görüntüler çıkarılır. RideSafe'te plakaların %99,9'u motosiklet üzerindedir (otomobil plakaları etiketsiz), bu yüzden otomobil plakası etiketlemek ana veriyle çelişirdi. Görüntülerin %15'i bisiklet ölçümü için paket dışında tutulur.
+9. **COCO bisikletleri** (`convert_coco_subset.py`, karar 62): yalnızca motosiklet içermeyen ve üzerinde kimse olmayan bisiklet görüntüleri, yalnızca eğitim bölmesine. `rider`/kafa/plaka **ön-etiketlenmez**; v1.1'in plaka (≥ 0.10), rider veya kafa (≥ 0.25) gördüğü görüntüler çıkarılır. RideSafe'te plakaların %99,9'u motosiklet üzerindedir (otomobil plakaları etiketsiz), bu yüzden otomobil plakası etiketlemek ana veriyle çelişirdi. En büyük bisikleti görüntünün uzun kenarının %10'undan küçük olanlar da elenir; kalanların **hepsi** gözle kontrol edilir ve uygun olmayanlar `ml/configs/coco_bicycle_excluded_v2.csv`'ye nedeniyle yazılır (v2: 1.189 aday → 294 görüntü). Görüntülerin %15'i bisiklet ölçümü için paket dışında tutulur.
 10. Roboflow kullanılmaz (karar 61); bu nedenle ayrı bir birleştirme adımı (`merge_datasets.py`) gerekmez.
 11. **Paketleme:** `helmet6_v2.zip`.
 
