@@ -11,3 +11,36 @@ tr_plates_250:
   dir: tr_plates_250/Turkish_Licence_Plates_250
   fixes: ml/configs/tr_plates_250_fixes.csv
   audit: ml/configs/tr_plates_250_audit.csv
+
+# OCR engine as planned for the edge (PROJE.md 7, edge/config/cam01.yaml -> ocr). Runs on CPU in ml/ocr/.venv.
+engine:
+  det_model: PP-OCRv6_small_det
+  rec_model: PP-OCRv6_small_rec
+  device: cpu
+  enable_mkldnn: false      # paddlepaddle 3.3.1 + oneDNN fails on PP-OCRv6 (ConvertPirAttribute2RuntimeAttribute)
+  cache: ml/datasets/work/ocr_cache   # model files; opened through the ASCII short path (Paddle cannot open non-ASCII paths)
+
+eval:
+  preprocess: enhance      # none | upscale | enhance (PROJE.md 7.3)
+  enhance: {min_width: 320, clahe_clip: 2.0, sharpen: 0.5}
+  crop_pad: 0.0            # box grown by this share of its width/height on each side (detector boxes are not exact)
+  # Size sweep: the crop is shrunk to each plate width (px), degraded, then enlarged back to its source width.
+  widths: [120, 90, 70, 55, 40, 30]
+  blur_sigma: 0.6           # Gaussian blur at the small size (optics, motion)
+  jpeg_quality: 75          # stream compression at the small size
+  # RodoSol only: drop text lines shorter than this share of the tallest line (the city/country strip
+  # printed above Brazilian/Mercosur characters; Turkish plates have none). 0 keeps all lines.
+  rodosol_strip_ratio: 0.6
+  auto_min_deg: 2.0        # --rectify auto: rotate and read again when |text angle| >= this
+  bootstrap: 2000
+  seed: 0
+
+# Plate-width report (plate_width_report.py): OCR sweep x detector recall x RideSafe plate widths.
+report:
+  detector_config: ml/configs/prep_v2.yaml
+  detector_analysis: ml/datasets/work/analysis/clean-v2   # cached v2 predictions (preds_images_*.npz)
+  detector_conf: 0.25                                     # edge det_conf (decision 64)
+  # "Works reliably" = single-crop system success (detector recall x OCR exact match) at or above
+  # these levels. Reporting levels only; the user decides which one the project quotes.
+  reliable_levels: [0.80, 0.90]
+  min_frames: 3          # RideSafe: plate at or above a width in at least this many sampled frames
