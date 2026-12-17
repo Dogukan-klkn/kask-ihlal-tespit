@@ -96,7 +96,8 @@
 - **(f) F9 ölçüm notları:** `rider_motor_overlap_min` 0.05 / 0.15 / 0.30 karşılaştırması gerçek dedektör çıktısıyla (etiketlerle ilk ölçüm: `docs/reports/association_eval_ridesafe_val.md`, 0.30'da %92.3, 0.05'te %93.7; şimdilik 0.30); park halindeki motosikletlerde sahte ihlal ölçümü (sorun çıkarsa seçenekler kullanıcıya sunulur, kendiliğinden kural eklenmez); K/W ayarının gerçek kare başına recall'a göre önerilmesi.
 - **(g) ✅ v1 için kapandı (2026-12-12); v2 için notebook güncellemesi bekliyor.** Arayüz sözleşmesi açığı: notebook'un yazdığı model `.json`'unda **önerilen güven eşikleri yok** ve `imgsz` yalnızca `train_config` içinde. v1 için ek alanlar ve v2 için notebook güncellemesi (CLAUDE.md "Arayüz sözleşmesi").
 
-### 3.4.1 ML session durumu (2026-12-14)
+### 3.4.1 ML session durumu (2026-12-17)
+- **v2 eğitildi ve analiz edildi (2026-12-17)** → [docs/reports/v2_model_analysis.md](reports/v2_model_analysis.md); `models/yolo26s-helmet6-v2.pt` + `.json` (`interface` dolu). Temiz test beş sınıf ortalaması mAP50 v1.1 0.722 → v2 0.736 (+0.014, aralık +0.007 … +0.027); bisiklet tespiti %8 → %51, motosiklet sanma %3 → %0; karar simülasyonunda fark yok; hız aynı. **Kullanıcı kararı bekliyor:** edge modeli v2'ye geçsin mi (öneri: evet, `det_conf` 0.25). DEV'e mesaj karardan sonra yazılacak.
 - **`helmet6_v2` paketi hazır (2026-12-14):** `ml/datasets/helmet6_v2.zip` (3,71 GB, sha256 `8a142bdb…`), eğitim 12 707 (12 457 RideSafe + 250 COCO) / val 2 266 / test 2 017 görüntü, 131/16/16 video. COCO'dan 294 görüntü kaldı (683 tahmin edilmişti; [v2_options.md](reports/v2_options.md) bölüm 6). **Sıradaki adım kullanıcıda:** zip'i Drive'a yükleyip notebook 01 ile v2 eğitimi.
 - **Temiz test ölçüldü (v1.1 raporu, bölüm 9):** beş sınıf ortalaması mAP50 v1 0.643, **v1.1 0.722** (eski testte 0.556 / 0.638). v2 bu 0.722 ile karşılaştırılacak. Temiz test daha kolay; eski testle fark sızıntı ölçüsü değildir. Yanlış alarm: 5 FPS'te en az 2 pozitif kare %7,7, en az 3 kare %2,6.
 - **Şu an:** M1 analizi bitti → [docs/reports/v1_model_analysis.md](reports/v1_model_analysis.md). **v1.1 eğitildi ve analiz edildi** → [docs/reports/v1_1_model_analysis.md](reports/v1_1_model_analysis.md): test mAP50 0.600 → 0.676, `no_helmet` 0.447 → 0.548; en iyi epoch 30/60, sonrasında aşırı öğrenme. Kasklı → `no_helmet` oranı testte %7,7 → %10,1 (artış küçük kafalarda ve 3 videoda; ≥ 32 px'te iyileşti; rapor 5.1), v2'de ayrıca izlenecek. Uyarı: 60 epoch, `optimizer: auto` yüzünden MuSGD yerine AdamW seçtirdi; v2 config'inde optimizer sabitlenecek. Laptop hızı (prizde, Performans): batch 1 v1 ~21 ms, v1.1 ~23 ms. videoset2 indirildi ve doğrulandı. **v2 seçenek raporu hazır** → [docs/reports/v2_options.md](reports/v2_options.md); **kullanıcı kararı bekliyor** (bölme, örnekleme, COCO/Roboflow, eğitim ayarı). Önemli bulgu: klipler ardışık yolculuk parçaları, mevcut rastgele bölme eğitim/test arasında sızıntıya açık; v1/v1.1 test metrikleri iyimser olabilir.
@@ -137,7 +138,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| ML | v2 analizi: temiz test tahminleri, bisiklet ölçümü, hız | 2026-12-17 |
+| – | boş | – |
 
 ---
 
