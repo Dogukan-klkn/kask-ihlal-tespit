@@ -137,7 +137,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| – | boş | – |
+| ML | v2 analizi: temiz test tahminleri, bisiklet ölçümü, hız | 2026-12-17 |
 
 ---
 
