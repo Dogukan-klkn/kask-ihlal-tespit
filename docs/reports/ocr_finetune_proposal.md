@@ -1,6 +1,6 @@
 # Öneri: plaka tanıma modelinin ince ayarı (PP-OCRv6 small rec)
 
-Durum: **öneri — kullanıcı kararı bekliyor.** Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
+Durum: **öneri — kullanıcı kararı bekliyor** (2026-12-17 güncellendi: büyük hazır modeller ölçüldü). Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
 
 ## 1. Neden
 
@@ -71,15 +71,27 @@ Taban yöntem, tüm kırpma, iyileştirme yok ve karar 70. Değerler tüm boyutl
 - İnce ayarlı model `models/` altına, sözleşmeye uygun `.json` kartıyla konur.
 - Satır satır okuma seçilirse `merge_lines` yerine satır bölme gelir; bu ayrı bir karar olur.
 
-## 4. İnce ayardan önce ucuz bir ölçüm (öneri)
+## 4. Büyük hazır tanıma modelleri (ölçüldü, 2026-12-17)
 
-`PP-OCRv6_server_rec` (daha büyük hazır tanıma modeli), aynı protokolle yalnızca RodoSol testinde, CPU'da ölçülebilir. Yarım–bir saat sürer, eğitim gerektirmez. Belirgin kazanç verirse ince ayar ertelenebilir. Bedeli daha uzun CPU süresi; o da ölçülür.
+PP-OCRv6'da "server" tanıma modeli yok; en büyüğü `PP-OCRv6_medium_rec`. Bir önceki neslin büyük modeli `PP-OCRv5_server_rec` de ölçüldü. Ölçüm 300 plakada, 55/70/90 px'te yapıldı ([ocr_eval.md](ocr_eval.md) 4.3).
+- **Medium:** iki satırda kazanç yok; tek satırda +6–9 puan, ama 5 kat yavaş.
+- **v5 server:** her yerde daha kötü.
+
+Sonuç: hazır model değiştirmek çözüm değil, ince ayar öneriliyor.
+
+**Ek koşullar (kullanıcı kararı, 2026-12-17):**
+- RodoSol otomobil satırları da eğitime girer.
+- Raporda motosiklet ve otomobil satırlarının dağılımı verilir.
+- Otomobil satırlarının katkısı ayrı bir deneyle ölçülür (otomobilli / otomobilsiz).
+
+**Ön koşul:** sentetik Türk plakaları şu an fazla kolay (55 px'te %97; gerçek veride %20–55). Eğitime girmeden önce bozulmalar zorlaştırılmalı ve gerçek veriye göre ayarlanmalı: hareket bulanıklığı, düşük kontrast, yansıma, eğik açı. Türk satır düzeni resmi yönetmelikten alındı ([ocr_eval.md](ocr_eval.md) 5).
 
 ## 5. Karar gerekenler
 
-1. Önce server rec ölçümü mü, doğrudan ince ayar mı?
-2. İnce ayar onaylanırsa eğitim verisine RodoSol otomobil plakaları da girsin mi?
-3. Satır satır okuma edge yöntemi olarak benimsensin mi, yoksa ince ayar sonucu beklensin mi?
+1. ~~Önce server rec ölçümü mü?~~ Ölçüldü (4. bölüm): ince ayar öneriliyor.
+2. ~~RodoSol otomobil plakaları girsin mi?~~ Evet, katkısı ayrı deneyle ölçülecek (kullanıcı kararı).
+3. ~~Satır satır okuma?~~ Edge yöntemi olarak önerildi (karar 72); bantlar Türk düzenine göre ayarlandı.
+4. **Açık:** ince ayar onayı; sentetik üretecin önce zorlaştırılması.
 
 ## Ölçümün yeniden üretimi
 

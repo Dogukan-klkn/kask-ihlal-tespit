@@ -36,7 +36,7 @@ sys.path.insert(0, str(REPO / "edge"))
 
 from common import fail, imread, load_config, require_file, resolve  # noqa: E402
 
-__version__ = "1.2.0"
+__version__ = "1.4.0"
 ORIG = "orig"
 
 
@@ -254,6 +254,19 @@ def tr250_items(cfg, limit: int | None):
                "original": it["original"], "image": im, "box": (x0 * w, y0 * h, x1 * w, y1 * h)}
 
 
+def synth_items(cfg, split: str, limit: int | None):
+    """Synthetic Turkish motorcycle plate crops (synth_tr_plates.py); the crop is the whole image."""
+    root = resolve(cfg["out_root"]) / cfg["synth"]["out"]
+    index = root / ("tracks_index.csv" if split == "tracks" else "index.csv")
+    rows = [r for r in csv.DictReader(open(require_file(index, "synthetic plate index"), encoding="utf-8"))
+            if r["split"] == split]
+    for r in rows[:limit] if limit else rows:
+        im = imread(root / split / f"{r['id']}.jpg")
+        h, w = im.shape[:2]
+        yield {"set": "synth", "id": r["id"], "group": r.get("track") or r["id"], "layout": r["format"], "truths": [r["text"]],
+               "original": r["text"], "image": im, "box": (0, 0, w, h)}
+
+
 # ---------- engine ----------
 
 def short_path(p: Path) -> str:
@@ -303,14 +316,21 @@ def ocr_boxes(engine, crop):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", required=True)
-    ap.add_argument("--sets", nargs="+", default=["rodosol", "tr250"], choices=["rodosol", "tr250"])
+    ap.add_argument("--sets", nargs="+", default=["rodosol", "tr250"], choices=["rodosol", "tr250", "synth"])
+    ap.add_argument("--synth-split", default="test", help="split of the synthetic set (tune / test)")
     ap.add_argument("--one-per-plate", action="store_true", help="RodoSol: one image per plate text")
     ap.add_argument("--no-sweep", action="store_true", help="only the original crop size")
+    ap.add_argument("--widths", nargs="+", type=int, default=None, help="override eval.widths")
+    ap.add_argument("--skip-orig", action="store_true", help="only the sweep widths, not the source size")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--prep", default=None, choices=["none", "upscale", "enhance"], help="override eval.preprocess")
-    ap.add_argument("--lines", default="joint", choices=["joint", "split_fixed", "split_det"],
+    ap.add_argument("--lines", default="joint", choices=["joint", "split_fixed", "split_det", "whole"],
                     help="joint: OCR pipeline on the whole crop; split_*: cut a two-line crop into line crops "
-                         "(fixed bands, or detected lines with fixed-band fallback) and run recognition only per line")
+                         "(fixed bands, or detected lines with fixed-band fallback) and run recognition only per line; "
+                         "whole: recognition only on the whole crop (one-line plates)")
+    ap.add_argument("--rec-model", default=None, help="override engine.rec_model (e.g. PP-OCRv6_server_rec)")
+    ap.add_argument("--bands", default="auto", choices=["auto", "rodosol", "tr"],
+                    help="fixed line bands: auto = Turkish for synth, RodoSol bands otherwise")
     ap.add_argument("--rodosol-split", default="test", choices=["train", "val", "test"])
     ap.add_argument("--sample", type=int, default=None, help="RodoSol: random plates (seeded) after --one-per-plate")
     ap.add_argument("--rectify", default="none", choices=["none", "gt", "auto"],
@@ -324,11 +344,18 @@ def main() -> None:
         ev["crop_pad"] = args.pad
     if args.prep is not None:
         ev["preprocess"] = args.prep
+    if args.widths:
+        ev["widths"] = args.widths
     widths = [ORIG] + ([] if args.no_sweep else [int(w) for w in ev["widths"]])
+    if args.skip_orig:
+        widths = widths[1:]
     out = resolve(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rows_path = out / "reads.jsonl"
-    (out / "run.json").write_text(json.dumps({"script_version": __version__, "args": vars(args), "engine": cfg["engine"], "eval": ev}, indent=1), encoding="utf-8")
+    if args.rec_model:
+        cfg["engine"]["rec_model"] = args.rec_model
+    (out / "run.json").write_text(json.dumps({"script_version": __version__, "args": vars(args), "engine": cfg["engine"], "eval": ev,
+                                              "lines": cfg["lines"]}, indent=1), encoding="utf-8")
     if rows_path.exists():
         fail(f"{rows_path} exists; use a new --out folder")
 
@@ -336,7 +363,7 @@ def main() -> None:
     from app.ocr.plate_format import normalize, text_of
     from app.ocr.consensus import merge_lines, OcrBox
 
-    if args.lines != "joint" and "tr250" in args.sets:
+    if args.lines.startswith("split") and "tr250" in args.sets:
         fail("--lines split_* is for two-line plates: use --sets rodosol")
     lc = cfg["lines"]
     if args.lines == "joint":
@@ -347,7 +374,7 @@ def main() -> None:
     with rows_path.open("w", encoding="utf-8") as f:
         for name in args.sets:
             items = (rodosol_items(cfg, args.one_per_plate, args.limit, args.rodosol_split, args.sample, int(ev["seed"]))
-                     if name == "rodosol"
+                     if name == "rodosol" else synth_items(cfg, args.synth_split, args.limit) if name == "synth"
                      else tr250_items(cfg, args.limit))
             for it in items:
                 h, w = it["image"].shape[:2]
@@ -364,7 +391,10 @@ def main() -> None:
                     extra = {}
                     if args.lines != "joint":
                         ih, iw = img.shape[:2]
-                        rects, src = band_rects(lc["fixed_bands"], iw, ih), "fixed"
+                        bands = ([[0.0, 1.0]] if args.lines == "whole"
+                                 else lc["fixed_bands_tr"] if (args.bands == "tr" or (args.bands == "auto" and name == "synth"))
+                                 else lc["fixed_bands"])
+                        rects, src = band_rects(bands, iw, ih), ("whole" if args.lines == "whole" else "fixed")
                         if args.lines == "split_det":
                             dp = det_model.predict(img)[0]["dt_polys"]
                             db = [(float(q[:, 0].min()), float(q[:, 1].min()), float(q[:, 0].max()), float(q[:, 1].max())) for q in dp]
@@ -379,7 +409,7 @@ def main() -> None:
                                              for o, r in zip(outs, rects)]
                         polys, angle, rotated = [[[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]] for r in rects], None, False
                         raw = text_of(normalize([ch for b in boxes for ch in b.chars()]))
-                        corr = None
+                        corr = read_crop(boxes).text if name in ("tr250", "synth") else None
                         extra = {"line_src": src}
                     else:
                         all_boxes, polys = ocr_boxes(engine, img)
@@ -390,7 +420,7 @@ def main() -> None:
                             rotated = True
                         boxes = drop_small_lines(all_boxes, float(ev["rodosol_strip_ratio"])) if name == "rodosol" else all_boxes
                         raw = text_of(normalize(merge_lines(boxes)))
-                        corr = read_crop(boxes).text if name == "tr250" else None
+                        corr = read_crop(boxes).text if name in ("tr250", "synth") else None
                     ms = (time.perf_counter() - t_start) * 1e3
                     rec = {"set": name, "id": it["id"], "group": it["group"], "layout": it["layout"],
                            "width": width, "src_width": crop.shape[1], "truths": it["truths"], "original": it["original"],

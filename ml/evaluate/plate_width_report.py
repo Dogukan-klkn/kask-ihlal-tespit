@@ -27,7 +27,7 @@ sys.path.insert(0, str(REPO / "ml" / "evaluate"))
 from common import load_config, require_file, resolve  # noqa: E402
 from eval_ocr import group_bootstrap  # noqa: E402
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 # ---------- pure helpers (unit tested) ----------
@@ -123,6 +123,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", required=True, help="ml/configs/ocr.yaml")
     ap.add_argument("--reads", nargs="+", required=True, help="eval_ocr.py output folders (size sweep)")
+    ap.add_argument("--plot", nargs="*", default=None, metavar="SET/PREP",
+                    help="curves to plot per set, e.g. rodosol/enhance tr250/none (default: the 'none' runs)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -157,6 +159,9 @@ def main() -> None:
         run = json.loads((resolve(d) / "run.json").read_text(encoding="utf-8"))
         reads = [json.loads(l) for l in (resolve(d) / "reads.jsonl").open(encoding="utf-8")]
         prep = run["eval"]["preprocess"]
+        if run["args"].get("lines", "joint") != "joint":
+            prep = f'{run["args"]["lines"]}+{prep}'
+
         for name in sorted({r["set"] for r in reads}):
             rs = [r for r in reads if r["set"] == name]
             field = "corrected" if name == "tr250" else "raw"
@@ -175,19 +180,20 @@ def main() -> None:
     res = {"script_version": __version__, "detector_conf": rc["detector_conf"], "widths": widths,
            "detector_recall_by_width": detector, "ridesafe_plate_width": ridesafe, "ocr": ocr}
     (out / "plate_width.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
-    plot(res, out / "plate_width.png")
+    plot(res, out / "plate_width.png", args.plot)
     print(json.dumps({k: {"orig": v["curve"].get("orig"), "min_reliable": v["min_reliable_width"]} for k, v in ocr.items()}, indent=1))
 
 
-def plot(res: dict, path: Path) -> None:
+def plot(res: dict, path: Path, chosen: list[str] | None = None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     ink, ink2, grid = "#1f1f1f", "#6b6b6b", "#e6e6e6"
     c_ocr, c_det, c_sys = "#257de0", "#f47230", "#00b894"  # categorical slots 1-3 (validated default palette)
     sets = [("rodosol", "RodoSol motorcycle (two lines)"), ("tr250", "TR250 car (one line)")]
-    keys = {s: next((k for k in res["ocr"] if k.startswith(s + "/") and k.endswith("/none")),
-                    next((k for k in res["ocr"] if k.startswith(s + "/")), None)) for s, _ in sets}
+    keys = {s: next((k for k in (chosen or []) if k.startswith(s + "/")),
+                    next((k for k in res["ocr"] if k.startswith(s + "/") and k.endswith("/none")),
+                         next((k for k in res["ocr"] if k.startswith(s + "/")), None))) for s, _ in sets}
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
     widths = res["widths"]
     det = [next(b["recall"] for b in res["detector_recall_by_width"]["val+test"] if b["from"] == w) for w in widths]

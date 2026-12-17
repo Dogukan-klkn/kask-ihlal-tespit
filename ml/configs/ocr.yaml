@@ -42,6 +42,15 @@ lines:
   line_pad: 0.15                         # line crop grown by this share of the line height
   fixed_bands: [[0.25, 0.64], [0.56, 1.0]]   # [top, bottom] shares of the crop height; chosen on 600 RodoSol val plates
                                              # (top 25% skipped: RodoSol city strip; re-tune for Turkish plates)
+  # Turkish motorcycle plates (official 240x150 mm layout): chosen on 600 synthetic "tune" plates
+  # (tune_line_bands.py --set synth; all 36 candidates scored 0.97-0.98, so the choice is not sensitive)
+  fixed_bands_tr: [[0.0, 0.56], [0.44, 0.96]]
+  # Grid for tune_line_bands.py: upper = [top, mid + overlap], lower = [mid - overlap, bottom_end]
+  band_search:
+    top: [0.0, 0.04, 0.08]
+    mid: [0.46, 0.50, 0.54]
+    overlap: [0.02, 0.06]
+    bottom_end: [0.96, 1.0]
 
 # Plate-width report (plate_width_report.py): OCR sweep x detector recall x RideSafe plate widths.
 report:
@@ -52,3 +61,56 @@ report:
   # these levels. Reporting levels only; the user decides which one the project quotes.
   reliable_levels: [0.80, 0.90]
   min_frames: 3          # RideSafe: plate at or above a width in at least this many sampled frames
+
+# Synthetic Turkish motorcycle plates (synth_tr_plates.py). Layout from the official 240 x 150 mm drawings
+# (Araçların Satış, Devir ve Tescil Hizmetlerinin Yürütülmesi Hakkında Yönetmelik, Md. 33-35, Ek-5).
+synth:
+  out: interim/synth_tr
+  font: C:/Windows/Fonts/arialbd.ttf   # system font (Helvetica-like, as the annex character sheet); not copied
+  letters: ABCDEFGHIJKLMNOPRSTUVYZ     # annex character sheet: no Q, W, X
+  px_per_mm: 4
+  border_line_mm: 2
+  border_inset_mm: 3
+  qr_prob: 0.5          # 15x15 mm code between province code and letters (plates printed since 2024)
+  tr_band_prob: 0.0     # TR band position on motorcycle plates is not shown in the drawings
+  # mm after the 5 mm border: top-line left margin, gap province code -> letters, bottom-line left margin
+  layout:
+    1L4D: {top_left: 43, top_gap: 45, bottom_left: 56}
+    1L5D: {top_left: 43, top_gap: 45, bottom_left: 48}
+    2L3D: {top_left: 24, top_gap: 40, bottom_left: 65}
+    2L4D: {top_left: 19, top_gap: 50, bottom_left: 54}
+    3L2D: {top_left: 10, top_gap: 25, bottom_left: 83}
+    3L3D: {top_left: 10, top_gap: 25, bottom_left: 65}
+  augment:
+    width_px: [70, 200]
+    perspective: 0.04
+    rotate_deg: 6
+    crop_pad: [0.0, 0.08]
+    contrast: [0.7, 1.15]
+    brightness: [-40, 30]
+    glare_prob: 0.2
+    dirt_prob: 0.2
+    noise_sigma: [0, 8]
+    blur_sigma: [0, 1.0]
+    jpeg_quality: [55, 95]
+  splits:
+    tune: {n: 600, seed: 0}
+    test: {n: 1000, seed: 1}
+  # Multi-frame tracks for the plate consensus simulation (--tracks)
+  tracks: {n_plates: 200, widths: [55, 70, 90, 120, 160], frames: 8, width_jitter: 0.2, seed: 2}
+
+# Multi-frame consensus simulation (simulate_plate_consensus.py). "edge_now" = edge/config/cam01.yaml values.
+consensus_sim:
+  best_n: 8                 # edge ocr.best_n_crops
+  width_bins: [55, 70, 90, 120]
+  policies:
+    edge_now:            {conf_min: 0.70, char_min: 0.50}
+    agree2:              {conf_min: 0.70, char_min: 0.50, agree: 2}
+    agree3:              {conf_min: 0.70, char_min: 0.50, agree: 3}
+    agree2_below90:      {conf_min: 0.70, char_min: 0.50, agree: 2, agree_below_px: 90}
+    conf0.90:            {conf_min: 0.90, char_min: 0.50}
+    char0.90:            {conf_min: 0.70, char_min: 0.90}
+    char0.95:            {conf_min: 0.70, char_min: 0.95}
+    conf0.90_char0.95:   {conf_min: 0.90, char_min: 0.95}
+    agree2_char0.90:     {conf_min: 0.70, char_min: 0.90, agree: 2}
+    agree2_conf0.90_char0.95: {conf_min: 0.90, char_min: 0.95, agree: 2}
