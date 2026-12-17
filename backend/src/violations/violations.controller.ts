@@ -20,7 +20,7 @@ export class ViolationsController {
   }
 
   @Patch(':id/review')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'OPERATOR') // decision 80
   review(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReviewDto, @CurrentUser() user: AuthUser, @Ip() ip: string) {
     return this.violations.review(id, dto, user, ip ?? null);
   }

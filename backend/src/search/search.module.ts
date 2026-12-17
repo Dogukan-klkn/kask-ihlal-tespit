@@ -20,11 +20,12 @@ export class SearchService {
 
   /**
    * Past violations of a plate (FR-32). Only violations are stored, so only violations can be
-   * found (12). Prefix match, so a partly known plate ("34ABC") also works.
+   * found (12). Prefix match, so a partly known plate ("34ABC") also works. Only plates an officer
+   * confirmed are searchable: an unconfirmed OCR suggestion may be someone else's plate (decision 81).
    */
   async plates(q: PlateSearchDto) {
     if (!q.q) throw new BadRequestException('q must contain letters or digits');
-    const where = { deletedAt: null, plateText: { startsWith: q.q } };
+    const where = { deletedAt: null, reviewStatus: 'CONFIRMED' as const, confirmedPlate: { startsWith: q.q } };
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.violation.count({ where }),
       this.prisma.violation.findMany({
@@ -33,7 +34,7 @@ export class SearchService {
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
         select: {
-          id: true, cameraId: true, occurredAt: true, plateText: true, plateStatus: true, riderCount: true,
+          id: true, cameraId: true, occurredAt: true, confirmedPlate: true, plateSource: true, plateStatus: true, riderCount: true,
           violatorCount: true, reviewStatus: true, files: { select: { id: true, kind: true }, where: { purgedAt: null } },
         },
       }),

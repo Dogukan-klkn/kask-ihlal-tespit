@@ -12,7 +12,9 @@ export class StatsRangeDto {
 }
 
 // Statistics count real violations: soft-deleted and REJECTED (false alarm) ones are left out.
-const COUNTED = Prisma.sql`v.deleted_at IS NULL AND v.review_status <> 'REJECTED'`;
+// Official counts: violations an officer confirmed, with or without a readable plate (decisions 74, 79).
+const COUNTED = Prisma.sql`v.deleted_at IS NULL AND v.review_status IN ('CONFIRMED', 'PLATE_UNIDENTIFIED')`;
+const VISIBLE = Prisma.sql`v.deleted_at IS NULL`;
 
 export function ratio(part: number, whole: number): number | null {
   return whole > 0 ? Math.round((part / whole) * 10_000) / 10_000 : null;
@@ -37,29 +39,45 @@ export class StatsService {
     return { from, to };
   }
 
-  /** FR-33: motorcycles counted, violations, violation rate, OCR success rate. */
+  /**
+   * FR-33. Official violation numbers count only officer-confirmed violations; pending and rejected
+   * ones are reported separately. OCR quality (decision 74): ocrReadRate = share of detected
+   * violations the edge read (READ); ocrAcceptedRate = share of reviewed READ suggestions an
+   * officer confirmed unchanged, i.e. the field accuracy of the plate reader.
+   */
   async summary(q: StatsRangeDto) {
     const { from, to } = await this.range(q);
     const [[v], [t]] = await Promise.all([
-      this.prisma.$queryRaw<{ total: bigint; read: bigint; pending: bigint }[]>`
-        SELECT count(*) AS total,
+      this.prisma.$queryRaw<{ detected: bigint; confirmed: bigint; unidentified: bigint; pending: bigint; rejected: bigint;
+        read: bigint; read_reviewed: bigint; ocr_accepted: bigint }[]>`
+        SELECT count(*) AS detected,
+               count(*) FILTER (WHERE v.review_status IN ('CONFIRMED', 'PLATE_UNIDENTIFIED')) AS confirmed,
+               count(*) FILTER (WHERE v.review_status = 'PLATE_UNIDENTIFIED') AS unidentified,
+               count(*) FILTER (WHERE v.review_status IN ('PENDING', 'NONE')) AS pending,
+               count(*) FILTER (WHERE v.review_status = 'REJECTED') AS rejected,
                count(*) FILTER (WHERE v.plate_status = 'READ') AS read,
-               count(*) FILTER (WHERE v.review_status = 'PENDING') AS pending
-        FROM violations v WHERE ${COUNTED} AND v.occurred_at >= ${from} AND v.occurred_at <= ${to}`,
+               count(*) FILTER (WHERE v.plate_status = 'READ'
+                                  AND v.review_status IN ('CONFIRMED', 'PLATE_UNIDENTIFIED', 'REJECTED')) AS read_reviewed,
+               count(*) FILTER (WHERE v.plate_source = 'OCR_ACCEPTED') AS ocr_accepted
+        FROM violations v WHERE ${VISIBLE} AND v.occurred_at >= ${from} AND v.occurred_at <= ${to}`,
       this.prisma.$queryRaw<{ motorcycles: bigint | null; bicycles: bigint | null }[]>`
         SELECT sum(motorcycle_count) AS motorcycles, sum(bicycle_count) AS bicycles
         FROM traffic_counts WHERE bucket_start >= ${from} AND bucket_start <= ${to}`,
     ]);
-    const total = Number(v.total);
+    const confirmed = Number(v.confirmed);
     const motorcycles = Number(t.motorcycles ?? 0);
     return {
       from, to, timezone: this.env.statsTimezone,
-      totalViolations: total,
+      totalViolations: confirmed,
+      detectedViolations: Number(v.detected),
       pendingReview: Number(v.pending),
+      rejectedViolations: Number(v.rejected),
+      plateUnidentified: Number(v.unidentified),
       motorcycleCount: motorcycles,
       bicycleCount: Number(t.bicycles ?? 0),
-      violationRate: ratio(total, motorcycles),
-      ocrSuccessRate: ratio(Number(v.read), total),
+      violationRate: ratio(confirmed, motorcycles),
+      ocrReadRate: ratio(Number(v.read), Number(v.detected)),
+      ocrAcceptedRate: ratio(Number(v.ocr_accepted), Number(v.read_reviewed)),
     };
   }
 

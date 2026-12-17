@@ -92,7 +92,7 @@ export class IngestService {
             plateStatus: manifest.plate.status,
             plateConf: manifest.plate.consensus_conf,
             // UNREADABLE / NO_PLATE need a human (FR-14).
-            reviewStatus: manifest.plate.status === 'READ' ? 'NONE' : 'PENDING',
+            reviewStatus: 'PENDING', // no violation is final without an officer (decision 74)
             speedKmhEstimate: manifest.speed_kmh_estimate,
             details: {
               vehicle_class: manifest.vehicle_class,

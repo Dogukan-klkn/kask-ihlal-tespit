@@ -96,7 +96,7 @@ describe('ingest (8.4, FR-17, FR-19, decision 48)', () => {
       where: { id: pkg.manifest.event_id },
       include: { riders: true, ocrReads: true, files: true },
     });
-    expect(v).toMatchObject({ cameraId: 'CAM-01', plateText: '34ABC123', plateStatus: 'READ', reviewStatus: 'NONE', riderCount: 2, violatorCount: 1 });
+    expect(v).toMatchObject({ cameraId: 'CAM-01', plateText: '34ABC123', plateStatus: 'READ', reviewStatus: 'PENDING', confirmedPlate: null, riderCount: 2, violatorCount: 1 });
     expect(v.riders).toHaveLength(2);
     expect(v.ocrReads).toHaveLength(3);
     expect(v.files.map((f) => f.kind).sort()).toEqual(['ANNOTATED', 'CLIP', 'MANIFEST', 'ORIGINAL', 'PLATE']);
@@ -230,16 +230,22 @@ describe('violations API (9.3, FR-23, FR-24, FR-26)', () => {
   });
 
   it('lists with filters, newest first, without storage paths', async () => {
-    const res = await api().get('/api/v1/violations?plate=06yz4321').set('Authorization', auth.OPERATOR);
-    expect(res.status).toBe(200);
-    expect(res.body.total).toBe(1);
-    expect(res.body.items[0]).toMatchObject({ id, plateText: '06YZ4321', needsManualReview: false, thumbnailUrl: expect.stringMatching(/^\/api\/v1\/evidence\//) });
-    const pending = await api().get('/api/v1/violations?reviewStatus=PENDING').set('Authorization', auth.OPERATOR);
+    const pending = await api().get('/api/v1/violations?reviewStatus=PENDING&pageSize=100').set('Authorization', auth.OPERATOR);
+    expect(pending.status).toBe(200);
+    expect(pending.body.items.find((v: any) => v.id === id)).toMatchObject({
+      plateText: '06YZ4321', confirmedPlate: null, needsManualReview: true, thumbnailUrl: expect.stringMatching(/^\/api\/v1\/evidence\//),
+    });
     expect(pending.body.items.every((v: any) => v.needsManualReview)).toBe(true);
+    // The plate filter only matches confirmed plates (decision 81).
+    expect((await api().get('/api/v1/violations?plate=06yz4321').set('Authorization', auth.OPERATOR)).body.total).toBe(0);
     const all = await api().get('/api/v1/violations?pageSize=100').set('Authorization', auth.ADMIN);
     const times: string[] = all.body.items.map((v: any) => v.occurredAt);
     expect([...times].sort((a, b) => b.localeCompare(a))).toEqual(times);
     expect(JSON.stringify(all.body)).not.toMatch(/storagePath|CAM-01\/2026/);
+    const queue = await api().get('/api/v1/violations?reviewStatus=PENDING&order=asc&pageSize=100').set('Authorization', auth.OPERATOR);
+    const asc: string[] = queue.body.items.map((v: any) => v.occurredAt);
+    expect([...asc].sort((a, b) => a.localeCompare(b))).toEqual(asc);
+    expect((await api().get('/api/v1/violations?order=sideways').set('Authorization', auth.OPERATOR)).status).toBe(400);
   });
 
   it('detail is audited; Auditor cannot read violations', async () => {
@@ -253,15 +259,37 @@ describe('violations API (9.3, FR-23, FR-24, FR-26)', () => {
     expect((await api().get('/api/v1/violations').set('Authorization', auth.AUDITOR)).status).toBe(403);
   });
 
-  it('Admin reviews and corrects the plate; Operator may not', async () => {
-    expect((await api().patch(`/api/v1/violations/${id}/review`).set('Authorization', auth.OPERATOR).send({ decision: 'CONFIRMED' })).status).toBe(403);
-    expect((await api().patch(`/api/v1/violations/${id}/review`).set('Authorization', auth.ADMIN).send({ decision: 'CONFIRMED', plateText: 'XX' })).status).toBe(400);
-    const res = await api().patch(`/api/v1/violations/${id}/review`).set('Authorization', auth.ADMIN).send({ decision: 'CONFIRMED', plateText: '06 yz 4322', note: 'checked' });
+  it('Admin and Operator review; the OCR suggestion is kept and the confirmed plate stored apart (decisions 74, 80)', async () => {
+    const review = (role: keyof typeof auth, body: object) => api().patch(`/api/v1/violations/${id}/review`).set('Authorization', auth[role]).send(body);
+    expect((await review('AUDITOR', { decision: 'CONFIRMED' })).status).toBe(403);
+    expect((await review('ADMIN', { decision: 'CONFIRMED', plateText: 'XX' })).status).toBe(400);
+    expect((await review('ADMIN', { decision: 'CONFIRMED', plateText: '06XY4321' })).status).toBe(400); // X is not a plate letter
+    expect((await review('ADMIN', { decision: 'REJECTED', plateText: '06YZ4321' })).status).toBe(400);
+    expect((await review('ADMIN', { decision: 'NONE' })).status).toBe(400);
+
+    const res = await review('OPERATOR', { decision: 'CONFIRMED', plateText: '06 yz 4322', note: 'checked' });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ reviewStatus: 'CONFIRMED', plateText: '06YZ4322', reviewNote: 'checked' });
-    const v = await prisma.violation.findUniqueOrThrow({ where: { id } });
-    expect(v.details).toMatchObject({ plate_corrected: { from: '06YZ4321', to: '06YZ4322' } });
-    expect((await lastAudit('VIOLATION_REVIEWED'))?.details).toMatchObject({ decision: 'CONFIRMED', plateFrom: '06YZ4321', plateTo: '06YZ4322' });
+    expect(res.body).toMatchObject({ reviewStatus: 'CONFIRMED', plateText: '06YZ4321', confirmedPlate: '06YZ4322', plateSource: 'OFFICER_CORRECTED', reviewNote: 'checked' });
+    expect((await lastAudit('VIOLATION_REVIEWED'))?.details).toMatchObject({
+      decision: 'CONFIRMED', ocrSuggestion: '06YZ4321', confirmedPlate: '06YZ4322', plateSource: 'OFFICER_CORRECTED',
+    });
+    const list = await api().get('/api/v1/violations?plate=06yz4322').set('Authorization', auth.OPERATOR);
+    expect(list.body.items).toEqual([expect.objectContaining({ id, needsManualReview: false })]);
+
+    // Accepting the suggestion as it is.
+    expect((await review('ADMIN', { decision: 'CONFIRMED' })).body).toMatchObject({ confirmedPlate: '06YZ4321', plateSource: 'OCR_ACCEPTED' });
+    // A violation whose plate nobody can read, and a rejection, clear the confirmed plate.
+    expect((await review('ADMIN', { decision: 'PLATE_UNIDENTIFIED' })).body).toMatchObject({ reviewStatus: 'PLATE_UNIDENTIFIED', confirmedPlate: null, plateSource: null });
+    expect((await review('ADMIN', { decision: 'REJECTED', note: 'not a rider' })).body).toMatchObject({ reviewStatus: 'REJECTED', confirmedPlate: null, plateText: '06YZ4321' });
+  });
+
+  it('without an OCR suggestion the officer must type the plate (decision 74)', async () => {
+    const p = samplePackage({ plate: false, manifest: { occurred_at: '2026-11-24T09:20:00+03:00', plate: { status: 'NO_PLATE', text: null, consensus_conf: null, reads: [] } } });
+    await send(p);
+    const url = `/api/v1/violations/${p.manifest.event_id}/review`;
+    expect((await api().patch(url).set('Authorization', auth.OPERATOR).send({ decision: 'CONFIRMED' })).status).toBe(400);
+    const res = await api().patch(url).set('Authorization', auth.OPERATOR).send({ decision: 'CONFIRMED', plateText: '35 b 7788' });
+    expect(res.body).toMatchObject({ plateText: null, confirmedPlate: '35B7788', plateSource: 'OFFICER_ENTERED' });
   });
 });
 
@@ -332,22 +360,48 @@ describe('evidence access (decision 50, FR-27)', () => {
 });
 
 describe('plate search and statistics (FR-32, FR-33)', () => {
-  it('search normalises the query and matches by prefix', async () => {
-    const res = await api().get('/api/v1/search/plates?q=34 abc').set('Authorization', auth.OPERATOR);
+  // Violations of 2026-11-25 (fixture default): one confirmed as read, one plate unidentified, one rejected.
+  let day: { id: string; plateStatus: string }[];
+  const review = (vid: string, body: object) => api().patch(`/api/v1/violations/${vid}/review`).set('Authorization', auth.ADMIN).send(body);
+  beforeAll(async () => {
+    day = await prisma.violation.findMany({
+      where: { deletedAt: null, occurredAt: { gte: new Date('2026-11-25T00:00:00Z'), lte: new Date('2026-11-25T23:59:59Z') } },
+      select: { id: true, plateStatus: true }, orderBy: { createdAt: 'asc' },
+    });
+  });
+
+  it('search finds only confirmed plates, normalises the query and matches by prefix (decision 81)', async () => {
+    const search = () => api().get('/api/v1/search/plates?q=34 abc').set('Authorization', auth.OPERATOR);
+    expect((await search()).body.items).toHaveLength(0); // still OCR suggestions
+    const read = day.find((v) => v.plateStatus === 'READ')!;
+    expect((await review(read.id, { decision: 'CONFIRMED' })).status).toBe(200);
+    const res = await search();
     expect(res.status).toBe(200);
     expect(res.body.query).toBe('34ABC');
-    expect(res.body.items.map((v: any) => v.plateText)).toContain('34ABC123');
+    expect(res.body.items).toEqual([expect.objectContaining({ id: read.id, confirmedPlate: '34ABC123', plateSource: 'OCR_ACCEPTED' })]);
     expect((await api().get('/api/v1/search/plates?q=3').set('Authorization', auth.OPERATOR)).status).toBe(400);
     expect((await api().get('/api/v1/search/plates?q=34').set('Authorization', auth.AUDITOR)).status).toBe(403);
   });
 
   it('statistics are open to every role and count traffic and violations', async () => {
     const q = 'from=2026-11-25T00:00:00Z&to=2026-11-25T23:59:59Z';
+    const confirmed = day.find((v) => v.plateStatus === 'READ')!;
+    const others = day.filter((v) => v !== confirmed);
+    expect(others.length).toBeGreaterThanOrEqual(2);
+    await review(others[0].id, { decision: 'PLATE_UNIDENTIFIED' });
+    await review(others[1].id, { decision: 'REJECTED' });
     const res = await api().get(`/api/v1/stats/summary?${q}`).set('Authorization', auth.AUDITOR);
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ motorcycleCount: 12, bicycleCount: 2, timezone: 'Europe/Istanbul' });
-    expect(res.body.totalViolations).toBeGreaterThanOrEqual(3);
-    expect(res.body.violationRate).toBeCloseTo(res.body.totalViolations / 12, 4);
+    const read = day.filter((v) => v.plateStatus === 'READ').length;
+    expect(res.body).toMatchObject({
+      motorcycleCount: 12, bicycleCount: 2, timezone: 'Europe/Istanbul',
+      totalViolations: 2, plateUnidentified: 1, rejectedViolations: 1,
+      detectedViolations: day.length, pendingReview: day.length - 3,
+      ocrReadRate: expect.closeTo(read / day.length, 4),
+      // reviewed READ suggestions: the confirmed one plus the READ ones among the two others; one accepted unchanged
+      ocrAcceptedRate: expect.closeTo(1 / (1 + others.slice(0, 2).filter((v) => v.plateStatus === 'READ').length), 4),
+    });
+    expect(res.body.violationRate).toBeCloseTo(2 / 12, 4);
     const hours = await api().get(`/api/v1/stats/by-hour?${q}`).set('Authorization', auth.AUDITOR);
     expect(hours.body.hours).toHaveLength(24);
     expect(hours.body.hours[14].count).toBe(res.body.totalViolations); // 14:32 Istanbul time
@@ -441,10 +495,11 @@ describe('soft delete and retention (FR-23, FR-25, 9.5, 9.6)', () => {
     try {
       const a = samplePackage({ manifest: { occurred_at: '2026-01-02T10:00:00Z' } });
       await send(a);
+      await api().patch(`/api/v1/violations/${a.manifest.event_id}/review`).set('Authorization', auth.ADMIN).send({ decision: 'CONFIRMED' });
       env.retentionMode = 'anonymize';
       await retention.run(new Date());
       const v = await prisma.violation.findUniqueOrThrow({ where: { id: a.manifest.event_id }, include: { ocrReads: true } });
-      expect(v).toMatchObject({ plateText: null, plateConf: null });
+      expect(v).toMatchObject({ plateText: null, confirmedPlate: null, plateConf: null });
       expect(v.ocrReads).toHaveLength(0);
       expect(v.details).toMatchObject({ anonymized_at: expect.any(String) });
 

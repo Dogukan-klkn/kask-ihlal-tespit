@@ -23,11 +23,21 @@ enum PlateStatus {
   NO_PLATE
 }
 
+// Every violation starts PENDING and is decided by an officer (decision 74). NONE is no longer
+// written (kept so that old rows and the enum stay valid; migrated to PENDING).
 enum ReviewStatus {
   NONE
   PENDING
   CONFIRMED
   REJECTED
+  PLATE_UNIDENTIFIED // violation confirmed, but the officer could not read the plate either (decision 79)
+}
+
+// Where the confirmed plate came from (decision 74).
+enum PlateSource {
+  OCR_ACCEPTED      // OCR suggestion (READ) confirmed unchanged
+  OFFICER_CORRECTED // OCR suggestion corrected by the officer
+  OFFICER_ENTERED   // no OCR suggestion (UNREADABLE / NO_PLATE): typed by the officer
 }
 
 enum EvidenceKind {
@@ -90,10 +100,12 @@ model Violation {
   riderCount       Int          @map("rider_count") @db.SmallInt
   violatorCount    Int          @map("violator_count") @db.SmallInt
   decisionConf     Float?       @map("decision_conf") @db.Real
-  plateText        String?      @map("plate_text") // normalised, e.g. '34ABC12'
+  plateText        String?      @map("plate_text") // OCR suggestion (READ only), normalised; never changed by review
   plateStatus      PlateStatus  @map("plate_status")
   plateConf        Float?       @map("plate_conf") @db.Real
-  reviewStatus     ReviewStatus @default(NONE) @map("review_status")
+  reviewStatus     ReviewStatus @default(PENDING) @map("review_status")
+  confirmedPlate   String?      @map("confirmed_plate") // the plate an officer confirmed; the only searchable plate
+  plateSource      PlateSource? @map("plate_source")
   reviewedById     String?      @map("reviewed_by") @db.Uuid
   reviewedAt       DateTime?    @map("reviewed_at") @db.Timestamptz
   reviewNote       String?      @map("review_note")
@@ -112,6 +124,8 @@ model Violation {
   files      EvidenceFile[]
 
   @@index([plateText])
+  @@index([confirmedPlate])
+  @@index([reviewStatus, occurredAt])
   @@index([occurredAt])
   @@index([cameraId, occurredAt])
   @@map("violations")

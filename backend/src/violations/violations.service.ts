@@ -8,10 +8,32 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import type { DeleteViolationDto, ReviewDto, ViolationQueryDto } from './violations.dto.js';
 
+type PlateSource = 'OCR_ACCEPTED' | 'OFFICER_CORRECTED' | 'OFFICER_ENTERED';
+
+/**
+ * Confirmed plate and its source for a review decision (decisions 74, 79). Pure.
+ * CONFIRMED: plateText, else the OCR suggestion; no plate at all is an error (use PLATE_UNIDENTIFIED).
+ */
+export function finalPlate(
+  dto: Pick<ReviewDto, 'decision' | 'plateText'>,
+  v: { plateText: string | null; plateStatus: string },
+): { confirmedPlate: string | null; plateSource: PlateSource | null } {
+  if (dto.decision !== 'CONFIRMED') {
+    if (dto.plateText) throw new BadRequestException(`plateText is only accepted with decision CONFIRMED`);
+    return { confirmedPlate: null, plateSource: null };
+  }
+  const suggestion = v.plateStatus === 'READ' ? v.plateText : null;
+  const plate = dto.plateText || suggestion;
+  if (!plate) throw new BadRequestException('CONFIRMED needs a plate; use PLATE_UNIDENTIFIED if it cannot be read');
+  if (!isValidPlate(plate)) throw new BadRequestException(`"${plate}" is not a valid Turkish plate`);
+  const source: PlateSource = suggestion === null ? 'OFFICER_ENTERED' : plate === suggestion ? 'OCR_ACCEPTED' : 'OFFICER_CORRECTED';
+  return { confirmedPlate: plate, plateSource: source };
+}
+
 const LIST_SELECT = {
   id: true, cameraId: true, violationType: true, occurredAt: true, trackId: true, riderCount: true,
   violatorCount: true, decisionConf: true, plateText: true, plateStatus: true, plateConf: true,
-  reviewStatus: true, createdAt: true,
+  reviewStatus: true, confirmedPlate: true, plateSource: true, createdAt: true,
   files: { select: { id: true, kind: true }, where: { purgedAt: null } },
 } as const satisfies Prisma.ViolationSelect;
 
@@ -34,18 +56,18 @@ export class ViolationsService {
       cameraId: q.cameraId,
       plateStatus: q.plateStatus,
       reviewStatus: q.reviewStatus,
-      plateText: q.plate,
+      confirmedPlate: q.plate,
       occurredAt: q.from || q.to ? { gte: q.from, lte: q.to } : undefined,
     };
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.violation.count({ where }),
       this.prisma.violation.findMany({
-        where, select: LIST_SELECT, orderBy: { occurredAt: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize,
+        where, select: LIST_SELECT, orderBy: { occurredAt: q.order ?? 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize,
       }),
     ]);
     return {
       total, page: q.page, pageSize: q.pageSize,
-      items: rows.map(({ files, ...v }) => ({ ...v, needsManualReview: v.plateStatus !== 'READ', thumbnailUrl: thumbnailUrl(files) })),
+      items: rows.map(({ files, ...v }) => ({ ...v, needsManualReview: v.reviewStatus === 'PENDING', thumbnailUrl: thumbnailUrl(files) })),
     };
   }
 
@@ -65,34 +87,34 @@ export class ViolationsService {
     const { deletedAt: _d, deletedById: _b, deleteReason: _r, reviewedById: _rv, ...rest } = v;
     return {
       ...rest,
-      needsManualReview: v.plateStatus !== 'READ',
+      needsManualReview: v.reviewStatus === 'PENDING',
       // Storage paths stay on the server; clients get the authorised URL only (decision 50).
       files: v.files.map((f) => ({ ...f, sizeBytes: Number(f.sizeBytes), url: f.purgedAt ? null : evidenceUrl(f.id) })),
     };
   }
 
   async review(id: string, dto: ReviewDto, user: AuthUser, ip: string | null) {
-    const v = await this.prisma.violation.findFirst({ where: ViolationsService.visible(id), select: { id: true, cameraId: true, plateText: true, details: true } });
+    const v = await this.prisma.violation.findFirst({
+      where: ViolationsService.visible(id),
+      select: { id: true, cameraId: true, plateText: true, plateStatus: true },
+    });
     if (!v) throw new NotFoundException('violation not found');
-    if (dto.plateText !== undefined && dto.plateText !== '' && !isValidPlate(dto.plateText)) {
-      throw new BadRequestException(`"${dto.plateText}" is not a valid Turkish plate`);
-    }
-    const corrected = dto.plateText && dto.plateText !== v.plateText ? dto.plateText : undefined;
-    const details = { ...(v.details as Prisma.JsonObject) };
-    if (corrected) details.plate_corrected = { from: v.plateText, to: corrected, by: user.id, at: new Date().toISOString() };
+    const { confirmedPlate, plateSource } = finalPlate(dto, v);
     const updated = await this.prisma.violation.update({
       where: { id },
       data: {
         reviewStatus: dto.decision, reviewedById: user.id, reviewedAt: new Date(), reviewNote: dto.note ?? null,
-        plateText: corrected, details: corrected ? (details as Prisma.InputJsonObject) : undefined,
+        confirmedPlate, plateSource,
       },
-      select: { id: true, reviewStatus: true, plateText: true, reviewedAt: true, reviewNote: true },
+      select: { id: true, reviewStatus: true, plateText: true, confirmedPlate: true, plateSource: true, reviewedAt: true, reviewNote: true },
     });
     await this.audit.log({
       action: AuditAction.VIOLATION_REVIEWED, actorType: 'USER', userId: user.id, entityType: 'violation', entityId: id, ip,
-      details: { decision: dto.decision, ...(corrected ? { plateFrom: v.plateText, plateTo: corrected } : {}) },
+      details: { decision: dto.decision, ocrSuggestion: v.plateText, confirmedPlate, plateSource },
     });
-    this.realtime.emitViolationUpdated(v.cameraId, { id, reviewStatus: updated.reviewStatus, plateText: updated.plateText, deleted: false });
+    this.realtime.emitViolationUpdated(v.cameraId, {
+      id, reviewStatus: updated.reviewStatus, plateText: updated.plateText, confirmedPlate: updated.confirmedPlate, deleted: false,
+    });
     return updated;
   }
 

@@ -19,7 +19,7 @@ export interface ViolationSummary {
   id: string;
   cameraId: string;
   occurredAt: string;
-  plateText: string | null;
+  plateText: string | null; // OCR suggestion, shown as such until an officer confirms (decision 81)
   plateStatus: string;
   riderCount: number;
   violatorCount: number;

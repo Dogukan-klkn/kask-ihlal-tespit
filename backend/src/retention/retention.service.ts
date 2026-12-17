@@ -51,7 +51,7 @@ export class RetentionService implements OnApplicationBootstrap {
     const old = { occurredAt: { lt: cutoff } };
     const unpurged = { files: { some: { purgedAt: null } } };
     if (mode === 'purge_files') return { ...old, ...unpurged };
-    if (mode === 'anonymize') return { ...old, OR: [unpurged, { plateText: { not: null } }, { ocrReads: { some: {} } }] };
+    if (mode === 'anonymize') return { ...old, OR: [unpurged, { plateText: { not: null } }, { confirmedPlate: { not: null } }, { ocrReads: { some: {} } }] };
     return old; // delete
   }
 
@@ -108,7 +108,7 @@ export class RetentionService implements OnApplicationBootstrap {
         this.prisma.ocrRead.deleteMany({ where: { violationId: id } }),
         this.prisma.violation.update({
           where: { id },
-          data: { plateText: null, plateConf: null, reviewNote: null, details: { ...details, anonymized_at: now.toISOString() } as Prisma.InputJsonObject },
+          data: { plateText: null, confirmedPlate: null, plateConf: null, reviewNote: null, details: { ...details, anonymized_at: now.toISOString() } as Prisma.InputJsonObject },
         }),
       ]);
       return;
