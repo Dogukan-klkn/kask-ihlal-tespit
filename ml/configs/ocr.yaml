@@ -96,6 +96,30 @@ synth:
   splits:
     tune: {n: 600, seed: 0}
     test: {n: 1000, seed: 1}
+  # Harder profile (--profile hard, decision 75): realistic capture effects; the default profile above was
+  # far easier than real plates (97% at 55 px vs 20-55% on real sets). Overrides synth.augment.
+  augment_hard:
+    width_px: [40, 200]
+    perspective: 0.08
+    rotate_deg: 10
+    contrast: [0.45, 1.15]
+    brightness: [-60, 40]
+    noise_sigma: [0, 14]
+    blur_sigma: [0.3, 1.8]
+    jpeg_quality: [30, 95]
+    shadow_prob: 0.5
+    shadow_min: 0.35         # darkest multiplier of the light gradient
+    gamma: [0.6, 1.6]
+    motion_blur_prob: 0.6
+    motion_blur_len: [0.02, 0.08]   # share of the crop width
+    lowres_prob: 0.7
+    lowres_factor: [1.5, 4.0]
+  # Training split of the hard profile: milder extremes. About a third of the hard test plates are unreadable
+  # even for a person; training on unreadable crops with labels would teach the model to guess.
+  augment_hard_split:
+    train: {width_px: [70, 200], lowres_factor: [1.0, 2.5], blur_sigma: [0.2, 1.4], motion_blur_len: [0.01, 0.05]}
+  splits_hard:
+    train: {n: 6000, seed: 10}      # fine-tune support data (decision 75): 12,000 lines
   # Multi-frame tracks for the plate consensus simulation (--tracks)
   tracks: {n_plates: 200, widths: [55, 70, 90, 120, 160], frames: 8, width_jitter: 0.2, seed: 2}
 
@@ -114,3 +138,21 @@ consensus_sim:
     conf0.90_char0.95:   {conf_min: 0.90, char_min: 0.95}
     agree2_char0.90:     {conf_min: 0.70, char_min: 0.90, agree: 2}
     agree2_conf0.90_char0.95: {conf_min: 0.90, char_min: 0.95, agree: 2}
+
+# OCR recognition fine-tune package (build_ocr_finetune.py, decision 75). Line images are made as the edge
+# reads them: crop -> (size degradation) -> 7.3 enhancement -> fixed bands.
+finetune:
+  out: processed/ocr_rec_v1
+  seed: 0
+  rodosol_train_types: [motorcycle, car]
+  variants: 3                 # per RodoSol training image: source size + 2 random smaller widths
+  width_range: [55, 200]      # random plate widths (px) for the degraded variants (below ~55 px plates are unreadable)
+  blur_sigma: [0.0, 1.0]
+  jpeg_quality: [50, 95]
+  car_band: [0.25, 1.0]       # car plates: below the city/country strip
+  val_images: 1000            # RodoSol val motorcycles
+  val_variants: 2
+  synth_dir: interim/synth_tr_hard
+  test_widths: [120, 90, 70, 55]
+  max_line_height: 64         # line images stored at most this tall (training resizes to 48)
+  jpeg_save: 95

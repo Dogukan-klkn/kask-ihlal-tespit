@@ -1,6 +1,6 @@
 # Öneri: plaka tanıma modelinin ince ayarı (PP-OCRv6 small rec)
 
-Durum: **öneri — kullanıcı kararı bekliyor** (2026-12-17 güncellendi: büyük hazır modeller ölçüldü). Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
+Durum: **onaylandı (karar 75); veri paketi ve Colab notebook'u hazır, kısa deneme koşusu bekleniyor.** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
 
 ## 1. Neden
 
@@ -91,7 +91,50 @@ Sonuç: hazır model değiştirmek çözüm değil, ince ayar öneriliyor.
 1. ~~Önce server rec ölçümü mü?~~ Ölçüldü (4. bölüm): ince ayar öneriliyor.
 2. ~~RodoSol otomobil plakaları girsin mi?~~ Evet, katkısı ayrı deneyle ölçülecek (kullanıcı kararı).
 3. ~~Satır satır okuma?~~ Edge yöntemi olarak önerildi (karar 72); bantlar Türk düzenine göre ayarlandı.
-4. **Açık:** ince ayar onayı; sentetik üretecin önce zorlaştırılması.
+4. ~~İnce ayar onayı~~ Onaylandı (karar 75); sentetik üreteç zorlaştırıldı (6. bölüm).
+
+## 6. Uygulama (karar 75, 2026-12-17)
+
+**Eğitim girdisi edge çıkarımıyla aynı.** Sırasıyla: kırpma → (boyut bozulması) → 7.3 iyileştirmesi → sabit bantlar → satır görüntüsü (karar 72). 3. bölümdeki "köşe etiketleriyle perspektif düzeltme" uygulanmadı: edge'de köşe yok, model edge'in gördüğü görüntüyle eğitilmeli.
+
+**Veri paketi** `ocr_rec_v1` (`ml/scripts/build_ocr_finetune.py`, 425 MB zip):
+
+| Kaynak | Görüntü | Satır | Eğitimdeki pay |
+|---|---|---|---|
+| RodoSol eğitim, motosiklet (iki satır) | 4.000 | 23.972 | %50,0 |
+| RodoSol eğitim, otomobil (tek satır; şehir şeridi altındaki bant) | 4.000 | 12.000 | %25,0 |
+| Sentetik Türk, zor profil (iki satır; destek) | 6.000 | 12.000 | %25,0 |
+| **Eğitim toplamı** (`train_all.txt`) | | **47.972** | |
+| Otomobilsiz ablasyon (`train_no_car.txt`) | | 35.972 | |
+| Doğrulama: RodoSol val motosiklet | 1.000 | 4.000 | – |
+| Test: RodoSol test motosiklet × (orijinal, 120, 90, 70, 55 px) | 15.696 plaka | 31.392 | – |
+| Test: sentetik zor test × aynı genişlikler | 3.952 plaka | 7.904 | – |
+
+- **Varyantlar:** RodoSol eğitim görüntüsü başına 3 örnek (kaynak boyut + 55–200 px arası 2 rastgele genişlik). 55 px'in altı alınmadı: okunamayan görüntüyü etiketle eşlemek modeli tahmine iter, yani yanlış plaka riskini artırır.
+- **TR250 kullanılmadı** (bağımsız test).
+
+**Sentetik üreteç zorlaştırıldı** (`--profile hard`): hareket bulanıklığı, ışık gradyanı/gölge, gamma, düşük çözünürlüklü yakalama, daha güçlü eğim/bulanıklık/JPEG. Hazır modelle c yöntemi, 300 plaka:
+
+| Profil | 90 px | 70 px | 55 px |
+|---|---|---|---|
+| Eski | %97,8 | %97,2 | %96,9 |
+| Zor (test) | %78,8 | %71,2 | %55,6 |
+| Gerçek, karşılaştırma | TR250 %80; RodoSol c %68 | %61; %63 | %21; %51 |
+
+Zor test plakalarının yaklaşık üçte biri insan gözüyle de okunamıyor. Bu yüzden eğitim bölmesi daha ılımlı ayarla üretildi: genişlik ≥ 70 px, düşük çözünürlük çarpanı ≤ 2,5.
+
+**Eğitim:**
+- **Konfigürasyon:** PaddleOCR v3.7.0 resmi `configs/rec/PP-OCRv6/PP-OCRv6_small_rec.yml`; resmi önceden eğitilmiş ağırlık `PP-OCRv6_small_rec_pretrained.pdparams`.
+- **Değişiklikler:** öğrenme oranı 0,0002, ısınma 1 epoch (ilk değer). `RecConAug` çıkarıldı: rastgele satırları yan yana ekliyor, plaka satırları tek tek okunuyor.
+- **Sürüm:** paddlepaddle-gpu 3.3.1 (edge ile aynı sürüm).
+- **Notebook:** `ml/notebooks/03_finetune_ocr.ipynb`, konfigürasyon `ml/configs/finetune_ocr.yaml`.
+- **Önce deneme modu (`TRIAL = True`):** 6.400 satır × 1 epoch, dışa aktarma, 300 test plakasında temel ve ince ayarlı model karşılaştırması, ardından tam eğitim süresi tahmini.
+
+**Yerel doğrulama (CPU, 192 satır, 12 adım):** eğitim, doğrulama, dışa aktarma ve dışa aktarılan modelin `TextRecognition(model_dir=...)` ile yüklenmesi hatasız çalıştı. Doğruluk sonucu anlamlı değil (adım sayısı çok az).
+
+**Puanlama:**
+- `ml/evaluate/score_line_preds.py`, plaka düzeyinde ve edge koduyla: Türk satırlarında `read_lines`, RodoSol'de Brezilya düzeltmesi.
+- Çıktısı `simulate_plate_consensus.py` ile uyumlu; READ kuralı (karar 73) ince ayarlı modelle yeniden ölçülebilir.
 
 ## Ölçümün yeniden üretimi
 

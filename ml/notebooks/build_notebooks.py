@@ -1,4 +1,4 @@
-"""Generator for the Colab notebooks in this folder (01_train_detector, 02_evaluate_detector).
+"""Generator for the Colab notebooks in this folder (01_train_detector, 02_evaluate_detector, 03_finetune_ocr).
 
 Edit the cell sources here, then regenerate:  python ml/notebooks/build_notebooks.py
 An optional argument overrides the output folder (default: this script's folder).
@@ -334,7 +334,207 @@ else:
 '''),
 ]
 
+# ------------------------------------------------------------------ 03
+ocr_cells = [
+    ("markdown", r'''
+# 03 — OCR tanıma modeli ince ayarı (Colab, karar 75)
+
+PP-OCRv6 small tanıma modeli, edge'in okuduğu biçimdeki **satır görüntüleriyle** ince ayarlanır (karar 72: kırpma → 7.3 iyileştirmesi → sabit bantlar). Veri: RodoSol eğitim bölmesi (motosiklet iki satırı + otomobil tek satırı) ve destek olarak sentetik Türk satırları. TR250 kullanılmaz (bağımsız test).
+
+**Colab'da GPU çalışma zamanı** ile çalıştırın.
+
+Ön koşul (Drive): `MyDrive/kask_ihlal/datasets/ocr_rec_v1.zip`. Önceden eğitilmiş ağırlık ilk çalıştırmada Drive'a indirilir.
+
+Kullanım:
+1. **Önce `TRIAL = True`** (varsayılan): 6.400 satırla 1 epoch, dışa aktarma, küçük test tahmini ve puanlama. Son hücre süreyi ve tam eğitim için tahmini süreyi yazar. Bu süreyi ML'ye iletin.
+2. Sonra `TRIAL = False`, `RUN = 'all'` ile tam eğitim. Oturum koparsa `RESUME = True` yapıp Tümünü çalıştırın.
+3. Otomobil satırlarının katkısı için aynı işi `RUN = 'no_car'` ile tekrarlayın (ayrı klasöre yazar).
+4. Tahmin ve puanlama hücreleri temel model (`base`) ile ince ayarlı modeli aynı test satırlarında karşılaştırır. Sonuçlar `MyDrive/kask_ihlal/reports/ocr_*` altına yazılır.
+'''),
+    ("code", r'''
+# --- Parameters ---
+REPO_URL = 'https://github.com/Dogukan-klkn/kask-ihlal-tespit.git'
+REPO_REF = 'main'                         # branch, tag or commit
+CONFIG = 'ml/configs/finetune_ocr.yaml'
+TRIAL = True                              # time measurement on a small subset, end to end
+RUN = 'all'                               # 'all' or 'no_car' (car-line ablation)
+RESUME = False                            # continue a dropped full run from its latest checkpoint
+'''),
+    ("code", COMMON_SETUP),
+    ("code", CLONE),
+    ("code", r'''
+# --- Paddle (GPU build of the edge version), PaddleOCR training code and inference package ---
+import sys
+PV, POV = cfg['paddle_version'], cfg['paddleocr_version']
+!pip -q install paddlepaddle-gpu=={PV} -i {cfg['paddle_gpu_index']}
+PADDLEOCR_DIR = '/content/PaddleOCR'
+if not os.path.isdir(PADDLEOCR_DIR):
+    subprocess.run(['git', 'clone', '--depth', '1', '--branch', cfg['paddleocr_ref'], cfg['paddleocr_repo'], PADDLEOCR_DIR], check=True)
+!pip -q install -r {PADDLEOCR_DIR}/requirements.txt
+!pip -q install paddleocr=={POV}
+import paddle
+paddle.utils.run_check()
+print('paddle', paddle.__version__, '| CUDA', paddle.device.is_compiled_with_cuda(), '| python', sys.version.split()[0])
+'''),
+    ("code", r'''
+# --- Data: copy the zip to the local disk and unzip (small files are slow on Drive) ---
+import json, shutil, zipfile, csv, time, random
+from pathlib import Path
+
+def require(path, what):
+    if not os.path.exists(path):
+        raise FileNotFoundError(f'{what} not found on Drive: {path}')
+    return path
+
+DATA_ZIP = require(f"{DRIVE}/{cfg['dataset_zip']}", 'OCR dataset zip')
+DATA_NAME = Path(DATA_ZIP).stem
+LOCAL = f'/content/datasets/{DATA_NAME}'
+if not os.path.exists(f'{LOCAL}/stats.json'):
+    os.makedirs('/content/datasets', exist_ok=True)
+    local_zip = f'/content/datasets/{DATA_NAME}.zip'
+    shutil.copy(DATA_ZIP, local_zip)
+    with zipfile.ZipFile(local_zip) as z:
+        z.extractall('/content/datasets')
+    os.remove(local_zip)
+STATS = json.load(open(f'{LOCAL}/stats.json'))
+print(json.dumps(STATS['counts'], indent=1))
+'''),
+    ("code", r'''
+# --- Pretrained weights (once, kept on Drive) ---
+PRE = f"{DRIVE}/{cfg['pretrained']}"
+if not os.path.exists(PRE):
+    os.makedirs(os.path.dirname(PRE), exist_ok=True)
+    subprocess.run(['wget', '-q', '-O', PRE, cfg['pretrained_url']], check=True)
+print(PRE, round(os.path.getsize(PRE) / 1e6), 'MB')
+'''),
+    ("code", r'''
+# --- Training config: the official PP-OCRv6 small config with our data and fine-tune values ---
+run = cfg['runs'][RUN]
+tc = cfg['train']
+RUN_NAME = run['name'] + ('_trial' if TRIAL else '')
+RUN_DIR = f'{DRIVE}/runs/ocr/{RUN_NAME}'
+os.makedirs(RUN_DIR, exist_ok=True)
+
+def subset(src, dst, n, seed=0):
+    rows = Path(src).read_text(encoding='utf-8').splitlines()
+    rows = random.Random(seed).sample(rows, min(n, len(rows)))
+    Path(dst).write_text('\n'.join(rows) + '\n', encoding='utf-8')
+    return dst
+
+train_list = f"{LOCAL}/{run['train_list']}"
+val_list = f'{LOCAL}/val.txt'
+if TRIAL:
+    train_list = subset(train_list, f'{LOCAL}/trial_train.txt', cfg['trial']['train_lines'])
+    val_list = subset(val_list, f'{LOCAL}/trial_val.txt', cfg['trial']['val_lines'])
+N_TRAIN = sum(1 for _ in open(train_list, encoding='utf-8'))
+EPOCHS = 1 if TRIAL else tc['epochs']
+
+oc = yaml.safe_load(open(f"{PADDLEOCR_DIR}/{cfg['base_config']}"))
+g = oc['Global']
+g.update(use_gpu=True, distributed=False, epoch_num=EPOCHS, save_model_dir=RUN_DIR, save_epoch_step=1,
+         print_batch_step=10 if TRIAL else 50, eval_batch_step=[0, tc['eval_every_steps']],
+         pretrained_model=PRE[:-len('.pdparams')], checkpoints=None, use_visualdl=False,
+         save_res_path=f'{RUN_DIR}/predicts.txt')
+latest = f'{RUN_DIR}/latest.pdparams'
+if RESUME and os.path.exists(latest):
+    g['checkpoints'] = latest[:-len('.pdparams')]
+    print('resuming from', g['checkpoints'])
+oc['Optimizer']['lr'].update(learning_rate=tc['learning_rate'], warmup_epoch=tc['warmup_epoch'])
+tr = oc['Train']
+tr['dataset']['data_dir'] = LOCAL
+tr['dataset']['label_file_list'] = [train_list]
+tr['dataset']['transforms'] = [t for t in tr['dataset']['transforms'] if list(t)[0] not in tc['drop_transforms']]
+tr['sampler']['first_bs'] = tc['batch_size']
+tr['loader'].update(batch_size_per_card=tc['batch_size'], num_workers=tc['num_workers'])
+ev = oc['Eval']
+ev['dataset']['data_dir'] = LOCAL
+ev['dataset']['label_file_list'] = [val_list]
+ev['loader']['num_workers'] = tc['num_workers']
+CFG_PATH = f'{RUN_DIR}/config.yml'
+yaml.safe_dump(oc, open(CFG_PATH, 'w'), sort_keys=False)
+print('run:', RUN_DIR, '| train lines:', N_TRAIN, '| epochs:', EPOCHS)
+'''),
+    ("code", r'''
+# --- Train (outputs straight to Drive). Time is measured for the trial estimate ---
+t0 = time.time()
+proc = subprocess.run([sys.executable, 'tools/train.py', '-c', CFG_PATH], cwd=PADDLEOCR_DIR)
+TRAIN_S = time.time() - t0
+if proc.returncode != 0:
+    raise RuntimeError(f'training failed (exit {proc.returncode}); see the log above')
+print(f'training: {TRAIN_S / 60:.1f} min for {N_TRAIN} lines x {EPOCHS} epoch(s)')
+'''),
+    ("code", r'''
+# --- Export the best model for inference (the format the edge loads with model_dir) ---
+best = f'{RUN_DIR}/best_accuracy'
+if not os.path.exists(best + '.pdparams'):
+    best = f'{RUN_DIR}/latest'
+INFER_DIR = f'{RUN_DIR}/inference'
+subprocess.run([sys.executable, 'tools/export_model.py', '-c', CFG_PATH, '-o',
+                f'Global.pretrained_model={best}', f'Global.save_inference_dir={INFER_DIR}'],
+               cwd=PADDLEOCR_DIR, check=True)
+print(sorted(os.listdir(INFER_DIR)))
+'''),
+    ("code", r'''
+# --- Predict every test line with the base and the fine-tuned model (same images, same GPU) ---
+from paddleocr import TextRecognition
+REPORTS = f'{DRIVE}/reports'
+os.makedirs(REPORTS, exist_ok=True)
+lines_csv = f'{LOCAL}/test_lines.csv'
+test_rows = list(csv.DictReader(open(lines_csv, encoding='utf-8')))
+if TRIAL:  # whole plates only, so every plate keeps both lines
+    keep = set()
+    for kind, n in cfg['trial']['test_plates'].items():
+        ids = sorted({r['plate_id'] for r in test_rows if r['set'] == kind})[:n]
+        keep |= {(kind, i) for i in ids}
+    test_rows = [r for r in test_rows if (r['set'], r['plate_id']) in keep]
+    lines_csv = f'{LOCAL}/trial_test_lines.csv'
+    with open(lines_csv, 'w', encoding='utf-8', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=list(test_rows[0]))
+        w.writeheader()
+        w.writerows(test_rows)
+
+def predict(tag, model_dir=None):
+    kw = {'model_dir': model_dir} if model_dir else {}
+    m = TextRecognition(model_name=cfg['model_name'], device='gpu', **kw)
+    paths = [r['path'] for r in test_rows]
+    out = f'{REPORTS}/preds_{RUN_NAME}_{tag}.jsonl'
+    t = time.time()
+    with open(out, 'w', encoding='utf-8') as f:
+        for i in range(0, len(paths), 1024):
+            chunk = paths[i:i + 1024]
+            for p, r in zip(chunk, m.predict([f'{LOCAL}/{p}' for p in chunk], batch_size=cfg['predict_batch_size'])):
+                f.write(json.dumps({'path': p, 'text': r['rec_text'], 'score': float(r['rec_score'])}, ensure_ascii=False) + '\n')
+    print(f'{tag}: {len(paths)} lines in {time.time() - t:.0f} s -> {out}')
+    return out
+
+PRED_BASE = predict('base')
+PRED_FT = predict('ft', INFER_DIR)
+'''),
+    ("code", r'''
+# --- Score per plate with the repo's edge code (line join, position correction) ---
+for tag, pred in (('base', PRED_BASE), ('ft', PRED_FT)):
+    print(f'===== {tag}')
+    subprocess.run([sys.executable, f'{REPO_DIR}/ml/evaluate/score_line_preds.py', '--lines', lines_csv,
+                    '--preds', pred, '--out', f'{REPORTS}/ocr_{RUN_NAME}_{tag}'], check=True)
+'''),
+    ("code", r'''
+# --- Timing summary (send these numbers to ML) ---
+full_lines = sum(1 for _ in open(f"{LOCAL}/{run['train_list']}", encoding='utf-8'))
+timing = {'run': RUN_NAME, 'trial': TRIAL, 'gpu': subprocess.run(['nvidia-smi', '--query-gpu=name', '--format=csv,noheader'],
+          capture_output=True, text=True).stdout.strip(), 'train_lines': N_TRAIN, 'epochs': EPOCHS,
+          'train_minutes': round(TRAIN_S / 60, 2), 'seconds_per_1000_lines': round(TRAIN_S / (N_TRAIN * EPOCHS) * 1000, 2),
+          'repo_commit': REPO_COMMIT}
+if TRIAL:
+    timing['estimate_full_minutes'] = round(TRAIN_S / N_TRAIN * full_lines * cfg['train']['epochs'] / 60)
+    timing['estimate_note'] = (f"{full_lines} lines x {cfg['train']['epochs']} epochs; the trial includes start-up and "
+                               'one evaluation, so the estimate is on the high side')
+json.dump(timing, open(f'{RUN_DIR}/timing.json', 'w'), indent=1)
+print(json.dumps(timing, indent=1))
+'''),
+]
+
 OUT.mkdir(parents=True, exist_ok=True)
-for name, cells in (("01_train_detector.ipynb", train_cells), ("02_evaluate_detector.ipynb", eval_cells)):
+for name, cells in (("01_train_detector.ipynb", train_cells), ("02_evaluate_detector.ipynb", eval_cells),
+                    ("03_finetune_ocr.ipynb", ocr_cells)):
     (OUT / name).write_text(json.dumps(nb(cells), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print("wrote", OUT / name)

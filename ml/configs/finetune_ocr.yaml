@@ -1,0 +1,36 @@
+# OCR recognition fine-tune on Colab (decision 75): ml/notebooks/03_finetune_ocr.ipynb reads this file.
+# Paths are relative to drive_root. Values marked "initial" are first guesses; the trial run measures time.
+drive_root: /content/drive/MyDrive/kask_ihlal
+dataset_zip: datasets/ocr_rec_v1.zip          # ml/scripts/build_ocr_finetune.py -> ml/datasets/processed/ocr_rec_v1.zip
+
+# Same Paddle stack as the edge (paddlepaddle 3.3.1, paddleocr 3.7.0), GPU build on Colab
+paddle_version: "3.3.1"
+paddle_gpu_index: https://www.paddlepaddle.org.cn/packages/stable/cu126/
+paddleocr_version: "3.7.0"
+paddleocr_repo: https://github.com/PaddlePaddle/PaddleOCR.git
+paddleocr_ref: v3.7.0                         # training code and configs
+base_config: configs/rec/PP-OCRv6/PP-OCRv6_small_rec.yml
+model_name: PP-OCRv6_small_rec                # edge engine.rec_model
+pretrained_url: https://paddle-model-ecology.bj.bcebos.com/paddlex/official_pretrained_model/PP-OCRv6_small_rec_pretrained.pdparams
+pretrained: weights/pretrained/PP-OCRv6_small_rec_pretrained.pdparams   # downloaded once to Drive
+
+# Runs: "all" = RodoSol motorcycle + car + synthetic; "no_car" = the car-line ablation
+runs:
+  all: {train_list: train_all.txt, name: ocr_rec_v1_all}
+  no_car: {train_list: train_no_car.txt, name: ocr_rec_v1_no_car}
+
+train:
+  epochs: 20                  # initial
+  learning_rate: 0.0002       # initial: below the from-scratch 0.0005 because training starts from the pretrained model
+  warmup_epoch: 1
+  batch_size: 128             # official value (T4 16 GB)
+  num_workers: 2              # Colab has 2 CPU cores
+  eval_every_steps: 500
+  drop_transforms: [RecConAug]   # joins random line images into one; plate lines are read one by one
+
+trial:                        # TRIAL = True: time measurement, end to end
+  train_lines: 6400           # 50 batches, 1 epoch
+  val_lines: 1000
+  test_plates: {rodosol: 200, synth: 100}
+
+predict_batch_size: 64

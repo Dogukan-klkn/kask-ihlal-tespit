@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common import fail, imwrite_jpg, load_config, resolve  # noqa: E402
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 PLATE_W, PLATE_H = 240, 150          # mm (Madde 33(1)(b)(1), Ek-5 drawings)
 LINE_Y = ((15, 65), (85, 135))       # mm from the top: 5 border + 10, 50 high, 20 gap
@@ -178,8 +178,44 @@ def damage(img, ac: dict, rng: random.Random, cond: dict | None = None):
     sig = cond["blur"] * rng.uniform(0.85, 1.15)
     if sig > 0.05:
         out = cv2.GaussianBlur(out, (0, 0), sig)
+    if "motion_blur_prob" in ac:  # hard profile only: keeps the default profile's random stream unchanged
+        out = hard_damage(out, ac, rng)
     ok, buf = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, rng.randint(*ac["jpeg_quality"])])
     return cv2.imdecode(buf, cv2.IMREAD_COLOR)
+
+
+def motion_kernel(length: int, angle_deg: float) -> np.ndarray:
+    """Normalised line kernel for linear motion blur."""
+    import cv2
+    k = np.zeros((length, length), np.float32)
+    k[length // 2, :] = 1.0
+    m = cv2.getRotationMatrix2D(((length - 1) / 2, (length - 1) / 2), angle_deg, 1.0)
+    k = cv2.warpAffine(k, m, (length, length))
+    return k / max(k.sum(), 1e-6)
+
+
+def hard_damage(img, ac: dict, rng: random.Random):
+    """Harder capture effects: uneven light, gamma, motion blur, low-resolution capture."""
+    import cv2
+    out = img.astype(np.float32)
+    h, w = out.shape[:2]
+    if rng.random() < ac["shadow_prob"]:  # linear light gradient across the plate
+        a = np.radians(rng.uniform(0, 360))
+        g = (np.mgrid[0:h, 0:w][1] * np.cos(a) + np.mgrid[0:h, 0:w][0] * np.sin(a))
+        g = (g - g.min()) / max(np.ptp(g), 1e-6)
+        out *= (rng.uniform(ac["shadow_min"], 0.9) + (1 - ac["shadow_min"]) * g)[..., None]
+    gamma = rng.uniform(*ac["gamma"])
+    out = 255.0 * (out.clip(0, 255) / 255.0) ** gamma
+    out = out.clip(0, 255).astype(np.uint8)
+    if rng.random() < ac["motion_blur_prob"]:
+        n = max(2, int(round(rng.uniform(*ac["motion_blur_len"]) * w)))
+        ang = rng.uniform(-30, 30) if rng.random() < 0.8 else rng.uniform(60, 120)
+        out = cv2.filter2D(out, -1, motion_kernel(n, ang))
+    if rng.random() < ac["lowres_prob"]:  # captured smaller than shown, then scaled back up
+        f = rng.uniform(*ac["lowres_factor"])
+        small = cv2.resize(out, (max(8, int(w / f)), max(4, int(h / f))), interpolation=cv2.INTER_AREA)
+        out = cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+    return out
 
 
 def make_tracks(sc: dict, out: Path) -> None:
@@ -215,11 +251,21 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", required=True, help="ml/configs/ocr.yaml (synth block)")
     ap.add_argument("--tracks", action="store_true", help="only the multi-frame tracks (synth.tracks)")
+    ap.add_argument("--profile", default="default", choices=["default", "hard"],
+                    help="hard: synth.augment updated with synth.augment_hard, written to <out>_hard")
+    ap.add_argument("--splits", nargs="+", default=None, help="only these splits (default: all of synth.splits)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     sc = cfg["synth"]
     check_layout(sc["layout"])
     out = resolve(cfg["out_root"]) / sc["out"]
+    if args.profile == "hard":
+        sc["augment"] = {**sc["augment"], **sc["augment_hard"]}
+        sc["splits"] = {**sc["splits"], **sc.get("splits_hard", {})}
+        sc["augment_split"] = sc.get("augment_hard_split", {})
+        out = out.with_name(out.name + "_hard")
+    if args.splits:
+        sc["splits"] = {k: v for k, v in sc["splits"].items() if k in args.splits}
     if args.tracks:
         make_tracks(sc, out)
         return
@@ -234,8 +280,9 @@ def main() -> None:
             fmt = rng.choice(sorted(sc["layout"]))
             l1, l2, text = random_text(rng, fmt, letters, provinces)
             plate = render_plate(l1, l2, fmt, sc, rng)
-            w = rng.randint(*sc["augment"]["width_px"])
-            img = damage(to_crop(plate, sc["augment"], rng, w), sc["augment"], rng)
+            ac = {**sc["augment"], **(sc.get("augment_split", {}).get(split) or {})}
+            w = rng.randint(*ac["width_px"])
+            img = damage(to_crop(plate, ac, rng, w), ac, rng)
             sid = f"{split}_{i:05d}"
             imwrite_jpg(out / split / f"{sid}.jpg", img, 95)
             rows.append({"id": sid, "split": split, "text": text, "line1": l1, "line2": l2, "format": fmt,

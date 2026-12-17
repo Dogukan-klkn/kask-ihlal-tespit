@@ -33,12 +33,13 @@ sys.path.insert(0, str(REPO / "ml" / "evaluate"))
 sys.path.insert(0, str(REPO / "edge"))
 
 import app.ocr.consensus as edge_consensus  # noqa: E402
-from app.ocr.consensus import OcrBox, PlateRead, read_crop  # noqa: E402
+from app.ocr.consensus import LineText, OcrBox, PlateRead, read_crop, read_lines  # noqa: E402
 from app.ocr.plate_format import normalize, text_of  # noqa: E402
 from common import load_config, resolve  # noqa: E402
 from compare_line_methods import br_correct  # noqa: E402
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
+OVERLAP = 0.7  # decision 70 (ml/configs/ocr.yaml lines.overlap_min); only for whole-crop reads
 BR_STRICT = re.compile(r"^([A-Z]{3}\d{4}|[A-Z]{3}\d[A-Z]\d{2})$")
 PENDING = "PENDING"
 
@@ -62,13 +63,14 @@ def agreement(reads: list[PlateRead], text: str) -> int:
 
 def decide(reads: list[PlateRead], width: float, pol: dict) -> tuple[str, str | None]:
     """Edge consensus with the policy's thresholds, then the agreement rule. -> (status, text)."""
-    res = edge_consensus.consensus(reads, True, float(pol["conf_min"]), float(pol["char_min"]))
-    if res.status != edge_consensus.READ:
-        return res.status, None
     need = int(pol.get("agree") or 0)
     below = pol.get("agree_below_px")
-    if need > 1 and (below is None or width < float(below)) and agreement(reads, res.text) < need:
-        return PENDING, None
+    applies = need > 1 and (below is None or width < float(below))
+    res = edge_consensus.consensus(reads, True, float(pol["conf_min"]), float(pol["char_min"]), 1)
+    if res.status != edge_consensus.READ:
+        return res.status, None
+    if applies and agreement(reads, res.text) < need:
+        return PENDING, None  # the edge reports this as UNREADABLE (decision 73); kept apart here to count it
     return res.status, res.text
 
 
@@ -88,7 +90,7 @@ def load_tracks(path: Path, kind: str, best_n: int) -> list[dict]:
         boxes = [OcrBox(t, c, tuple(b)) for t, c, b, _ in r["ocr"]]
         if kind == "synth":
             key, width = r["group"], int(r["group"].rsplit("_w", 1)[1])
-            pr = read_crop(boxes)
+            pr = read_lines(*[LineText(b.text, b.conf) for b in boxes]) if len(boxes) == 2 else read_crop(boxes, OVERLAP)
         else:
             key = (r["group"], str(r["width"]))
             width = r["src_width"] if r["width"] == "orig" else int(r["width"])

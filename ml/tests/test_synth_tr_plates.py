@@ -44,3 +44,9 @@ def test_random_text_is_valid_turkish_plate():
             assert is_valid(text) and text == l1 + l2
             assert len(l1) == 2 + int(fmt[0]) and len(l2) == int(fmt[2]) and l2[0] != "0"
             assert not set(text) & set("QWX")
+
+
+def test_motion_kernel_is_normalised():
+    from synth_tr_plates import motion_kernel
+    k = motion_kernel(7, 20.0)
+    assert k.shape == (7, 7) and abs(float(k.sum()) - 1.0) < 1e-5

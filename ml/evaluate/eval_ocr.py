@@ -41,7 +41,7 @@ sys.path.insert(0, str(REPO / "edge"))
 
 from common import fail, imread, load_config, require_file, resolve  # noqa: E402
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 ORIG = "orig"
 
 
@@ -355,6 +355,7 @@ def main() -> None:
     ap.add_argument("--config", required=True)
     ap.add_argument("--sets", nargs="+", default=["rodosol", "tr250"], choices=["rodosol", "tr250", "synth"])
     ap.add_argument("--synth-split", default="test", help="split of the synthetic set (tune / test)")
+    ap.add_argument("--synth-out", default=None, help="override synth.out (e.g. interim/synth_tr_hard)")
     ap.add_argument("--one-per-plate", action="store_true", help="RodoSol: one image per plate text")
     ap.add_argument("--no-sweep", action="store_true", help="only the original crop size")
     ap.add_argument("--widths", nargs="+", type=int, default=None, help="override eval.widths")
@@ -398,6 +399,8 @@ def main() -> None:
     out = resolve(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rows_path = out / "reads.jsonl"
+    if args.synth_out:
+        cfg["synth"]["out"] = args.synth_out
     if args.rec_model:
         cfg["engine"]["rec_model"] = args.rec_model
     if args.rec_model_dir:
@@ -411,7 +414,8 @@ def main() -> None:
 
     from app.ocr.consensus import read_crop
     from app.ocr.plate_format import normalize, text_of
-    from app.ocr.consensus import merge_lines, OcrBox
+    from app.ocr.consensus import LineText, merge_lines, OcrBox, read_lines
+    overlap = float(cfg["lines"]["overlap_min"])  # decision 70
 
     if args.lines.startswith("split") and "tr250" in args.sets:
         fail("--lines split_* is for two-line plates: use --sets rodosol")
@@ -437,7 +441,12 @@ def main() -> None:
             boxes = [OcrBox(r["rec_text"], float(r["rec_score"]), tuple(float(v) for v in b)) for r, b in zip(o, rects)]
             polys = [[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]] for b in rects]
             raw = text_of(normalize([ch for b in boxes for ch in b.chars()]))
-            corr = read_crop(boxes).text if base["set"] in ("tr250", "synth") else None
+            if base["set"] not in ("tr250", "synth"):
+                corr = None
+            elif len(boxes) == 2:  # two bands: the edge's line-by-line reading (decision 72)
+                corr = read_lines(*[LineText(b.text, b.conf) for b in boxes]).text
+            else:
+                corr = read_crop(boxes, overlap).text
             rec = {**base, "raw": raw, "corrected": corr, "n_boxes": len(boxes), "n_kept": len(boxes),
                    "angle": None, "rotated": False, "lines": args.lines, "ms": round(prep_ms + share, 1), "line_src": src,
                    "batch": args.batch,
@@ -493,8 +502,8 @@ def main() -> None:
                             all_boxes, polys = ocr_boxes(engine, rotate(img, angle))
                             rotated = True
                         boxes = drop_small_lines(all_boxes, float(ev["rodosol_strip_ratio"])) if name == "rodosol" else all_boxes
-                        raw = text_of(normalize(merge_lines(boxes)))
-                        corr = read_crop(boxes).text if name in ("tr250", "synth") else None
+                        raw = text_of(normalize(merge_lines(boxes, overlap)))
+                        corr = read_crop(boxes, overlap).text if name in ("tr250", "synth") else None
                     ms = (time.perf_counter() - t_start) * 1e3
                     rec = {"set": name, "id": it["id"], "group": it["group"], "layout": it["layout"],
                            "width": width, "src_width": crop.shape[1], "truths": it["truths"], "original": it["original"],

@@ -1,9 +1,10 @@
 """Compare line-merge rules for two-line plates on saved OCR boxes (PROJE.md 7.4, PLAN F8).
 
-The edge rule (edge/app/ocr/consensus.merge_lines) puts a box on a line when its vertical centre lies
-inside the vertical span of a box already on that line. On tilted plates the two text boxes overlap
-vertically and the lower line can join the upper one ("6235PYM"). Options measured here:
-  edge             the current rule (imported from edge/, unchanged)
+The former edge rule (before decision 70) put a box on a line when its vertical centre lay inside the
+vertical span of a box already on that line. On tilted plates the two text boxes overlap vertically and
+the lower line can join the upper one ("6235PYM"). Options measured here:
+  edge             that former rule (kept here as centre_span_lines to reproduce the comparison; the edge
+                   now uses overlap@0.7, decision 70)
   overlap@t        join when vertical overlap / smaller box height >= t
   slope            rotate box quadrilaterals by the median text angle, then apply the edge rule
 Option "rectify before OCR" needs new OCR runs (eval_ocr.py --rectify gt|auto); --compare-runs scores
@@ -26,7 +27,7 @@ sys.path.insert(0, str(REPO / "ml" / "scripts"))
 sys.path.insert(0, str(REPO / "ml" / "evaluate"))
 sys.path.insert(0, str(REPO / "edge"))
 
-from app.ocr.consensus import OcrBox, merge_lines  # noqa: E402
+from app.ocr.consensus import OcrBox  # noqa: E402
 from app.ocr.plate_format import normalize, text_of  # noqa: E402
 from common import load_config, resolve  # noqa: E402
 from eval_ocr import drop_small_lines, text_angle  # noqa: E402
@@ -67,6 +68,24 @@ def deskew_boxes(boxes: list[OcrBox], polys: list, deg: float | None) -> list[Oc
         p = np.asarray(q, dtype=float) @ rot.T
         out.append(OcrBox(b.text, b.conf, (p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()), b.char_confs))
     return out
+
+
+def centre_span_lines(boxes: list[OcrBox]) -> list:
+    """Former edge merge_lines (before decision 70): a box joins a line when its vertical centre lies
+    inside the vertical span of a box already on that line. Lines top to bottom, boxes left to right."""
+    lines: list[list[OcrBox]] = []
+    for b in sorted(boxes, key=lambda b: (b.box[1] + b.box[3]) / 2):
+        cy = (b.box[1] + b.box[3]) / 2
+        for line in lines:
+            if any(o.box[1] <= cy <= o.box[3] for o in line):
+                line.append(b)
+                break
+        else:
+            lines.append([b])
+    return [c for line in lines for b in sorted(line, key=lambda b: b.box[0]) for c in b.chars()]
+
+
+merge_lines = centre_span_lines
 
 
 def merge_slope(boxes: list[OcrBox], polys: list) -> str:
