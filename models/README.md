@@ -8,7 +8,7 @@ Ağırlık dosyaları (`*.pt`, `*.onnx`, `*.engine`) git dışındadır. Onaylan
 | `pretrained/yolo26s.pt` | Ultralytics (COCO) | — | — | — | — | Eğitim başlangıcı; `bicycle` ön-etiketleme (COCO ID 1) |
 | `yolo26s-helmet6-v1.pt` | Colab (K1) | `helmet6_v1` | 8.4.183 | 0.600 | 0.336 | Ön-etiketleme ve hattın uçtan uca doğrulanması. Onaylandı; laptop'ta mevcut (2026-12-12), `.json` arayüz alanlarıyla tamamlandı |
 | `yolo26s-helmet6-v1.1.pt` | Colab (L4) | `helmet6_v1` | 8.4.183 | 0.676 | 0.401 | `imgsz` **1280**, en iyi epoch 30/60. `det_conf` 0.25. Onaylandı; laptop'ta mevcut (2026-12-12). [Analiz ve v1 karşılaştırması](../docs/reports/v1_1_model_analysis.md) |
-| `yolo26s-helmet6-v2.pt` | Colab (F7) | `helmet6_v2` | 8.4.183 | _eğitim sonrası_ | _eğitim sonrası_ | Ana model |
+| `yolo26s-helmet6-v2.pt` | Colab (T4, F7) | `helmet6_v2` | 8.4.183 | 0.685 (temiz test) | 0.440 (temiz test) | `imgsz` 1280, en iyi epoch 28/45. `det_conf` 0.25. Onaylandı; laptop'ta mevcut (2026-12-17). Temiz testte v1.1'den beş sınıf ortalaması +0.014; bisiklet tespiti %8 → %51. Test sütunları farklı test kümeleri: v1/v1.1 eski test, v2 temiz test. [Analiz](../docs/reports/v2_model_analysis.md) |
 
 ## `yolo26s-helmet6-v1` test sonuçları
 

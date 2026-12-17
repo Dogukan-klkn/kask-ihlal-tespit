@@ -1,0 +1,139 @@
+{
+  "model": "yolo26s-helmet6-v2",
+  "approved_at": "2026-12-16T14:01:37+00:00",
+  "run_dir": "/content/drive/MyDrive/kask_ihlal/runs/detect/yolo26s_helmet6_v2_img1280_e45",
+  "dataset": {
+    "name": "helmet6_v2",
+    "created_at": "2026-12-14T13:41:08+03:00",
+    "git_commit": "a181913",
+    "classes": [
+      "motorcycle",
+      "bicycle",
+      "rider",
+      "helmet",
+      "no_helmet",
+      "plate"
+    ]
+  },
+  "train_config": {
+    "drive_root": "/content/drive/MyDrive/kask_ihlal",
+    "dataset_zip": "datasets/helmet6_v2.zip",
+    "pretrained": "weights/pretrained/yolo26s.pt",
+    "run_name": "yolo26s_helmet6_v2_img1280_e45",
+    "final_name": "yolo26s-helmet6-v2",
+    "ultralytics_version": "8.4.183",
+    "train": {
+      "imgsz": 1280,
+      "epochs": 45,
+      "patience": 0,
+      "batch": 4,
+      "optimizer": "AdamW",
+      "lr0": 0.001,
+      "momentum": 0.9,
+      "warmup_bias_lr": 0.0,
+      "amp": true,
+      "cos_lr": true,
+      "close_mosaic": 10,
+      "fliplr": 0.5,
+      "flipud": 0.0,
+      "save_period": 5,
+      "seed": 0,
+      "deterministic": true,
+      "workers": 2
+    },
+    "quick_test": {
+      "fraction": 0.05,
+      "epochs": 1,
+      "run_suffix": "_quicktest"
+    }
+  },
+  "repo_commit": "ccd2ac1",
+  "ultralytics_version": "8.4.183",
+  "torch_version": "2.14.1+cu130",
+  "gpu": "Tesla T4",
+  "python": "3.13.18",
+  "test_metrics": {
+    "metrics/precision(B)": 0.7809956473764795,
+    "metrics/recall(B)": 0.7045397476400487,
+    "metrics/mAP50(B)": 0.6851544816216805,
+    "metrics/mAP50-95(B)": 0.439857621011159,
+    "fitness": 0.439857621011159,
+    "per_class": {
+      "motorcycle": {
+        "precision": 0.8972765003389481,
+        "recall": 0.7548775645522803,
+        "mAP50": 0.8610632761298411,
+        "mAP50-95": 0.5353622440603419
+      },
+      "bicycle": {
+        "precision": 0.2514342330246615,
+        "recall": 1.0,
+        "mAP50": 0.33166666666666667,
+        "mAP50-95": 0.2653333333333333
+      },
+      "rider": {
+        "precision": 0.9110279431977717,
+        "recall": 0.7283434650455927,
+        "mAP50": 0.8447133401803214,
+        "mAP50-95": 0.5492143416004543
+      },
+      "helmet": {
+        "precision": 0.8571622458903949,
+        "recall": 0.6166114309495233,
+        "mAP50": 0.7445527506371671,
+        "mAP50-95": 0.4741748429035785
+      },
+      "no_helmet": {
+        "precision": 0.8570337334332908,
+        "recall": 0.4983535283787255,
+        "mAP50": 0.6443543010792425,
+        "mAP50-95": 0.36085648431771816
+      },
+      "plate": {
+        "precision": 0.9120392283738098,
+        "recall": 0.6290524969141701,
+        "mAP50": 0.6845765550368437,
+        "mAP50-95": 0.4542044798515277
+      }
+    }
+  },
+  "interface": {
+    "class_names": [
+      "motorcycle",
+      "bicycle",
+      "rider",
+      "helmet",
+      "no_helmet",
+      "plate"
+    ],
+    "class_ids": {
+      "motorcycle": 0,
+      "bicycle": 1,
+      "rider": 2,
+      "helmet": 3,
+      "no_helmet": 4,
+      "plate": 5
+    },
+    "imgsz": 1280,
+    "dataset_version": "helmet6_v2",
+    "ultralytics_version": "8.4.183",
+    "recommended_conf": {
+      "det_conf": 0.25,
+      "per_class_val_max_f1": {
+        "motorcycle": 0.36,
+        "bicycle": 0.54,
+        "rider": 0.4,
+        "helmet": 0.31,
+        "no_helmet": 0.27,
+        "plate": 0.33
+      },
+      "selected_on": "clean val split of helmet6_v2 (decision 56); test reported separately",
+      "notes": [
+        "det_conf 0.25 (current edge value) is within 0.01 F1 of the val max-F1 point of the head classes (0.27-0.31); no change proposed.",
+        "bicycle threshold is not meaningful (38 pre-labelled val boxes).",
+        "decision.* values are NOT set here: options in docs/reports/v2_model_analysis.md section 6, chosen by the user at the real edge FPS (decisions 57, 58)."
+      ]
+    },
+    "report": "docs/reports/v2_model_analysis.md"
+  }
+}
