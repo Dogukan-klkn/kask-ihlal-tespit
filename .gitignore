@@ -12,6 +12,8 @@ runs/
 # --- Runtime evidence (privacy: never committed) ---
 edge/evidence_tmp/
 edge/outbox/
+edge/outbox_rejected/
+edge/state/
 backend/storage/
 
 # --- Secrets ---

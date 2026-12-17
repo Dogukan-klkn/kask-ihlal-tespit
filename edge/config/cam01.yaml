@@ -5,6 +5,9 @@ camera:
   backend_url: http://localhost:3000/api/v1
   api_key: ${CAM01_API_KEY}
   target_fps: 15
+  reconnect_initial_seconds: 1    # first reconnect delay; doubles up to the maximum (NFR-06)
+  reconnect_max_seconds: 30
+  stall_seconds: 5                # no frame for this long -> the stream is treated as lost
 
 model:
   detector: models/yolo26s-helmet6-v2.pt
@@ -47,11 +50,28 @@ ocr:
 evidence:
   buffer_seconds: 4
   post_event_seconds: 2
-  output_dir: evidence_tmp/
+  output_dir: evidence_tmp/       # packages are assembled here, then moved to the outbox
   outbox_dir: outbox/
+  rejected_dir: outbox_rejected/  # packages the backend refused (HTTP 4xx)
+  jpeg_quality: 90
+  ffmpeg: ffmpeg                  # H.264 encoder for clip.mp4 (on PATH or a full path)
+  clip_crf: 23
+
+uploader:
+  timeout_seconds: 30
+  poll_seconds: 2                 # outbox scan interval
+  retry_initial_seconds: 2        # retry delay doubles up to the maximum (8.4)
+  retry_max_seconds: 300
+
+runtime:
+  track_lost_seconds: 2           # a track unseen this long is closed
+  heartbeat_seconds: 10           # backend marks the camera OFFLINE after 30 s (CAMERA_OFFLINE_AFTER_SECONDS)
+  fps_log_seconds: 10             # log processing FPS and frames per decision window
+  state_dir: state/               # hourly counts survive a restart (heartbeat counts are absolute)
 
 stream:
   enabled: true
+  host: 127.0.0.1
   port: 8001
   width: 960
   fps: 10

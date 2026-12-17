@@ -33,6 +33,16 @@ class CameraConfig(_Section):
     backend_url: str = Field(min_length=1)
     api_key: str = Field(min_length=1)
     target_fps: float = Field(gt=0)
+    # Capture resilience (NFR-06): reconnect with doubling delay; no frame for stall_seconds = lost.
+    reconnect_initial_seconds: float = Field(gt=0)
+    reconnect_max_seconds: float = Field(gt=0)
+    stall_seconds: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _reconnect_bounds(self) -> "CameraConfig":
+        if self.reconnect_initial_seconds > self.reconnect_max_seconds:
+            raise ValueError("reconnect_initial_seconds must not exceed reconnect_max_seconds")
+        return self
 
 
 class ModelConfig(_Section):
@@ -101,10 +111,35 @@ class EvidenceConfig(_Section):
     post_event_seconds: float = Field(ge=0)
     output_dir: str = Field(min_length=1)
     outbox_dir: str = Field(min_length=1)
+    rejected_dir: str = Field(min_length=1)   # packages the backend refused (4xx), kept for inspection
+    jpeg_quality: int = Field(ge=1, le=100)
+    ffmpeg: str = Field(min_length=1)         # executable used to encode clip.mp4 (H.264)
+    clip_crf: int = Field(ge=0, le=51)
+
+
+class UploaderConfig(_Section):
+    timeout_seconds: float = Field(gt=0)
+    poll_seconds: float = Field(gt=0)          # outbox scan interval
+    retry_initial_seconds: float = Field(gt=0)
+    retry_max_seconds: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _retry_bounds(self) -> "UploaderConfig":
+        if self.retry_initial_seconds > self.retry_max_seconds:
+            raise ValueError("retry_initial_seconds must not exceed retry_max_seconds")
+        return self
+
+
+class RuntimeConfig(_Section):
+    track_lost_seconds: float = Field(gt=0)    # a track unseen this long is closed (counts, crop memory)
+    heartbeat_seconds: float = Field(gt=0)     # must stay below the backend's CAMERA_OFFLINE_AFTER_SECONDS
+    fps_log_seconds: float = Field(gt=0)       # processing FPS / decision window report interval
+    state_dir: str = Field(min_length=1)       # small JSON state (hourly counts) kept across restarts
 
 
 class StreamConfig(_Section):
     enabled: bool
+    host: str = Field(min_length=1)
     port: int = Field(gt=0, lt=65536)
     width: int = Field(gt=0)
     fps: float = Field(gt=0)
@@ -132,6 +167,8 @@ class EdgeConfig(_Section):
     decision: DecisionConfig
     ocr: OcrConfig
     evidence: EvidenceConfig
+    uploader: UploaderConfig
+    runtime: RuntimeConfig
     stream: StreamConfig
     speed_estimation: SpeedConfig = Field(default_factory=SpeedConfig)
 

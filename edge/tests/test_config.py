@@ -88,6 +88,10 @@ def test_root_must_be_mapping():
     ("ocr", "line_overlap_min", 0.0),
     ("ocr", "min_agreeing_reads", 0),
     ("stream", "port", 70000),
+    ("camera", "reconnect_initial_seconds", 60),     # above reconnect_max_seconds
+    ("uploader", "retry_initial_seconds", 600),       # above retry_max_seconds
+    ("evidence", "jpeg_quality", 0),
+    ("runtime", "heartbeat_seconds", 0),
 ])
 def test_invalid_values_are_rejected(section, key, value):
     data = copy.deepcopy(raw())
