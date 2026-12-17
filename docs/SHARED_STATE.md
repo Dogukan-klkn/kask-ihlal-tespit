@@ -141,7 +141,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| – | boş | – |
+| DEV | F6 iki kameralı uçtan uca entegrasyon (edge ×2: YOLO v2 CUDA) | 2026-12-17 22:40 |
 
 ---
 
