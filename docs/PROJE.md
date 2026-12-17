@@ -766,6 +766,9 @@ datasets_raw/
 - 20.000 gişe görüntüsü; **10.000'i motosiklet**, plakaları **iki satırlı** (3 + 4 karakter), arkadan çekilmiş.
 - **Rolü:** `plate` tespitinin genellemesini sınamak, iki satır birleştirme ve OCR'ı test etmek. Gerekirse ayrı plaka detektörü eğitimi.
 - Türk formatı olmadığından bu sette regex ve konuma göre düzeltme **uygulanmaz**; ham OCR başarısı ölçülür.
+- **İndeks (`convert_rodosol.py`, 2026-12-17):** görüntüler zip içinde kalır; `ml/datasets/interim/rodosol/index.csv` her görüntü için metin, düzen, köşeler ve köşelerden kutu tutar. 20.000 görüntünün hiçbiri atlanmadı; resmi bölme korunur (eğitim 8.000 / doğrulama 4.000 / test 8.000). Hepsi 1280×720.
+- **Motosiklet plakaları** iki satır (üstte 3 harf, altta 4 karakter); Brezilya düzeni `AAA9999`, Mercosur `AAA9A99`. Kutu medyanı 102×90 px; 40 test örneğinde kutular ve iki satır düzeni gözle doğrulandı. RideSafe videolarındaki plakalardan çok daha büyük ve net: bu set OCR'ın iyi koşuldaki başarısını ölçer.
+- **Test bölmesindeki tekrar:** 4.000 motosiklet test görüntüsünde yalnızca **1.422 farklı plaka** var (bir plaka 74 kez). Sonuçlar görüntü başına verilir, ama belirsizlik plaka bazında yeniden örneklenerek hesaplanır; plaka başına tek görüntüyle sonuç da ayrıca raporlanır. Test plakalarının hiçbiri eğitim bölmesinde yok.
 
 #### f) Sentetik Türk motosiklet plakası
 

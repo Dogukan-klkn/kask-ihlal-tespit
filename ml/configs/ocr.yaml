@@ -1,0 +1,13 @@
+# Plate / OCR data config (PROJE.md 13.2 e-g, 13.3 steps 12-13, PLAN F8). Paths relative to the repo root.
+raw_root: datasets_raw
+out_root: ml/datasets
+
+rodosol:
+  zip: RodoSol/tbFcZE-RodoSol-ALPR.zip   # read in place, never extracted into datasets_raw
+  index: interim/rodosol/index.csv       # one row per image: subset, split, type, layout, text, corners, box
+  types: [motorcycle, car]               # all rows are indexed; F8 OCR tests use motorcycles
+
+tr_plates_250:
+  dir: tr_plates_250/Turkish_Licence_Plates_250
+  fixes: ml/configs/tr_plates_250_fixes.csv
+  audit: ml/configs/tr_plates_250_audit.csv
