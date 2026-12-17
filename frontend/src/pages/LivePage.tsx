@@ -57,10 +57,10 @@ export function LivePage() {
         <div className="strip">
           {strip.map((v) => (
             <Link key={v.id} to={`/violations/${v.id}`} className="strip-item card">
-              <div><Plate text={v.plateText} status={v.plateStatus} /></div>
+              <div><Plate v={v} /></div>
               <div className="small">{v.cameraId} · {v.riderCount} kişi, {v.violatorCount} kasksız</div>
               <div className="muted small">{formatDateTime(v.occurredAt)}</div>
-              <ManualReviewBadge plateStatus={v.plateStatus} />
+              <ManualReviewBadge reviewStatus={v.reviewStatus} />
             </Link>
           ))}
         </div>

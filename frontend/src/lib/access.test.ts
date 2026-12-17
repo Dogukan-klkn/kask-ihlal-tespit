@@ -1,4 +1,4 @@
-import { allowed, homeFor, navFor } from './access';
+import { allowed, can, homeFor, navFor } from './access';
 
 describe('role-based menu (9.2, 11.1)', () => {
   it('Auditor sees only statistics and the audit log', () => {
@@ -20,5 +20,14 @@ describe('role-based menu (9.2, 11.1)', () => {
 
   it('unknown paths are not allowed', () => {
     expect(allowed('ADMIN', '/nowhere')).toBe(false);
+  });
+});
+
+describe('actions', () => {
+  it('Admin and Operator review violations; Auditor only reads (decision 80)', () => {
+    expect(can.review('ADMIN')).toBe(true);
+    expect(can.review('OPERATOR')).toBe(true);
+    expect(can.review('AUDITOR')).toBe(false);
+    expect(can.remove('OPERATOR')).toBe(false);
   });
 });

@@ -36,8 +36,13 @@ export interface ViolationListItem extends ViolationSummary {
   decisionConf: number;
   plateConf: number | null;
   createdAt: string;
+  confirmedPlate: string | null;
+  plateSource: PlateSource | null;
   needsManualReview: boolean;
 }
+
+export type PlateSource = 'OCR_ACCEPTED' | 'OFFICER_CORRECTED' | 'OFFICER_ENTERED';
+export type ReviewDecision = 'CONFIRMED' | 'REJECTED' | 'PLATE_UNIDENTIFIED';
 
 export interface EvidenceFile {
   id: string;
@@ -89,10 +94,15 @@ export interface StatsSummary {
   from: string;
   to: string;
   timezone: string;
+  /** Officer-confirmed violations (CONFIRMED + PLATE_UNIDENTIFIED), the official count. */
   totalViolations: number;
+  detectedViolations: number;
   pendingReview: number;
+  rejectedViolations: number;
+  plateUnidentified: number;
   motorcycleCount: number;
   bicycleCount: number;
   violationRate: number | null;
-  ocrSuccessRate: number | null;
+  ocrReadRate: number | null;
+  ocrAcceptedRate: number | null;
 }

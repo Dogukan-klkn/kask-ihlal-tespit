@@ -74,6 +74,11 @@ input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--border)
 .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
 .badge-bad { background: var(--bad-bg); color: var(--bad-fg); }
 .plate { font-family: ui-monospace, Consolas, monospace; font-weight: 600; letter-spacing: 0.5px; border: 1.5px solid #222; border-radius: 4px; padding: 1px 6px; background: #fff; white-space: nowrap; }
+/* Unconfirmed OCR suggestion: dashed and greyed so it is never mistaken for a confirmed plate (decision 81). */
+.plate-unconfirmed { border-style: dashed; border-color: #8a93a3; color: #4a5260; font-weight: 500; background: #f6f7f9; }
+.plate-suggestion { white-space: nowrap; }
+.plate-crop-large { max-width: 100%; width: 480px; image-rendering: auto; }
+.review-card { border-left: 4px solid var(--accent); }
 
 .toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 10; }
 .toast { display: flex; gap: 8px; align-items: flex-start; background: #1f2633; color: #fff; padding: 10px 12px; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.2); min-width: 280px; max-width: 420px; }

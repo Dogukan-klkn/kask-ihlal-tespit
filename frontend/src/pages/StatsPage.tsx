@@ -32,13 +32,14 @@ export function StatsPage() {
       {summary.isPending ? <Loading /> : summary.data && (
         <div className="tiles">
           <Tile label="Motosiklet sayısı" value={summary.data.motorcycleCount.toLocaleString('tr-TR')} />
-          <Tile label="İhlal" value={summary.data.totalViolations.toLocaleString('tr-TR')} />
-          <Tile label="İhlal oranı" value={formatPercent(summary.data.violationRate)} hint="ihlal / motosiklet" />
-          <Tile label="OCR başarı oranı" value={formatPercent(summary.data.ocrSuccessRate)} hint="plakası okunan ihlaller" />
-          <Tile label="İnceleme bekleyen" value={summary.data.pendingReview.toLocaleString('tr-TR')} />
+          <Tile label="İhlal (onaylı)" value={summary.data.totalViolations.toLocaleString('tr-TR')} hint={`${summary.data.plateUnidentified.toLocaleString('tr-TR')} tanesinde plaka tespit edilemedi`} />
+          <Tile label="İhlal oranı" value={formatPercent(summary.data.violationRate)} hint="onaylı ihlal / motosiklet" />
+          <Tile label="İnceleme bekleyen" value={summary.data.pendingReview.toLocaleString('tr-TR')} hint={`tespit edilen ${summary.data.detectedViolations.toLocaleString('tr-TR')}, reddedilen ${summary.data.rejectedViolations.toLocaleString('tr-TR')}`} />
+          <Tile label="OCR okuma oranı" value={formatPercent(summary.data.ocrReadRate)} hint="plakası okunan tespitler" />
+          <Tile label="OCR kabul oranı" value={formatPercent(summary.data.ocrAcceptedRate)} hint="önerisi görevlice aynen onaylanan okumalar" />
         </div>
       )}
-      {summary.data && <p className="muted small">Saat dilimi: {summary.data.timezone}. Reddedilen ve silinen ihlaller sayılmaz.</p>}
+      {summary.data && <p className="muted small">Saat dilimi: {summary.data.timezone}. İhlal sayıları ve grafikler yalnızca görevlinin onayladığı ihlalleri sayar; bekleyen, reddedilen ve silinen ihlaller sayılmaz.</p>}
 
       <ChartCard title="Saatlere göre ihlal">
         {byHour.data && (

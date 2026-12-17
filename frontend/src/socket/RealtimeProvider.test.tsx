@@ -47,17 +47,17 @@ describe('RealtimeProvider', () => {
     expect(screen.getByText('page')).toBeTruthy(); // same page, no reload
   });
 
-  it('formats a read plate in the toast', () => {
+  it('shows a read plate as the OCR suggestion, still waiting for review (decisions 74, 81)', () => {
     role = 'ADMIN';
     render(wrap(null));
     act(() =>
       handlers.get('violation:new')!({
         id: 'v2', cameraId: 'CAM-02', occurredAt: '2026-11-25T11:32:07Z', plateText: '34ABC12', plateStatus: 'READ',
-        riderCount: 1, violatorCount: 1, reviewStatus: 'NONE', thumbnailUrl: null,
+        riderCount: 1, violatorCount: 1, reviewStatus: 'PENDING', thumbnailUrl: null,
       }),
     );
-    expect(screen.getByText('CAM-02 · 1 kişi, 1 kasksız · 34 ABC 12')).toBeTruthy();
-    expect(screen.queryByText('Manuel inceleme gerekli')).toBeNull();
+    expect(screen.getByText('CAM-02 · 1 kişi, 1 kasksız · OCR önerisi: 34 ABC 12')).toBeTruthy();
+    expect(screen.getByText('Manuel inceleme gerekli')).toBeTruthy();
   });
 
   it('does not connect for Auditors', () => {

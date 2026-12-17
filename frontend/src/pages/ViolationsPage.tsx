@@ -18,6 +18,7 @@ export function ViolationsPage() {
     cameraId: params.get('cameraId') ?? '',
     plateStatus: params.get('plateStatus') ?? '',
     reviewStatus: params.get('reviewStatus') ?? '',
+    order: params.get('order') ?? '',
     page: Number(params.get('page') ?? 1),
   };
   const cameras = useLiveCameras();
@@ -25,7 +26,7 @@ export function ViolationsPage() {
     queryKey: ['violations', f],
     queryFn: () =>
       api<Page<ViolationListItem>>('/violations', {
-        query: { from: dayStart(f.from), to: dayEnd(f.to), cameraId: f.cameraId, plateStatus: f.plateStatus, reviewStatus: f.reviewStatus, page: f.page, pageSize: PAGE_SIZE },
+        query: { from: dayStart(f.from), to: dayEnd(f.to), cameraId: f.cameraId, plateStatus: f.plateStatus, reviewStatus: f.reviewStatus, order: f.order, page: f.page, pageSize: PAGE_SIZE },
       }),
     placeholderData: keepPreviousData,
   });
@@ -61,13 +62,20 @@ export function ViolationsPage() {
         <Field label="İnceleme">
           <select value={f.reviewStatus} onChange={(e) => set('reviewStatus', e.target.value)}>
             <option value="">Tümü</option>
-            <option value="NONE">Gerekmiyor</option>
             <option value="PENDING">Bekliyor</option>
             <option value="CONFIRMED">Onaylandı</option>
+            <option value="PLATE_UNIDENTIFIED">Plaka tespit edilemedi</option>
             <option value="REJECTED">Reddedildi</option>
           </select>
         </Field>
+        <Field label="Sıra">
+          <select value={f.order} onChange={(e) => set('order', e.target.value)}>
+            <option value="">En yeni önce</option>
+            <option value="asc">En eski önce</option>
+          </select>
+        </Field>
         <button onClick={() => setParams(new URLSearchParams())}>Temizle</button>
+        <button className="primary" onClick={() => setParams(new URLSearchParams({ reviewStatus: 'PENDING', order: 'asc' }))}>İnceleme kuyruğu</button>
       </div>
       <ErrorBox error={query.error} />
       {query.isPending ? (
@@ -84,7 +92,7 @@ export function ViolationsPage() {
                   <td><Link to={`/violations/${v.id}`}><Thumbnail url={v.thumbnailUrl} /></Link></td>
                   <td><Link to={`/violations/${v.id}`}>{formatDateTime(v.occurredAt)}</Link></td>
                   <td>{v.cameraId}</td>
-                  <td><Plate text={v.plateText} status={v.plateStatus} /> <ManualReviewBadge plateStatus={v.plateStatus} /></td>
+                  <td><Plate v={v} /> <ManualReviewBadge reviewStatus={v.reviewStatus} /></td>
                   <td>{v.riderCount}</td>
                   <td>{v.violatorCount}</td>
                   <td><ReviewStatus status={v.reviewStatus} /></td>

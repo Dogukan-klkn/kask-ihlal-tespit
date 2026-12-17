@@ -1,15 +1,15 @@
-// İhlal Detayı (11.1, FR-26, FR-27, FR-31).
+// İhlal Detayı (11.1, FR-26, FR-27, FR-31) with the officer review (decisions 74, 79-81).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
-import type { EvidenceFile, VerifyResult, ViolationDetail } from '../api/types';
+import type { EvidenceFile, ReviewDecision, VerifyResult, ViolationDetail } from '../api/types';
 import { useUser } from '../auth/AuthContext';
 import { EvidenceImage, EvidenceVideo } from '../components/Evidence';
 import { useToasts } from '../components/Toasts';
 import { ErrorBox, Field, Loading, ManualReviewBadge, Plate, ReviewStatus } from '../components/ui';
 import { can } from '../lib/access';
-import { formatBytes, formatDateTime, PLATE_STATUS_LABEL } from '../lib/format';
+import { formatBytes, formatDateTime, needsManualReview, PLATE_SOURCE_LABEL, PLATE_STATUS_LABEL, REVIEW_STATUS_LABEL } from '../lib/format';
 import { formatPlate, isValidPlate, normalizePlate } from '../lib/plate';
 
 const KIND_LABEL: Record<string, string> = { ORIGINAL: 'Orijinal', ANNOTATED: 'Analiz', PLATE: 'Plaka kırpması', CLIP: 'Video', MANIFEST: 'Manifest' };
@@ -29,13 +29,15 @@ export function ViolationDetailPage() {
     <div className="page">
       <Link to="/violations">‹ İhlaller</Link>
       <div className="detail-head">
-        <h2><Plate text={v.plateText} status={v.plateStatus} /></h2>
-        <ManualReviewBadge plateStatus={v.plateStatus} />
+        <h2><Plate v={v} /></h2>
+        <ManualReviewBadge reviewStatus={v.reviewStatus} />
         <ReviewStatus status={v.reviewStatus} />
       </div>
       <p className="muted">
         {v.camera.id} · {v.camera.name}{v.camera.location ? ` · ${v.camera.location}` : ''} · {formatDateTime(v.occurredAt)} · iz #{v.trackId}
       </p>
+
+      {can.review(user.role) && needsManualReview(v) && <ReviewForm v={v} plateUrl={file('PLATE')?.url ?? null} />}
 
       <div className="evidence-grid">
         <figure className="card"><EvidenceImage url={file('ANNOTATED')?.url ?? null} alt="Analiz görüntüsü" /><figcaption>Analiz görüntüsü</figcaption></figure>
@@ -70,16 +72,21 @@ export function ViolationDetailPage() {
           <h3>OCR okumaları ve uzlaşma</h3>
           <p>
             Sonuç: <strong>{PLATE_STATUS_LABEL[v.plateStatus]}</strong>
-            {v.plateText && <> · <span className="plate">{formatPlate(v.plateText)}</span></>}
+            {v.plateText && v.plateStatus === 'READ' && <> · OCR önerisi <span className="plate plate-unconfirmed">{formatPlate(v.plateText)}</span></>}
             {v.plateConf !== null && <> · güven {v.plateConf.toFixed(2)}</>}
           </p>
           <table className="table compact">
-            <thead><tr><th>Kare</th><th>Okunan</th><th>Güven</th></tr></thead>
+            <thead><tr><th>Kare</th><th>Okunan</th><th>Düzeltilmiş</th><th>Güven</th></tr></thead>
             <tbody>
               {v.ocrReads.map((r, i) => (
-                <tr key={i}><td>{r.frameIndex ?? '—'}</td><td className="mono">{r.rawText || <span className="muted">(boş)</span>}</td><td>{r.conf.toFixed(2)}</td></tr>
+                <tr key={i}>
+                  <td>{r.frameIndex ?? '—'}</td>
+                  <td className="mono">{r.rawText || <span className="muted">(boş)</span>}</td>
+                  <td className="mono">{r.correctedText ? formatPlate(r.correctedText) : <span className="muted">—</span>}</td>
+                  <td>{r.conf.toFixed(2)}</td>
+                </tr>
               ))}
-              {v.ocrReads.length === 0 && <tr><td colSpan={3} className="muted">Okuma yok</td></tr>}
+              {v.ocrReads.length === 0 && <tr><td colSpan={4} className="muted">Okuma yok</td></tr>}
             </tbody>
           </table>
         </section>
@@ -87,11 +94,19 @@ export function ViolationDetailPage() {
 
       <FilesSection files={v.files} canVerify={can.verifyHash(user.role)} />
       {v.reviewedAt && (
-        <p className="muted">
-          İnceleme: {v.reviewedBy?.fullName ?? '—'} · {formatDateTime(v.reviewedAt)}{v.reviewNote ? ` · "${v.reviewNote}"` : ''}
-        </p>
+        <section className="card">
+          <h3>Görevli incelemesi</h3>
+          <p>
+            Sonuç: <strong>{REVIEW_STATUS_LABEL[v.reviewStatus] ?? v.reviewStatus}</strong>
+            {v.confirmedPlate && <> · onaylı plaka <span className="plate">{formatPlate(v.confirmedPlate)}</span></>}
+            {v.plateSource && <> · {PLATE_SOURCE_LABEL[v.plateSource]}</>}
+          </p>
+          <p className="muted">
+            {v.reviewedBy?.fullName ?? '—'} · {formatDateTime(v.reviewedAt)}{v.reviewNote ? ` · "${v.reviewNote}"` : ''}
+          </p>
+          {can.review(user.role) && <ReviewForm v={v} plateUrl={file('PLATE')?.url ?? null} again />}
+        </section>
       )}
-      {can.review(user.role) && <ReviewForm v={v} />}
       {can.remove(user.role) && <DeleteForm id={v.id} />}
     </div>
   );
@@ -134,36 +149,59 @@ function FilesSection({ files, canVerify }: { files: EvidenceFile[]; canVerify: 
   );
 }
 
-function ReviewForm({ v }: { v: ViolationDetail }) {
+/**
+ * Officer review (decision 74). The plate field is pre-filled only with a READ suggestion; for
+ * UNREADABLE / NO_PLATE the officer types the plate from the evidence, or records that it cannot
+ * be identified (decision 79).
+ */
+function ReviewForm({ v, plateUrl, again = false }: { v: ViolationDetail; plateUrl: string | null; again?: boolean }) {
   const qc = useQueryClient();
   const { push } = useToasts();
-  const [plate, setPlate] = useState(v.plateText ? formatPlate(v.plateText) : '');
+  const suggestion = v.plateStatus === 'READ' && v.plateText ? v.plateText : null;
+  const [open, setOpen] = useState(!again);
+  const [plate, setPlate] = useState(formatPlate(v.confirmedPlate ?? suggestion ?? ''));
   const [note, setNote] = useState('');
   const normalized = normalizePlate(plate);
   const plateError = normalized && !isValidPlate(normalized) ? 'Geçerli bir Türk plakası değil' : null;
   const m = useMutation({
-    mutationFn: (decision: 'CONFIRMED' | 'REJECTED') =>
-      api(`/violations/${v.id}/review`, { method: 'PATCH', body: { decision, plateText: normalized || undefined, note: note.trim() || undefined } }),
+    mutationFn: (decision: ReviewDecision) =>
+      api(`/violations/${v.id}/review`, {
+        method: 'PATCH',
+        body: { decision, plateText: decision === 'CONFIRMED' ? normalized : undefined, note: note.trim() || undefined },
+      }),
     onSuccess: () => {
       push({ text: 'İnceleme kaydedildi' });
       void qc.invalidateQueries({ queryKey: ['violation', v.id] });
       void qc.invalidateQueries({ queryKey: ['violations'] });
+      void qc.invalidateQueries({ queryKey: ['search'] });
+      void qc.invalidateQueries({ queryKey: ['stats'] });
     },
   });
+  if (!open) return <button onClick={() => setOpen(true)}>İncelemeyi değiştir</button>;
+  const changed = suggestion !== null && normalized !== suggestion;
   return (
-    <section className="card">
-      <h3>Manuel inceleme</h3>
+    <section className="card review-card">
+      <h3>{again ? 'İncelemeyi değiştir' : 'Görevli incelemesi'}</h3>
+      <p className="muted small">
+        Hiçbir ihlal görevli onayı olmadan kesinleşmez. Plakayı aşağıdaki kırpmadan kontrol edin
+        {suggestion ? '; alandaki değer OCR önerisidir.' : '; OCR plakayı okuyamadı, plakayı siz girin.'}
+      </p>
+      {plateUrl ? <EvidenceImage url={plateUrl} alt="Plaka kırpması (büyük)" className="plate-crop-large" /> : <div className="evidence-missing">Plaka kırpması yok</div>}
       <div className="form-row">
-        <Field label="Plaka (düzeltme)">
+        <Field label={suggestion ? 'Plaka (OCR önerisi, gerekirse düzeltin)' : 'Plaka'}>
           <input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="34 ABC 12" />
         </Field>
         <Field label="Not"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} /></Field>
       </div>
       {plateError && <div className="error-box">{plateError}</div>}
+      {changed && !plateError && normalized && <p className="small muted">OCR önerisi düzeltilecek: {formatPlate(suggestion)} → {formatPlate(normalized)}</p>}
       <ErrorBox error={m.error} />
       <div className="actions">
-        <button className="primary" disabled={m.isPending || Boolean(plateError)} onClick={() => m.mutate('CONFIRMED')}>Onayla</button>
-        <button className="danger" disabled={m.isPending || Boolean(plateError)} onClick={() => m.mutate('REJECTED')}>Reddet</button>
+        <button className="primary" disabled={m.isPending || !normalized || Boolean(plateError)} onClick={() => m.mutate('CONFIRMED')}>
+          {changed ? 'Düzeltilmiş plakayla onayla' : 'İhlali onayla'}
+        </button>
+        <button disabled={m.isPending} onClick={() => m.mutate('PLATE_UNIDENTIFIED')}>Plaka tespit edilemedi</button>
+        <button className="danger" disabled={m.isPending} onClick={() => m.mutate('REJECTED')}>Reddet (ihlal değil)</button>
       </div>
     </section>
   );

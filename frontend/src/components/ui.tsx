@@ -1,17 +1,23 @@
 import type { ReactNode } from 'react';
-import { PLATE_STATUS_LABEL, REVIEW_STATUS_LABEL, needsManualReview, plateLabel } from '../lib/format';
+import { REVIEW_STATUS_LABEL, SUGGESTION_LABEL, needsManualReview, plateView, type ViolationSummary } from '../lib/format';
 
-export function Plate({ text, status }: { text: string | null; status: 'READ' | 'UNREADABLE' | 'NO_PLATE' }) {
-  return text ? <span className="plate">{plateLabel({ plateText: text, plateStatus: status })}</span> : <span className="muted">{PLATE_STATUS_LABEL[status]}</span>;
+/** Confirmed plate, or the OCR suggestion visibly marked as unconfirmed (decision 81). */
+export function Plate({ v }: { v: Pick<ViolationSummary, 'plateText' | 'plateStatus' | 'confirmedPlate'> }) {
+  const p = plateView(v);
+  if (p.kind === 'confirmed') return <span className="plate">{p.text}</span>;
+  if (p.kind === 'suggestion') {
+    return <span className="plate-suggestion" title="Görevli onayı bekleyen OCR önerisi"><span className="plate plate-unconfirmed">{p.text}</span> <span className="small muted">{SUGGESTION_LABEL}</span></span>;
+  }
+  return <span className="muted">{p.text}</span>;
 }
 
-export function ManualReviewBadge({ plateStatus }: { plateStatus: 'READ' | 'UNREADABLE' | 'NO_PLATE' }) {
-  return needsManualReview({ plateStatus }) ? <span className="badge badge-warn">Manuel inceleme gerekli</span> : null;
+export function ManualReviewBadge({ reviewStatus }: { reviewStatus: string }) {
+  return needsManualReview({ reviewStatus }) ? <span className="badge badge-warn">Manuel inceleme gerekli</span> : null;
 }
 
 export function ReviewStatus({ status }: { status: string }) {
-  const tone = status === 'CONFIRMED' ? 'badge-ok' : status === 'REJECTED' ? 'badge-bad' : status === 'PENDING' ? 'badge-warn' : '';
-  return status === 'NONE' ? <span className="muted">—</span> : <span className={`badge ${tone}`}>{REVIEW_STATUS_LABEL[status] ?? status}</span>;
+  const tone = status === 'CONFIRMED' ? 'badge-ok' : status === 'REJECTED' ? 'badge-bad' : status === 'PLATE_UNIDENTIFIED' ? '' : 'badge-warn';
+  return <span className={`badge ${tone}`}>{REVIEW_STATUS_LABEL[status] ?? status}</span>;
 }
 
 export function CameraStatus({ status }: { status: string }) {
