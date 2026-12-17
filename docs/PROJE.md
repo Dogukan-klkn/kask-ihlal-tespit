@@ -1204,6 +1204,9 @@ camera:
   backend_url: http://localhost:3000/api/v1
   api_key: ${CAM01_API_KEY}
   target_fps: 15
+  reconnect_initial_seconds: 1   # yeniden bağlanma gecikmesi, iki katına çıkarak en fazla:
+  reconnect_max_seconds: 30
+  stall_seconds: 5               # bu süre kare gelmezse akış kopmuş sayılır (NFR-06)
 
 model:
   detector: models/yolo26s-helmet6-v2.pt
@@ -1246,14 +1249,32 @@ ocr:
 evidence:
   buffer_seconds: 4
   post_event_seconds: 2
-  output_dir: evidence_tmp/
+  output_dir: evidence_tmp/    # paket burada hazırlanır, tek adımda outbox'a taşınır
   outbox_dir: outbox/
+  rejected_dir: outbox_rejected/  # backend'in reddettiği (HTTP 4xx) paketler
+  jpeg_quality: 90
+  ffmpeg: ffmpeg               # clip.mp4 (H.264) kodlayıcısı
+  clip_crf: 23
+
+uploader:
+  timeout_seconds: 30
+  poll_seconds: 2              # outbox tarama aralığı
+  retry_initial_seconds: 2     # tekrar deneme gecikmesi, iki katına çıkarak en fazla:
+  retry_max_seconds: 300
+
+runtime:
+  track_lost_seconds: 2        # bu süre görülmeyen track kapanır (sayaç, bellek)
+  heartbeat_seconds: 10        # CAMERA_OFFLINE_AFTER_SECONDS (30) altında kalmalı
+  fps_log_seconds: 10          # işleme FPS'i ve pencereye sığan kare sayısı logu
+  state_dir: state/            # saatlik sayaçlar (yeniden başlatmada korunur)
 
 stream:
   enabled: true
+  host: 127.0.0.1
   port: 8001
   width: 960
   fps: 10
+  jpeg_quality: 80
 
 speed_estimation:
   enabled: false
@@ -1570,6 +1591,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 75 | OCR tanıma modeli ince ayarı (7.7) | Opsiyonel | **Yapılacak (Colab).** Ana veri gerçek RodoSol satırları (eğitim bölmesi; motosiklet iki satırı + otomobil tek satırı; otomobil katkısı ayrı deneyle), sentetik Türk satırları Türk karakter düzenini öğretmek için destek. Sentetik üreteç gerçekçi bozulmalarla kısa sürede zorlaştırılır. Önce kısa deneme koşusuyla süre ölçülür. Hazır büyük modeller yardımcı olmadı (karar 72). Kullanıcı kararı. [ML] |
 | 76 | Plaka harf seti (7.5) | `[A-Z]` | **Resmi Türk seti:** A B C D E F G H I J K L M N O P R S T U V Y Z (Q, W, X yok; yönetmelik Ek karakter çizimi). Regex harf sınıfı `[A-PR-VYZ]`; konuma göre düzeltmede harf bölgesinde Q → O. TR250'de doğru okumalar değişmedi, her boyutta ~1 yanlış plaka `READ`'den çıktı (orijinal: yanlış 19 → 18). DEV uygular. Kullanıcı kararı. [ML] |
 | 77 | Doküman tutarlılığı (18.1, 18.2, 19) | 18.1'de `imgsz` 960; 18.2 `prep.yaml` örneği eski; 19'da bazı ML dosyaları yok | 18.1 `imgsz` **1280** (karar 64 ile; `edge/config` iki kamerada da 1280); 18.2 örneği gerçek dosyaya göre (`classes`, `min_box_px`, `prelabel.imgsz/device`, `jobs`); 19'a `common.py`, `make_split.py`, `eval_association.py`, `ml/tests/` eklendi | Karar değişikliği yok; ML'nin 2026-12-11 tutarlılık mesajı [DEV] |
+| 78 | Edge işletim parametreleri (18.1) | Sabit değer yoktu | `camera.reconnect_*` (1 → 30 sn, iki katına), `stall_seconds` 5; `evidence.jpeg_quality` 90, `clip_crf` 23, `ffmpeg`, `rejected_dir`; `uploader.*` (zaman aşımı 30 sn, tarama 2 sn, tekrar 2 → 300 sn); `runtime.track_lost_seconds` 2, `heartbeat_seconds` 10, `fps_log_seconds` 10, `state_dir`; `stream.host` 127.0.0.1, `jpeg_quality` 80 | Kodda sabit değer olmaması kuralı (NFR-09); karar mantığını etkilemeyen işletim değerleri, küçük teknik varsayım. Ayrıca: plaka kırpma sıralaması genişlik × tespit güveni × log(1 + Laplacian varyansı) (7.2, ayarlı sabit yok); saatlik sayımda track kapanınca, sınıf oyu kesinse ve en az `decision.min_frames` karede görüldüyse bir kez sayılır; sayaç saatleri UTC [DEV] |
 
 ---
 
