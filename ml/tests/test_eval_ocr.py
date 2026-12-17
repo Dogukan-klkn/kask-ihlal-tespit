@@ -92,3 +92,21 @@ def test_group_lines_and_rects():
     assert r == [(30, 0, 101, 41), (10, 20, 91, 61)]
     assert two_line_rects([(0, 0, 10, 10)], [[0]], 0.1, 20, 20) is None
     assert band_rects([[0.0, 0.5], [0.5, 1.0]], 100, 40) == [(0, 0, 100, 20), (0, 20, 100, 40)]
+
+
+def test_shards_cover_rows_once():
+    from eval_ocr import parse_shard, shard_rows
+    rows = list(range(10))
+    parts = [shard_rows(rows, (k, 3)) for k in range(3)]
+    assert sorted(x for p in parts for x in p) == rows
+    assert parts[1] == [1, 4, 7]
+    assert shard_rows(rows, None) == rows
+    assert parse_shard("2/4") == (2, 4) and parse_shard(None) is None
+    with pytest.raises(ValueError):
+        parse_shard("4/4")
+
+
+def test_split_batch_ms_by_line_count():
+    from eval_ocr import split_batch_ms
+    assert split_batch_ms(90.0, [2, 1]) == [60.0, 30.0]
+    assert split_batch_ms(10.0, []) == []

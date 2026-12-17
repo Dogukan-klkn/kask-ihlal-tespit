@@ -14,6 +14,10 @@ Sets:
 Size sweep: each crop is also shrunk to the configured plate widths, blurred and JPEG-compressed at
 that size, then enlarged back to its source width (what an OCR sees of a small plate in a frame).
 
+Speed (line modes): --batch B sends the line crops of several plates to the recognition model in one
+call; --workers N runs N processes on interleaved shards (each with --threads CPU threads) and joins
+their reads.jsonl. Exploratory runs use small seeded subsets (--sample, --widths).
+
 Run in the OCR environment:  ml\\ocr\\.venv\\Scripts\\python ml/evaluate/eval_ocr.py --config ml/configs/ocr.yaml --out <dir>
 """
 from __future__ import annotations
@@ -22,6 +26,7 @@ import argparse
 import csv
 import json
 import os
+import subprocess
 import sys
 import time
 import zipfile
@@ -36,7 +41,7 @@ sys.path.insert(0, str(REPO / "edge"))
 
 from common import fail, imread, load_config, require_file, resolve  # noqa: E402
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 ORIG = "orig"
 
 
@@ -213,10 +218,33 @@ def group_bootstrap(groups: list[str], hits: list[float], n: int, seed: int) -> 
     return [round(float(np.percentile(means, 2.5)), 4), round(float(np.percentile(means, 97.5)), 4)]
 
 
+def shard_rows(rows: list, shard: tuple[int, int] | None) -> list:
+    """Interleaved shard k of n (rows k, k+n, ...); None keeps every row."""
+    if not shard:
+        return rows
+    k, n = shard
+    return rows[k::n]
+
+
+def parse_shard(text: str | None) -> tuple[int, int] | None:
+    if not text:
+        return None
+    k, n = (int(v) for v in text.split("/"))
+    if not 0 <= k < n:
+        raise ValueError(f"bad shard {text}: need k/n with 0 <= k < n")
+    return k, n
+
+
+def split_batch_ms(total_ms: float, sizes: list[int]) -> list[float]:
+    """Share a batch call's time among its jobs by their number of line crops."""
+    n = sum(sizes)
+    return [total_ms * s / n if n else 0.0 for s in sizes]
+
+
 # ---------- data ----------
 
 def rodosol_items(cfg, one_per_plate: bool, limit: int | None, split: str = "test", sample: int | None = None,
-                  seed: int = 0):
+                  seed: int = 0, shard: tuple[int, int] | None = None):
     rows = [r for r in csv.DictReader(open(resolve(cfg["out_root"]) / cfg["rodosol"]["index"], encoding="utf-8"))
             if r["type"] == "motorcycle" and r["split"] == split]
     if one_per_plate:
@@ -229,7 +257,7 @@ def rodosol_items(cfg, one_per_plate: bool, limit: int | None, split: str = "tes
     if sample and sample < len(rows):
         import random
         rows = sorted(random.Random(f"rodosol-{split}-{seed}").sample(rows, sample), key=lambda r: r["image"])
-    rows = rows[:limit] if limit else rows
+    rows = shard_rows(rows[:limit] if limit else rows, shard)
     z = zipfile.ZipFile(require_file(resolve(cfg["raw_root"]) / cfg["rodosol"]["zip"], "RodoSol zip"))
     import cv2
     for r in rows:
@@ -240,13 +268,13 @@ def rodosol_items(cfg, one_per_plate: bool, limit: int | None, split: str = "tes
                "corners": [tuple(int(v) for v in pt.split(",")) for pt in r["corners"].split()]}
 
 
-def tr250_items(cfg, limit: int | None):
+def tr250_items(cfg, limit: int | None, shard: tuple[int, int] | None = None):
     tc = cfg["tr_plates_250"]
     root = resolve(cfg["raw_root"]) / tc["dir"]
     imgs = {p.stem: p for p in (root / "images_with_texts").iterdir()}
     fixes = list(csv.DictReader(open(resolve(tc["fixes"]), encoding="utf-8")))
     items = apply_tr_fixes(sorted(imgs), fixes)
-    for it in items[:limit] if limit else items:
+    for it in shard_rows(items[:limit] if limit else items, shard):
         im = imread(imgs[it["id"]])
         h, w = im.shape[:2]
         y0, x0, y1, x1 = (float(v) for v in (root / "yolo_labels_and_bbox" / f"{it['id']}.txt").read_text().split(","))
@@ -254,13 +282,13 @@ def tr250_items(cfg, limit: int | None):
                "original": it["original"], "image": im, "box": (x0 * w, y0 * h, x1 * w, y1 * h)}
 
 
-def synth_items(cfg, split: str, limit: int | None):
+def synth_items(cfg, split: str, limit: int | None, shard: tuple[int, int] | None = None):
     """Synthetic Turkish motorcycle plate crops (synth_tr_plates.py); the crop is the whole image."""
     root = resolve(cfg["out_root"]) / cfg["synth"]["out"]
     index = root / ("tracks_index.csv" if split == "tracks" else "index.csv")
     rows = [r for r in csv.DictReader(open(require_file(index, "synthetic plate index"), encoding="utf-8"))
             if r["split"] == split]
-    for r in rows[:limit] if limit else rows:
+    for r in shard_rows(rows[:limit] if limit else rows, shard):
         im = imread(root / split / f"{r['id']}.jpg")
         h, w = im.shape[:2]
         yield {"set": "synth", "id": r["id"], "group": r.get("track") or r["id"], "layout": r["format"], "truths": [r["text"]],
@@ -284,12 +312,21 @@ def set_cache(ec: dict) -> None:
                       PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK="True")
 
 
+def _common(ec: dict) -> dict:
+    kw = {"device": ec["device"], "enable_mkldnn": bool(ec["enable_mkldnn"])}
+    if ec.get("cpu_threads"):
+        kw["cpu_threads"] = int(ec["cpu_threads"])
+    return kw
+
+
 def make_line_models(ec: dict, lc: dict):
-    """Stand-alone detection (same parameters as the OCR pipeline) and recognition models."""
+    """Stand-alone detection (same parameters as the OCR pipeline) and recognition models.
+    engine.rec_model_dir (optional) loads a fine-tuned recognition model exported for inference."""
     set_cache(ec)
     from paddleocr import TextDetection, TextRecognition
-    det = TextDetection(model_name=ec["det_model"], device=ec["device"], enable_mkldnn=bool(ec["enable_mkldnn"]), **lc["det"])
-    rec = TextRecognition(model_name=ec["rec_model"], device=ec["device"], enable_mkldnn=bool(ec["enable_mkldnn"]))
+    det = TextDetection(model_name=ec["det_model"], **_common(ec), **lc["det"])
+    rk = {"model_dir": short_path(resolve(ec["rec_model_dir"]))} if ec.get("rec_model_dir") else {}
+    rec = TextRecognition(model_name=ec["rec_model"], **_common(ec), **rk)
     return det, rec
 
 
@@ -298,7 +335,7 @@ def make_engine(ec: dict):
     from paddleocr import PaddleOCR
     return PaddleOCR(text_detection_model_name=ec["det_model"], text_recognition_model_name=ec["rec_model"],
                      use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False,
-                     device=ec["device"], enable_mkldnn=bool(ec["enable_mkldnn"]))
+                     **_common(ec))
 
 
 def ocr_boxes(engine, crop):
@@ -336,8 +373,17 @@ def main() -> None:
     ap.add_argument("--rectify", default="none", choices=["none", "gt", "auto"],
                     help="gt: warp from RodoSol corners (upper bound of 7.3); auto: rotate by the OCR text angle and read again")
     ap.add_argument("--pad", type=float, default=None, help="override eval.crop_pad")
+    ap.add_argument("--rec-model-dir", default=None, help="fine-tuned recognition model (inference export); set --rec-model to its base name")
+    ap.add_argument("--batch", type=int, default=1, help="line modes: line crops per recognition call")
+    ap.add_argument("--threads", type=int, default=None, help="CPU threads per process (Paddle cpu_threads)")
+    ap.add_argument("--workers", type=int, default=1, help="processes on interleaved shards; reads are joined")
+    ap.add_argument("--shard", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    if args.workers > 1 and not args.shard:
+        run_workers(args)
+        return
+    shard = parse_shard(args.shard)
     cfg = load_config(args.config)
     ev = cfg["eval"]
     if args.pad is not None:
@@ -354,6 +400,10 @@ def main() -> None:
     rows_path = out / "reads.jsonl"
     if args.rec_model:
         cfg["engine"]["rec_model"] = args.rec_model
+    if args.rec_model_dir:
+        cfg["engine"]["rec_model_dir"] = args.rec_model_dir
+    if args.threads:
+        cfg["engine"]["cpu_threads"] = args.threads
     (out / "run.json").write_text(json.dumps({"script_version": __version__, "args": vars(args), "engine": cfg["engine"], "eval": ev,
                                               "lines": cfg["lines"]}, indent=1), encoding="utf-8")
     if rows_path.exists():
@@ -371,11 +421,36 @@ def main() -> None:
     else:
         det_model, rec_model = make_line_models(cfg["engine"], lc)
     t0, n = time.perf_counter(), 0
+    pending: list = []
+
+    def flush(jobs: list) -> int:
+        """Recognise the queued line crops in one call and write one row per job."""
+        if not jobs:
+            return 0
+        t_b = time.perf_counter()
+        outs = rec_model.predict([c for j in jobs for c in j[2]], batch_size=max(1, args.batch))
+        shares = split_batch_ms((time.perf_counter() - t_b) * 1e3, [len(j[1]) for j in jobs])
+        k = 0
+        for (base, rects, _, src, prep_ms), share in zip(jobs, shares):
+            o = outs[k:k + len(rects)]
+            k += len(rects)
+            boxes = [OcrBox(r["rec_text"], float(r["rec_score"]), tuple(float(v) for v in b)) for r, b in zip(o, rects)]
+            polys = [[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]] for b in rects]
+            raw = text_of(normalize([ch for b in boxes for ch in b.chars()]))
+            corr = read_crop(boxes).text if base["set"] in ("tr250", "synth") else None
+            rec = {**base, "raw": raw, "corrected": corr, "n_boxes": len(boxes), "n_kept": len(boxes),
+                   "angle": None, "rotated": False, "lines": args.lines, "ms": round(prep_ms + share, 1), "line_src": src,
+                   "batch": args.batch,
+                   "ocr": [[b.text, round(b.conf, 4), [round(v, 1) for v in b.box], q] for b, q in zip(boxes, polys)]}
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        jobs.clear()
+        return len(shares)
+
     with rows_path.open("w", encoding="utf-8") as f:
         for name in args.sets:
-            items = (rodosol_items(cfg, args.one_per_plate, args.limit, args.rodosol_split, args.sample, int(ev["seed"]))
-                     if name == "rodosol" else synth_items(cfg, args.synth_split, args.limit) if name == "synth"
-                     else tr250_items(cfg, args.limit))
+            items = (rodosol_items(cfg, args.one_per_plate, args.limit, args.rodosol_split, args.sample, int(ev["seed"]), shard)
+                     if name == "rodosol" else synth_items(cfg, args.synth_split, args.limit, shard) if name == "synth"
+                     else tr250_items(cfg, args.limit, shard))
             for it in items:
                 h, w = it["image"].shape[:2]
                 x0, y0, x1, y1 = padded_box(*it["box"], float(ev["crop_pad"]), w, h)
@@ -388,7 +463,6 @@ def main() -> None:
                     c = crop if width == ORIG else degrade(crop, width, float(ev["blur_sigma"]), int(ev["jpeg_quality"]))
                     t_start = time.perf_counter()
                     img = preprocess(c, ev["preprocess"], ev["enhance"])
-                    extra = {}
                     if args.lines != "joint":
                         ih, iw = img.shape[:2]
                         bands = ([[0.0, 1.0]] if args.lines == "whole"
@@ -404,13 +478,13 @@ def main() -> None:
                             r2 = two_line_rects(db, group_lines(db, float(lc["overlap_min"])), float(lc["line_pad"]), iw, ih)
                             if r2:
                                 rects, src = r2, "det"
-                        outs = rec_model.predict([img[y0:y1, x0:x1] for x0, y0, x1, y1 in rects])
-                        boxes = all_boxes = [OcrBox(o["rec_text"], float(o["rec_score"]), tuple(float(v) for v in r))
-                                             for o, r in zip(outs, rects)]
-                        polys, angle, rotated = [[[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]] for r in rects], None, False
-                        raw = text_of(normalize([ch for b in boxes for ch in b.chars()]))
-                        corr = read_crop(boxes).text if name in ("tr250", "synth") else None
-                        extra = {"line_src": src}
+                        base = {"set": name, "id": it["id"], "group": it["group"], "layout": it["layout"],
+                                "width": width, "src_width": crop.shape[1], "truths": it["truths"], "original": it["original"]}
+                        pending.append((base, rects, [img[y0:y1, x0:x1] for x0, y0, x1, y1 in rects], src,
+                                        (time.perf_counter() - t_start) * 1e3))
+                        if sum(len(j[1]) for j in pending) >= args.batch:
+                            n += flush(pending)
+                        continue
                     else:
                         all_boxes, polys = ocr_boxes(engine, img)
                         angle = text_angle(polys)
@@ -426,14 +500,55 @@ def main() -> None:
                            "width": width, "src_width": crop.shape[1], "truths": it["truths"], "original": it["original"],
                            "raw": raw, "corrected": corr, "n_boxes": len(all_boxes), "n_kept": len(boxes),
                            "angle": None if angle is None else round(angle, 2), "rotated": rotated,
-                           "lines": args.lines, "ms": round(ms, 1), **extra,
+                           "lines": args.lines, "ms": round(ms, 1),
                            "ocr": [[b.text, round(b.conf, 4), [round(v, 1) for v in b.box], q]
                                    for b, q in zip(all_boxes, polys)]}
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                     n += 1
                 if n and n % 500 < len(widths):
                     print(f"  {n} reads, {(time.perf_counter() - t0) / n * 1e3:.0f} ms/read", flush=True)
-    print(f"{n} reads -> {rows_path}")
+        n += flush(pending)
+    print(f"{n} reads -> {rows_path} ({(time.perf_counter() - t0):.0f} s)")
+
+
+def run_workers(args) -> None:
+    """Run --workers processes on interleaved shards, then join their reads.jsonl into --out."""
+    out = resolve(args.out)
+    if (out / "reads.jsonl").exists():
+        fail(f"{out / 'reads.jsonl'} exists; use a new --out folder")
+    threads = args.threads or max(1, (os.cpu_count() or 2) // args.workers)
+    argv, skip = [], False
+    for a in sys.argv[1:]:
+        if skip:
+            skip = False
+            continue
+        if a in ("--workers", "--out", "--threads"):
+            skip = True
+            continue
+        argv.append(a)
+    t0 = time.perf_counter()
+    (out / "shards").mkdir(parents=True, exist_ok=True)
+    procs = []
+    for k in range(args.workers):
+        sub = out / "shards" / str(k)
+        cmd = [sys.executable, __file__, *argv, "--shard", f"{k}/{args.workers}", "--threads", str(threads), "--out", str(sub)]
+        log = open(out / "shards" / f"{k}.log", "w", encoding="utf-8")
+        procs.append((subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "OMP_NUM_THREADS": str(threads)}), log))
+    codes = [p.wait() for p, _ in procs]
+    for _, log in procs:
+        log.close()
+    if any(codes):
+        fail(f"worker exit codes {codes}; see {out / 'shards'}/*.log")
+    n = 0
+    with (out / "reads.jsonl").open("w", encoding="utf-8") as f:
+        for k in range(args.workers):
+            for line in (out / "shards" / str(k) / "reads.jsonl").open(encoding="utf-8"):
+                f.write(line)
+                n += 1
+    run = json.loads((out / "shards" / "0" / "run.json").read_text(encoding="utf-8"))
+    run["args"].update(workers=args.workers, threads=threads, shard=None, out=args.out)
+    (out / "run.json").write_text(json.dumps(run, indent=1), encoding="utf-8")
+    print(f"{n} reads from {args.workers} workers -> {out / 'reads.jsonl'} ({time.perf_counter() - t0:.0f} s)")
 
 
 if __name__ == "__main__":
