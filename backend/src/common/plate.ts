@@ -1,7 +1,8 @@
 // Turkish plate text rules shared by ingest, review and search (PROJE.md 7.5, 11.3).
 // Plates are stored without spaces ('34ABC12'); the UI adds spaces for display.
 
-export const PLATE_RE = /^(0[1-9]|[1-7][0-9]|80|81)([A-Z]\d{4,5}|[A-Z]{2}\d{3,4}|[A-Z]{3}\d{2,3})$/;
+// Letters are the official set without Q, W and X (decision 76).
+export const PLATE_RE = /^(0[1-9]|[1-7][0-9]|80|81)([A-PR-VYZ]\d{4,5}|[A-PR-VYZ]{2}\d{3,4}|[A-PR-VYZ]{3}\d{2,3})$/;
 
 const TURKISH: Record<string, string> = { Ç: 'C', Ğ: 'G', İ: 'I', Ö: 'O', Ş: 'S', Ü: 'U', ç: 'C', ğ: 'G', ı: 'I', ö: 'O', ş: 'S', ü: 'U' };
 

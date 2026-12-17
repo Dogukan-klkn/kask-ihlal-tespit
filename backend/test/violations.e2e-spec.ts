@@ -224,16 +224,16 @@ describe('live camera list (decision 53)', () => {
 describe('violations API (9.3, FR-23, FR-24, FR-26)', () => {
   let id: string;
   beforeAll(async () => {
-    const p = samplePackage({ manifest: { occurred_at: '2026-11-24T09:15:00+03:00', plate: { status: 'READ', text: '06 XY 4321', consensus_conf: 0.9, reads: [] } } });
+    const p = samplePackage({ manifest: { occurred_at: '2026-11-24T09:15:00+03:00', plate: { status: 'READ', text: '06 YZ 4321', consensus_conf: 0.9, reads: [] } } });
     id = p.manifest.event_id;
     await send(p);
   });
 
   it('lists with filters, newest first, without storage paths', async () => {
-    const res = await api().get('/api/v1/violations?plate=06xy4321').set('Authorization', auth.OPERATOR);
+    const res = await api().get('/api/v1/violations?plate=06yz4321').set('Authorization', auth.OPERATOR);
     expect(res.status).toBe(200);
     expect(res.body.total).toBe(1);
-    expect(res.body.items[0]).toMatchObject({ id, plateText: '06XY4321', needsManualReview: false, thumbnailUrl: expect.stringMatching(/^\/api\/v1\/evidence\//) });
+    expect(res.body.items[0]).toMatchObject({ id, plateText: '06YZ4321', needsManualReview: false, thumbnailUrl: expect.stringMatching(/^\/api\/v1\/evidence\//) });
     const pending = await api().get('/api/v1/violations?reviewStatus=PENDING').set('Authorization', auth.OPERATOR);
     expect(pending.body.items.every((v: any) => v.needsManualReview)).toBe(true);
     const all = await api().get('/api/v1/violations?pageSize=100').set('Authorization', auth.ADMIN);
@@ -256,12 +256,12 @@ describe('violations API (9.3, FR-23, FR-24, FR-26)', () => {
   it('Admin reviews and corrects the plate; Operator may not', async () => {
     expect((await api().patch(`/api/v1/violations/${id}/review`).set('Authorization', auth.OPERATOR).send({ decision: 'CONFIRMED' })).status).toBe(403);
     expect((await api().patch(`/api/v1/violations/${id}/review`).set('Authorization', auth.ADMIN).send({ decision: 'CONFIRMED', plateText: 'XX' })).status).toBe(400);
-    const res = await api().patch(`/api/v1/violations/${id}/review`).set('Authorization', auth.ADMIN).send({ decision: 'CONFIRMED', plateText: '06 xy 4322', note: 'checked' });
+    const res = await api().patch(`/api/v1/violations/${id}/review`).set('Authorization', auth.ADMIN).send({ decision: 'CONFIRMED', plateText: '06 yz 4322', note: 'checked' });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ reviewStatus: 'CONFIRMED', plateText: '06XY4322', reviewNote: 'checked' });
+    expect(res.body).toMatchObject({ reviewStatus: 'CONFIRMED', plateText: '06YZ4322', reviewNote: 'checked' });
     const v = await prisma.violation.findUniqueOrThrow({ where: { id } });
-    expect(v.details).toMatchObject({ plate_corrected: { from: '06XY4321', to: '06XY4322' } });
-    expect((await lastAudit('VIOLATION_REVIEWED'))?.details).toMatchObject({ decision: 'CONFIRMED', plateFrom: '06XY4321', plateTo: '06XY4322' });
+    expect(v.details).toMatchObject({ plate_corrected: { from: '06YZ4321', to: '06YZ4322' } });
+    expect((await lastAudit('VIOLATION_REVIEWED'))?.details).toMatchObject({ decision: 'CONFIRMED', plateFrom: '06YZ4321', plateTo: '06YZ4322' });
   });
 });
 

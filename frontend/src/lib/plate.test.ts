@@ -15,7 +15,7 @@ describe('isValidPlate', () => {
   it.each(['34A1234', '34A12345', '34AB123', '34AB1234', '34ABC12', '34ABC123', '01A1234', '81ABC12'])('accepts %s', (p) =>
     expect(isValidPlate(p)).toBe(true),
   );
-  it.each(['00A1234', '82A1234', '34ABCD12', '34A123', '34AB12', '34ABC1', 'ABC1234', '34 ABC 12'])('rejects %s', (p) =>
+  it.each(['00A1234', '82A1234', '34ABCD12', '34A123', '34AB12', '34ABC1', 'ABC1234', '34 ABC 12', '34Q1234', '34AW123', '34XYZ12'])('rejects %s', (p) =>
     expect(isValidPlate(p)).toBe(false),
   );
 });
@@ -24,7 +24,7 @@ describe('formatPlate (11.3)', () => {
   it.each([
     ['34ABC12', '34 ABC 12'],
     ['34A1234', '34 A 1234'],
-    ['06XY4321', '06 XY 4321'],
+    ['06YZ4321', '06 YZ 4321'],
     ['34ABC123', '34 ABC 123'],
   ])('%s -> %s', (input, expected) => expect(formatPlate(input)).toBe(expected));
 
