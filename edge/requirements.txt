@@ -1,6 +1,8 @@
 # Edge service dependencies (Python 3.11). Pinned; F6 adds the runtime stack
-# (torch, ultralytics==8.4.183, opencv, paddleocr, fastapi) when it is installed and verified.
+# (torch, ultralytics==8.4.183, paddleocr) when it is installed and verified. ffmpeg (clip.mp4) is
+# an external program, configured in evidence.ffmpeg.
 pydantic==2.14.4
 PyYAML==6.0.4
 numpy==2.4.6
 opencv-python==5.1.0.95   # same as ml/.venv
+requests==2.34.2
