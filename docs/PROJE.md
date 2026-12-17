@@ -308,8 +308,10 @@ ise → HELMET_VIOLATION (bu track için bir kez)
 
 ```
 Tam kare → Motosiklet kırpma → Plaka tespiti (YOLO 'plate')
-→ Perspektif düzeltme → Görüntü iyileştirme → PP-OCRv6
-→ Satır birleştirme → Format doğrulama + konuma göre düzeltme
+→ Perspektif düzeltme → Görüntü iyileştirme
+→ Satır satır okuma: iki sabit bant, PP-OCRv6 tanıma modeli   (ocr.read_mode: lines, karar 72)
+   veya tüm kırpma: PP-OCRv6 tespit + tanıma → satır birleştirme   (ocr.read_mode: joint)
+→ Format doğrulama + konuma göre düzeltme
 → Çoklu kare uzlaşması → Sonuç + plate_status
 ```
 
@@ -320,11 +322,19 @@ Track geçmişindeki en iyi **N** plaka kırpması (varsayılan 8) OCR'a gönder
 ### 7.3 Perspektif düzeltme ve iyileştirme
 
 - Plaka kırpması dikdörtgene dönüştürülür (köşe tespiti + `warpPerspective`; köşe bulunamazsa kırpma olduğu gibi kullanılır).
-- İyileştirme: büyütme, gri tonlama, CLAHE, hafif keskinleştirme.
+- İyileştirme (karar 72; değerler `ocr.enhance`): genişlik `min_width`'ten (320 px) küçükse kübik büyütme, gri tonlama, CLAHE (clip 2.0, karo 4×4), keskinleştirme (unsharp, σ 1.0, miktar 0.5), sonra tekrar 3 kanal.
 
-### 7.4 İki satırlı plaka: satır birleştirme
+### 7.3a Satır satır okuma (varsayılan, karar 72)
 
-1. OCR'ın döndürdüğü metin kutuları dikey konuma göre **yukarıdan aşağıya** sıralanır.
+- Türk motosiklet plakası iki satırlıdır: üstte il kodu + harfler, altta rakamlar (yönetmelik Md. 33–35, Ek-5; 240 × 150 mm).
+- İyileştirilmiş kırpma tam genişlikte iki banda bölünür (`ocr.line_bands`, yükseklik payı): üst `[0.00, 0.56]`, alt `[0.44, 0.96]`.
+- İki satır tek çağrıda yalnızca tanıma modeliyle (`PP-OCRv6_small_rec`) okunur; tespit modeli bu yolda kullanılmaz. Satır başına tek güven puanı vardır; satırın her karakterine bu puan verilir.
+- Metin = üst satır + alt satır. Satır sınırı bilindiği için 7.5 düzeltmesinde bölgeler kesindir (üst satırın ilk 2 karakteri il kodu, kalanı harf; alt satırın tamamı rakam); uzunluk tahmini yapılmaz.
+- Tüm kırpma modu (`joint`) karşılaştırma ve tek satırlı plakalar için kalır; o modda 7.4 ve 7.5'teki aday üretimi kullanılır.
+
+### 7.4 İki satırlı plaka: satır birleştirme (tüm kırpma modu)
+
+1. OCR'ın döndürdüğü metin kutuları dikey merkeze göre **yukarıdan aşağıya** sıralanır. Bir kutu, o satırdaki bir kutuyla **dikey örtüşmesi / küçük kutunun yüksekliği ≥ `ocr.line_overlap_min` (0.7)** ise aynı satıra girer (karar 70); eğik plakada iki satırın birleşmesi böylece önlenir.
 2. Aynı satırdaki parçalar soldan sağa sıralanır.
 3. Metinler birleştirilir, boşluk ve geçersiz karakterler temizlenir, büyük harfe çevrilir.
 
@@ -339,23 +349,25 @@ Track geçmişindeki en iyi **N** plaka kırpması (varsayılan 8) OCR'a gönder
 | 3 | 2 veya 3 | 34 ABC 12 |
 
 ```regex
-^(0[1-9]|[1-7][0-9]|80|81)([A-Z]\d{4,5}|[A-Z]{2}\d{3,4}|[A-Z]{3}\d{2,3})$
+^(0[1-9]|[1-7][0-9]|80|81)([A-PR-VYZ]\d{4,5}|[A-PR-VYZ]{2}\d{3,4}|[A-PR-VYZ]{3}\d{2,3})$
 ```
 
-(Plakalarda Türkçe karakterler Ç, Ğ, İ, Ö, Ş, Ü kullanılmaz.)
+(Harfler resmi settir: A B C D E F G H I J K L M N O P R S T U V Y Z; **Q, W, X yoktur** (karar 76). Türkçe karakterler Ç, Ğ, İ, Ö, Ş, Ü de kullanılmaz.)
 
 **Konuma göre karakter düzeltme:**
 
 | Rakam bölgesinde görülürse | → | Harf bölgesinde görülürse | → |
 |---|---|---|---|
-| O, D, Q | 0 | 0 | O |
+| O, D, Q | 0 | 0, Q | O |
 | I, L | 1 | 1 | I |
 | Z | 2 | 2 | Z |
 | S | 5 | 5 | S |
 | G | 6 | 6 | G |
 | B | 8 | 8 | B |
 
-Harf/rakam sınırı belirsizse olası düzeltmeler üretilir; **regex'e uyan ve toplam güveni en yüksek** aday seçilir.
+Harf bölgesinde W veya X kalırsa aday geçersizdir.
+
+Satır satır okumada (7.3a) bölgeler satırlardan bilinir. Tüm kırpma modunda harf/rakam sınırı belirsizse olası düzeltmeler üretilir; **regex'e uyan ve toplam güveni en yüksek** aday seçilir (eşitlikte daha az düzeltme, sonra alfabetik sıra).
 
 ### 7.6 Çoklu kare uzlaşması (karakter bazlı) ve plaka durumu
 
@@ -364,7 +376,8 @@ Harf/rakam sınırı belirsizse olası düzeltmeler üretilir; **regex'e uyan ve
 3. Her pozisyon için aday karakterlerin güvenleri toplanır; en yüksek toplamlı karakter kazanır.
 4. Sonuç regex ile tekrar doğrulanır.
 5. Uzlaşma güveni = pozisyonlardaki kazanan oy oranlarının ortalaması (oy oranı = kazanan karakterin güven toplamı / o pozisyondaki tüm güvenlerin toplamı).
-6. Uzlaşma güveni yalnızca okumaların birbirine uyumunu ölçer. Bu yüzden ayrıca her pozisyonda kazanan karakterin OCR güveni (onu okuyan karelerdeki güvenlerinin ortalaması) `char_conf_min` (varsayılan 0.50) veya üstü olmalıdır. Tek kareden ya da düşük güvenle okunan bir plaka böylece `READ` sayılmaz.
+6. Uzlaşma güveni yalnızca okumaların birbirine uyumunu ölçer. Bu yüzden ayrıca her pozisyonda kazanan karakterin OCR güveni (onu okuyan karelerdeki güvenlerinin ortalaması) `char_conf_min` (ön değer **0.90**, karar 73; PaddleOCR satır başına güven verdiği için pratikte satır güveni) veya üstü olmalıdır.
+7. Uzlaşma sonucunu **kendi düzeltilmiş okumasıyla aynen veren** okuma sayısı en az `min_agreeing_reads` (ön değer **2**, karar 73) olmalıdır; her kareden tek okuma sayılır. Tek kareden okunan veya farklı okumaların parçalarından oluşan bir plaka böylece `READ` sayılmaz. Eşikler F9'da yeniden seçilir.
 
 ```
 Kare 1: 34ABC12  (0.91)
@@ -375,11 +388,11 @@ Diğer 6 karakter: oy oranı 1.00
 Sonuç : 34ABC12  (uzlaşma güveni: (6 × 1.00 + 0.74) / 7 ≈ 0.96)
 ```
 
-(Örnekte basitlik için her karakterin güveni okumanın güvenine eşit alınmıştır; gerçekte OCR'ın karakter bazlı güvenleri kullanılır.)
+(Örnekte basitlik için her karakterin güveni okumanın güvenine eşit alınmıştır; gerçekte OCR'ın karakter bazlı güvenleri kullanılır.) Örnek yalnızca uzlaşma güvenini gösterir: karar 73 eşikleriyle bu plaka `READ` olmaz, çünkü örneğin ilk karakterin kazanan güveni (0.91 + 0.62 + 0.88) / 3 ≈ 0.80 < 0.90 (aynı karakteri okuyan zayıf bir kare ortalamayı düşürür).
 
 | `plate_status` | Anlamı | Davranış |
 |---|---|---|
-| `READ` | Plaka bulundu, uzlaşma başarılı, uzlaşma güveni ≥ `consensus_conf_min` ve kazanan karakterlerin **her biri** ≥ `char_conf_min` | Normal ihlal |
+| `READ` | Plaka bulundu, uzlaşma başarılı, uzlaşma güveni ≥ `consensus_conf_min`, kazanan karakterlerin **her biri** ≥ `char_conf_min` ve en az `min_agreeing_reads` okuma sonucu aynen veriyor | Normal ihlal |
 | `UNREADABLE` | Plaka kutusu bulundu ama OCR güvenli sonuca ulaşamadı | İhlal kaydedilir, **manuel inceleme** |
 | `NO_PLATE` | Penceredeki hiçbir karede plaka kutusu bulunamadı | İhlal kaydedilir, **manuel inceleme** |
 
@@ -1214,11 +1227,21 @@ decision:
 
 ocr:
   device: cpu
-  det_model: PP-OCRv6_small_det
+  det_model: PP-OCRv6_small_det   # yalnızca joint modunda
   rec_model: PP-OCRv6_small_rec
+  read_mode: lines             # lines: iki bant, yalnızca tanıma (7.3a, karar 72) | joint: tespit + tanıma + 7.4
+  line_bands: [[0.00, 0.56], [0.44, 0.96]]   # [üst, alt] kırpma yüksekliği payı
+  line_overlap_min: 0.70       # joint: dikey örtüşme / küçük kutu yüksekliği (7.4, karar 70)
+  enhance:                     # 7.3
+    min_width: 320
+    clahe_clip: 2.0
+    clahe_tile: 4
+    sharpen: 0.5
+    sharpen_sigma: 1.0
   best_n_crops: 8
   consensus_conf_min: 0.70
-  char_conf_min: 0.50          # READ için kazanan her karakterin OCR güveni alt sınırı (7.6)
+  char_conf_min: 0.90          # READ için kazanan her karakterin OCR güveni alt sınırı (7.6, karar 73; ön değer)
+  min_agreeing_reads: 2        # sonucu aynen veren okuma sayısı alt sınırı (7.6, karar 73; ön değer)
 
 evidence:
   buffer_seconds: 4
