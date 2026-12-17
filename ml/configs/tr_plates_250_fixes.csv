@@ -11,3 +11,4 @@ file_stem,action,value,reason,found_by
 35 ZN 433,exclude,,same image as 06 ZN 433 with a different text; the plate reads 06 ZN 433,first_look
 06 BG 198,fix_text,06 BGR 198,plate reads BGR at full resolution (checked by eye),random_audit
 06 DP 351,fix_text,06 DP 851,plate reads 851 at full resolution (checked by eye),random_audit
+06 AFM 986,accept_alt,06 AFN 986,third letter could be M or N at full resolution; both count as an exact match,random_audit
