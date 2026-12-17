@@ -35,6 +35,14 @@ eval:
   bootstrap: 2000
   seed: 0
 
+# Line-by-line reading of two-line plates (eval_ocr.py --lines split_fixed|split_det).
+lines:
+  det: {limit_side_len: 64, limit_type: min, thresh: 0.3, box_thresh: 0.6, unclip_ratio: 1.5}  # = OCR pipeline (paddlex OCR.yaml)
+  overlap_min: 0.7                       # line grouping (decision 70)
+  line_pad: 0.15                         # line crop grown by this share of the line height
+  fixed_bands: [[0.25, 0.64], [0.56, 1.0]]   # [top, bottom] shares of the crop height; chosen on 600 RodoSol val plates
+                                             # (top 25% skipped: RodoSol city strip; re-tune for Turkish plates)
+
 # Plate-width report (plate_width_report.py): OCR sweep x detector recall x RideSafe plate widths.
 report:
   detector_config: ml/configs/prep_v2.yaml

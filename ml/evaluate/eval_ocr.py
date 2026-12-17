@@ -36,7 +36,7 @@ sys.path.insert(0, str(REPO / "edge"))
 
 from common import fail, imread, load_config, require_file, resolve  # noqa: E402
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 ORIG = "orig"
 
 
@@ -161,6 +161,44 @@ def drop_small_lines(boxes: list, ratio: float) -> list:
     return [b for b in boxes if b.box[3] - b.box[1] >= ratio * hmax]
 
 
+def group_lines(boxes: list[tuple], overlap_min: float) -> list[list[int]]:
+    """Indices of xyxy boxes grouped into lines (decision 70): a box joins a line when its vertical
+    overlap with a box on it, over the smaller height, is >= overlap_min. Lines top to bottom."""
+    lines: list[list[int]] = []
+    for i in sorted(range(len(boxes)), key=lambda i: (boxes[i][1] + boxes[i][3]) / 2):
+        b = boxes[i]
+        for line in lines:
+            if any(min(b[3], boxes[j][3]) - max(b[1], boxes[j][1])
+                   >= overlap_min * min(b[3] - b[1], boxes[j][3] - boxes[j][1]) for j in line):
+                line.append(i)
+                break
+        else:
+            lines.append([i])
+    return lines
+
+
+def two_line_rects(boxes: list[tuple], lines: list[list[int]], pad: float, w: int, h: int) -> list[tuple] | None:
+    """Crop rectangles of the two tallest lines (top to bottom), grown by pad x line height; None if < 2 lines."""
+    if len(lines) < 2:
+        return None
+    rect = []
+    for line in lines:
+        x0 = min(boxes[i][0] for i in line); y0 = min(boxes[i][1] for i in line)
+        x1 = max(boxes[i][2] for i in line); y1 = max(boxes[i][3] for i in line)
+        rect.append((x0, y0, x1, y1))
+    rect = sorted(sorted(rect, key=lambda r: r[3] - r[1], reverse=True)[:2], key=lambda r: r[1] + r[3])
+    out = []
+    for x0, y0, x1, y1 in rect:
+        p = pad * (y1 - y0)
+        out.append((max(0, int(x0 - p)), max(0, int(y0 - p)), min(w, int(x1 + p + 1)), min(h, int(y1 + p + 1))))
+    return out
+
+
+def band_rects(bands: list, w: int, h: int) -> list[tuple]:
+    """Full-width horizontal bands given as [top, bottom] shares of the crop height."""
+    return [(0, max(0, int(t * h)), w, min(h, max(int(t * h) + 1, int(round(b * h))))) for t, b in bands]
+
+
 def group_bootstrap(groups: list[str], hits: list[float], n: int, seed: int) -> list[float]:
     """95% interval of the mean of `hits`, resampling whole groups (e.g. one plate seen in many images)."""
     by = defaultdict(list)
@@ -177,9 +215,10 @@ def group_bootstrap(groups: list[str], hits: list[float], n: int, seed: int) -> 
 
 # ---------- data ----------
 
-def rodosol_items(cfg, one_per_plate: bool, limit: int | None):
+def rodosol_items(cfg, one_per_plate: bool, limit: int | None, split: str = "test", sample: int | None = None,
+                  seed: int = 0):
     rows = [r for r in csv.DictReader(open(resolve(cfg["out_root"]) / cfg["rodosol"]["index"], encoding="utf-8"))
-            if r["type"] == "motorcycle" and r["split"] == "test"]
+            if r["type"] == "motorcycle" and r["split"] == split]
     if one_per_plate:
         seen, keep = set(), []
         for r in sorted(rows, key=lambda r: r["image"]):
@@ -187,6 +226,9 @@ def rodosol_items(cfg, one_per_plate: bool, limit: int | None):
                 seen.add(r["text"])
                 keep.append(r)
         rows = keep
+    if sample and sample < len(rows):
+        import random
+        rows = sorted(random.Random(f"rodosol-{split}-{seed}").sample(rows, sample), key=lambda r: r["image"])
     rows = rows[:limit] if limit else rows
     z = zipfile.ZipFile(require_file(resolve(cfg["raw_root"]) / cfg["rodosol"]["zip"], "RodoSol zip"))
     import cv2
@@ -221,12 +263,25 @@ def short_path(p: Path) -> str:
     return buf.value if n else str(p.resolve())
 
 
-def make_engine(ec: dict):
+def set_cache(ec: dict) -> None:
     cache = resolve(ec["cache"])
     cache.mkdir(parents=True, exist_ok=True)
     c = short_path(cache)
     os.environ.update(PADDLE_PDX_CACHE_HOME=c, HF_HOME=os.path.join(c, "hf"), MODELSCOPE_CACHE=os.path.join(c, "ms"),
                       PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK="True")
+
+
+def make_line_models(ec: dict, lc: dict):
+    """Stand-alone detection (same parameters as the OCR pipeline) and recognition models."""
+    set_cache(ec)
+    from paddleocr import TextDetection, TextRecognition
+    det = TextDetection(model_name=ec["det_model"], device=ec["device"], enable_mkldnn=bool(ec["enable_mkldnn"]), **lc["det"])
+    rec = TextRecognition(model_name=ec["rec_model"], device=ec["device"], enable_mkldnn=bool(ec["enable_mkldnn"]))
+    return det, rec
+
+
+def make_engine(ec: dict):
+    set_cache(ec)
     from paddleocr import PaddleOCR
     return PaddleOCR(text_detection_model_name=ec["det_model"], text_recognition_model_name=ec["rec_model"],
                      use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False,
@@ -253,6 +308,11 @@ def main() -> None:
     ap.add_argument("--no-sweep", action="store_true", help="only the original crop size")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--prep", default=None, choices=["none", "upscale", "enhance"], help="override eval.preprocess")
+    ap.add_argument("--lines", default="joint", choices=["joint", "split_fixed", "split_det"],
+                    help="joint: OCR pipeline on the whole crop; split_*: cut a two-line crop into line crops "
+                         "(fixed bands, or detected lines with fixed-band fallback) and run recognition only per line")
+    ap.add_argument("--rodosol-split", default="test", choices=["train", "val", "test"])
+    ap.add_argument("--sample", type=int, default=None, help="RodoSol: random plates (seeded) after --one-per-plate")
     ap.add_argument("--rectify", default="none", choices=["none", "gt", "auto"],
                     help="gt: warp from RodoSol corners (upper bound of 7.3); auto: rotate by the OCR text angle and read again")
     ap.add_argument("--pad", type=float, default=None, help="override eval.crop_pad")
@@ -274,13 +334,20 @@ def main() -> None:
 
     from app.ocr.consensus import read_crop
     from app.ocr.plate_format import normalize, text_of
-    from app.ocr.consensus import merge_lines
+    from app.ocr.consensus import merge_lines, OcrBox
 
-    engine = make_engine(cfg["engine"])
+    if args.lines != "joint" and "tr250" in args.sets:
+        fail("--lines split_* is for two-line plates: use --sets rodosol")
+    lc = cfg["lines"]
+    if args.lines == "joint":
+        engine = make_engine(cfg["engine"])
+    else:
+        det_model, rec_model = make_line_models(cfg["engine"], lc)
     t0, n = time.perf_counter(), 0
     with rows_path.open("w", encoding="utf-8") as f:
         for name in args.sets:
-            items = (rodosol_items(cfg, args.one_per_plate, args.limit) if name == "rodosol"
+            items = (rodosol_items(cfg, args.one_per_plate, args.limit, args.rodosol_split, args.sample, int(ev["seed"]))
+                     if name == "rodosol"
                      else tr250_items(cfg, args.limit))
             for it in items:
                 h, w = it["image"].shape[:2]
@@ -292,20 +359,44 @@ def main() -> None:
                     if width != ORIG and width >= crop.shape[1]:
                         continue  # never enlarge: the source plate is already smaller than this width
                     c = crop if width == ORIG else degrade(crop, width, float(ev["blur_sigma"]), int(ev["jpeg_quality"]))
+                    t_start = time.perf_counter()
                     img = preprocess(c, ev["preprocess"], ev["enhance"])
-                    all_boxes, polys = ocr_boxes(engine, img)
-                    angle = text_angle(polys)
-                    rotated = False
-                    if args.rectify == "auto" and angle is not None and abs(angle) >= float(ev["auto_min_deg"]):
-                        all_boxes, polys = ocr_boxes(engine, rotate(img, angle))
-                        rotated = True
-                    boxes = drop_small_lines(all_boxes, float(ev["rodosol_strip_ratio"])) if name == "rodosol" else all_boxes
-                    raw = text_of(normalize(merge_lines(boxes)))
-                    corr = read_crop(boxes).text if name == "tr250" else None
+                    extra = {}
+                    if args.lines != "joint":
+                        ih, iw = img.shape[:2]
+                        rects, src = band_rects(lc["fixed_bands"], iw, ih), "fixed"
+                        if args.lines == "split_det":
+                            dp = det_model.predict(img)[0]["dt_polys"]
+                            db = [(float(q[:, 0].min()), float(q[:, 1].min()), float(q[:, 0].max()), float(q[:, 1].max())) for q in dp]
+                            if db and name == "rodosol":
+                                hmax = max(b[3] - b[1] for b in db)
+                                db = [b for b in db if b[3] - b[1] >= float(ev["rodosol_strip_ratio"]) * hmax]
+                            r2 = two_line_rects(db, group_lines(db, float(lc["overlap_min"])), float(lc["line_pad"]), iw, ih)
+                            if r2:
+                                rects, src = r2, "det"
+                        outs = rec_model.predict([img[y0:y1, x0:x1] for x0, y0, x1, y1 in rects])
+                        boxes = all_boxes = [OcrBox(o["rec_text"], float(o["rec_score"]), tuple(float(v) for v in r))
+                                             for o, r in zip(outs, rects)]
+                        polys, angle, rotated = [[[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]] for r in rects], None, False
+                        raw = text_of(normalize([ch for b in boxes for ch in b.chars()]))
+                        corr = None
+                        extra = {"line_src": src}
+                    else:
+                        all_boxes, polys = ocr_boxes(engine, img)
+                        angle = text_angle(polys)
+                        rotated = False
+                        if args.rectify == "auto" and angle is not None and abs(angle) >= float(ev["auto_min_deg"]):
+                            all_boxes, polys = ocr_boxes(engine, rotate(img, angle))
+                            rotated = True
+                        boxes = drop_small_lines(all_boxes, float(ev["rodosol_strip_ratio"])) if name == "rodosol" else all_boxes
+                        raw = text_of(normalize(merge_lines(boxes)))
+                        corr = read_crop(boxes).text if name == "tr250" else None
+                    ms = (time.perf_counter() - t_start) * 1e3
                     rec = {"set": name, "id": it["id"], "group": it["group"], "layout": it["layout"],
                            "width": width, "src_width": crop.shape[1], "truths": it["truths"], "original": it["original"],
                            "raw": raw, "corrected": corr, "n_boxes": len(all_boxes), "n_kept": len(boxes),
                            "angle": None if angle is None else round(angle, 2), "rotated": rotated,
+                           "lines": args.lines, "ms": round(ms, 1), **extra,
                            "ocr": [[b.text, round(b.conf, 4), [round(v, 1) for v in b.box], q]
                                    for b, q in zip(all_boxes, polys)]}
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")

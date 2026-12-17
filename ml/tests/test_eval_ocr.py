@@ -79,3 +79,16 @@ def test_warp_rotate_angle():
     assert text_angle([]) is None
     r = rotate(img, 90)
     assert r.shape[:2] == (200, 100)
+
+
+def test_group_lines_and_rects():
+    from eval_ocr import band_rects, group_lines, two_line_rects
+    # one line split into two side-by-side boxes with a small vertical shift stays one line
+    assert group_lines([(0, 10, 40, 30), (45, 12, 90, 32)], 0.7) == [[0, 1]]
+    # tilted two-line plate: overlap 0.5 of the smaller height -> two lines, top first
+    boxes = [(10, 20, 90, 60), (30, 0, 100, 40)]
+    assert group_lines(boxes, 0.7) == [[1], [0]]
+    r = two_line_rects(boxes, group_lines(boxes, 0.7), 0.0, 120, 70)
+    assert r == [(30, 0, 101, 41), (10, 20, 91, 61)]
+    assert two_line_rects([(0, 0, 10, 10)], [[0]], 0.1, 20, 20) is None
+    assert band_rects([[0.0, 0.5], [0.5, 1.0]], 100, 40) == [(0, 0, 100, 20), (0, 20, 100, 40)]
