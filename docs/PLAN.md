@@ -224,8 +224,8 @@
 2. Saniye cinsinden karar penceresi: `window_seconds`, `min_positive_ratio`, `min_frames` (karar 57). ✅
 3. `merge_lines`: dikey örtüşme oranı ≥ `ocr.line_overlap_min` (karar 70); ardından satır satır okuma: iyileştirme, sabit bantlar, yalnızca tanıma modeli, konuma göre düzeltme (karar 72). Önce Paddle'sız saf mantık. ✅ (+ H, J: karar 73, 76)
 4. Model gerektirmeyen runtime (capture, packager, uploader, heartbeat, stream, main, sahte detektörle E2E) + gerçek FPS ve pencereye sığan kare logu, FPS yetersizse uyarı (karar 58, 64, 66). ✅
-5. OCR worker (`paddleocr` 3.7.0 + `paddlepaddle` 3.3.1 CPU; ASCII model önbelleği, `enable_mkldnn=False`).
-6. `detector.py` (v2).
+5. OCR worker (`paddleocr` 3.7.0 + `paddlepaddle` 3.3.1 CPU; ASCII model önbelleği, `enable_mkldnn=False`). ✅
+6. `detector.py` (v2). ✅
 7. **F6b** (aşağıda), sonra iki kameralı uçtan uca entegrasyon.
 
 **Sonradan eklenen kararlar (73, 74, 76; günlükte):**
@@ -416,7 +416,7 @@ PROJE.md bölüm 21'e ek olarak plan düzeyindeki riskler:
 | Ultralytics 8.4.183 Colab'da Python/torch sürümüyle uyumsuz çıkarsa | Notebook kurulumu başarısız | Notebook ilk hücrede sürümleri yazdırır; sorun olursa durulur ve sorulur |
 | Kare çıkarma disk kullanımı | Yer biter | `every_n_frames`, JPEG kalitesi; video zip'leri açılmadan zip içinden okunabilir (varsayım, F1'de denenir) |
 | Windows'ta yolda Türkçe karakter (`görüntü_isleme_proje`) | OpenCV `imread/imwrite` ve bazı araçlar Unicode yollarda sorun çıkarabilir | Görüntü okuma/yazma `np.fromfile` + `cv2.imdecode` / `imencode` ile; tüm yollar `pathlib` |
-| Paddle (F6) Windows + Python 3.11 kurulumu | OCR çalışmayabilir | CPU sürümü; sorun F6'da rapor edilir |
+| Paddle (F6) Windows + Python 3.11 kurulumu | OCR çalışmayabilir | ✅ Çözüldü (F6): CPU sürümü torch CUDA ile aynı venv ve süreçte çalışıyor; ASCII kısa yol + `enable_mkldnn: false` |
 | Dashcam ile sabit trafik kamerası farkı | Gerçek senaryoda başarı düşebilir | `rear` alt kümesi + HELMET değerlendirmesi |
 
 ---
