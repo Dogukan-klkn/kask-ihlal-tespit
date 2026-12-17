@@ -221,7 +221,7 @@
 
 **ML'den gelen ve F6'da uygulanacak kararlar (yürütme sırası, 2026-12-17):**
 1. Edge modeli v2, `imgsz` 1280 (karar 64). ✅
-2. Saniye cinsinden karar penceresi: `window_seconds`, `min_positive_ratio`, `min_frames` (karar 57).
+2. Saniye cinsinden karar penceresi: `window_seconds`, `min_positive_ratio`, `min_frames` (karar 57). ✅
 3. `merge_lines`: dikey örtüşme oranı ≥ `ocr.line_overlap_min` (karar 70); ardından satır satır okuma: iyileştirme, sabit bantlar, yalnızca tanıma modeli, konuma göre düzeltme (karar 72). Önce Paddle'sız saf mantık.
 4. Model gerektirmeyen runtime (capture, packager, uploader, heartbeat, stream, main, sahte detektörle E2E) + gerçek FPS ve pencereye sığan kare logu, FPS yetersizse uyarı (karar 58, 64, 66).
 5. OCR worker (`paddleocr` 3.7.0 + `paddlepaddle` 3.3.1 CPU; ASCII model önbelleği, `enable_mkldnn=False`).
@@ -431,7 +431,7 @@ PROJE.md bölüm 21'e ek olarak plan düzeyindeki riskler:
 - Rider → motor örtüşmesi = kesişim alanı / motor kutusu alanı ≥ `rider_motor_overlap_min`.
 - Kafa "rider üst bölgesi" = rider kutusunun üst %50'si (`head_rider_top_ratio` 0.50, karar 43).
 - `no_helmet` güven ortalaması = pozitif karelerin her birindeki en yüksek `no_helmet` güveninin ortalaması.
-- Araç sınıfı oyu, karar anındaki track geçmişinin tamamı üzerinden; görülen kare sayısı `window_frames`'ten azsa karar verilmez.
+- Araç sınıfı oyu, karar anındaki track geçmişinin tamamı üzerinden. Pencerenin dolması beklenmez; pozitif kare sayısı en az `min_frames` olmalı (karar 57).
 - `${CAM01_API_KEY}` ortam değişkeninden (veya `edge/.env`) genişletilir.
 - Compose'da Postgres kimlik bilgileri 18.4 varsayılanlarıyla (`app/app`, `traffic`), `infra/.env` üzerinden.
 - MinIO yalnızca depolama arayüzü düzeyinde; Compose'a eklenmez.
