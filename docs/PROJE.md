@@ -1194,7 +1194,7 @@ camera:
 
 model:
   detector: models/yolo26s-helmet6-v2.pt
-  imgsz: 960
+  imgsz: 1280                # v2 (karar 64)
   half: true
   det_conf: 0.25
   tracker: bytetrack.yaml
@@ -1240,20 +1240,34 @@ speed_estimation:
 
 ### 18.2 Veri hazırlama (`ml/configs/prep.yaml`)
 
+Örnek, gerçek dosyanın özetidir (v1 paketi; v2 için `ml/configs/prep_v2.yaml`). `class_maps`, `ridesafe` ve `package` bölümleri için dosyanın kendisine bakılır.
+
 ```yaml
 raw_root: datasets_raw
 out_root: ml/datasets
+classes: [motorcycle, bicycle, rider, helmet, no_helmet, plate]   # sıra = YOLO id (6.1)
 frame_sampling:
-  every_n_frames: 10        # video FPS'ine göre ~2-3 FPS hedeflenir
+  every_n_frames: 10        # RideSafe etiket adımının (5) katı olmalı; 25 FPS → 2,5 FPS
   max_long_side: 1280
   jpeg_quality: 85
   max_empty_ratio: 0.10
+  min_box_px: 2             # bu boyuttan küçük kutular (orijinal piksel) atılır
 prelabel:
   coco_model: models/pretrained/yolo26s.pt
   v1_model: models/yolo26s-helmet6-v1.pt
   conf_min: 0.50
   iou_dedup: 0.50
   review_samples: 50
+  imgsz: 1280
+  device: 0                 # GPU indeksi veya "cpu"
+  jobs:                     # iş bazlı ön-etiketleme kuralları (13.3)
+    ridesafe_bicycle:
+      model: coco_model
+      class_map: coco_pretrained_model
+      add_classes: [bicycle]
+      conf_min: 0.65                                  # iş bazlı üst yazım
+      suppress_against: {bicycle: [bicycle, motorcycle]}   # IoU > iou_dedup ise atılır
+      contain_against: {bicycle: {motorcycle: 0.60}}       # alanın ≥ %60'ı motosiklet kutusunda ise atılır
 split:
   train: 0.70
   val: 0.15
@@ -1333,6 +1347,8 @@ görüntü_isleme_proje/
 │   │   ├── prep.yaml
 │   │   └── train_detector.yaml
 │   ├── scripts/
+│   │   ├── common.py                    # ortak yardımcılar (yol, Unicode güvenli görüntü G/Ç)
+│   │   ├── make_split.py                # video bazlı bölme (ridesafe_split*.json)
 │   │   ├── convert_ridesafe.py          # CVAT video XML → YOLO + associations.json
 │   │   ├── extract_frames.py            # videolardan kare örnekleme
 │   │   ├── convert_roboflow.py          # Roboflow setleri → sınıf eşleme
@@ -1349,9 +1365,12 @@ görüntü_isleme_proje/
 │   │   ├── 02_evaluate_detector.ipynb
 │   │   ├── 03_train_plate_detector.ipynb   # opsiyonel
 │   │   └── 04_ocr_finetune.ipynb           # opsiyonel
-│   └── evaluate/
-│       ├── eval_system.py           # HELMET + RideSafe sistem seviyesi (15.2)
-│       └── eval_ocr.py              # OCR metrikleri (15.3)
+│   ├── evaluate/
+│   │   ├── eval_system.py           # HELMET + RideSafe sistem seviyesi (15.2)
+│   │   ├── eval_association.py      # edge/app/association.py ile eşleştirme ölçümü (edge/.venv)
+│   │   ├── eval_ocr.py              # OCR metrikleri (15.3)
+│   │   └── ...                      # diğer analiz/simülasyon script'leri (docs/reports)
+│   └── tests/                       # pytest
 ├── models/                          # (git dışı) Drive'dan indirilen ağırlıklar
 │   ├── pretrained/                  # yolo26n.pt, yolo26s.pt
 │   └── README.md                    # model adı, veri sürümü, metrikler
@@ -1527,6 +1546,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 74 | İhlalin kesinleşmesi | Yalnızca `UNREADABLE`/`NO_PLATE` manuel inceleme (FR-14); `READ` doğrudan normal ihlal | **Hiçbir ihlal görevli onayı olmadan kesinleşmez.** `READ` = OCR önerisi: görevli plaka kırpmasına bakıp onaylar veya düzeltir. OCR'ın güvenli sonuca ulaşmadığı durumda (kullanıcının "PENDING" dediği) plakayı görevli kendisi girer. Gerekçe: en sıkı kuralda bile yanlış plaka sıfır değil; masum birine ceza en kötü hata. Backend/frontend inceleme akışını, istatistikleri ve plaka aramayı etkiler; 7.6, 9, 10, 11, 12 ve FR-14/26/33 DEV ile koordineli güncellenecek (SHARED_STATE). Kullanıcı kararı. [ML] |
 | 75 | OCR tanıma modeli ince ayarı (7.7) | Opsiyonel | **Yapılacak (Colab).** Ana veri gerçek RodoSol satırları (eğitim bölmesi; motosiklet iki satırı + otomobil tek satırı; otomobil katkısı ayrı deneyle), sentetik Türk satırları Türk karakter düzenini öğretmek için destek. Sentetik üreteç gerçekçi bozulmalarla kısa sürede zorlaştırılır. Önce kısa deneme koşusuyla süre ölçülür. Hazır büyük modeller yardımcı olmadı (karar 72). Kullanıcı kararı. [ML] |
 | 76 | Plaka harf seti (7.5) | `[A-Z]` | **Resmi Türk seti:** A B C D E F G H I J K L M N O P R S T U V Y Z (Q, W, X yok; yönetmelik Ek karakter çizimi). Regex harf sınıfı `[A-PR-VYZ]`; konuma göre düzeltmede harf bölgesinde Q → O. TR250'de doğru okumalar değişmedi, her boyutta ~1 yanlış plaka `READ`'den çıktı (orijinal: yanlış 19 → 18). DEV uygular. Kullanıcı kararı. [ML] |
+| 77 | Doküman tutarlılığı (18.1, 18.2, 19) | 18.1'de `imgsz` 960; 18.2 `prep.yaml` örneği eski; 19'da bazı ML dosyaları yok | 18.1 `imgsz` **1280** (karar 64 ile; `edge/config` iki kamerada da 1280); 18.2 örneği gerçek dosyaya göre (`classes`, `min_box_px`, `prelabel.imgsz/device`, `jobs`); 19'a `common.py`, `make_split.py`, `eval_association.py`, `ml/tests/` eklendi | Karar değişikliği yok; ML'nin 2026-12-11 tutarlılık mesajı [DEV] |
 
 ---
 

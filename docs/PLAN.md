@@ -34,7 +34,7 @@
 | ✅ **F4** | DEV | Backend ihlal akışı | Hayır | Ingest, Violations, Evidence, Search, Stats, Realtime, Retention |
 | ✅ **F5** | DEV | Frontend dashboard | Hayır | Tüm sayfalar, Socket.IO bildirimleri; backend + frontend Compose'a eklendi |
 | **M1** | ML | v1 model analizi | v1 run çıktıları (Drive) | Boyuta göre recall, karışıklık matrisi, eğitim eğrisi özeti; v2 ayar önerileri; v1 ağırlığının laptop'a indirilmesi |
-| **F6** | DEV | Edge çalışma zamanı + uçtan uca entegrasyon | Sahte detektör; uçtan uca test için **onaylı model**¹ | Capture, detector, OCR worker, packager, uploader + outbox, MJPEG, heartbeat |
+| **F6** (+ F6b) | DEV | Edge çalışma zamanı + uçtan uca entegrasyon; F6b: insan onaylı inceleme akışı | Sahte detektör; uçtan uca test için **onaylı model**¹ | Capture, detector, OCR worker, packager, uploader + outbox, MJPEG, heartbeat |
 | **F7** | ML (veri, eğitim) + DEV (edge config) | Veri v2 + ana model (v2) | **v1 modeli (K1)** | RideSafe videoset1+2 (10 dk korumalı bölme), COCO bisikletleri, `helmet6_v2` (karar 59–63); kullanıcı v2'yi Colab'da eğitir; DEV `edge/config`'i v2'ye çevirir |
 | **F8** | ML | Plaka / OCR verisi ve değerlendirmesi | Ham veri | RodoSol dönüşümü, sentetik TR plaka, `eval_ocr.py` |
 | **F9** | ML (ölçüm, rapor) + DEV (çalıştırma, performans altyapısı) | Sistem seviyesi değerlendirme ve performans | **v2 modeli** + F6 | HELMET dönüşümü, `eval_system.py`, ablasyon, FPS/gecikme |
@@ -218,6 +218,22 @@
 - Post-event toplama (6.7), heartbeat + saatlik sayaçlar, `stream.py` (MJPEG), `main.py` (kamera başına süreç), `config/cam01.yaml`, `cam02.yaml`.
 - Testler: packager (hash), uploader/outbox (sahte HTTP sunucusu), fake detektörle uçtan uca pipeline.
 - Entegrasyon: MediaMTX + ffmpeg → edge → backend → Socket.IO → frontend; iki kamera.
+
+**ML'den gelen ve F6'da uygulanacak kararlar (yürütme sırası, 2026-12-17):**
+1. Edge modeli v2, `imgsz` 1280 (karar 64). ✅
+2. Saniye cinsinden karar penceresi: `window_seconds`, `min_positive_ratio`, `min_frames` (karar 57).
+3. `merge_lines`: dikey örtüşme oranı ≥ `ocr.line_overlap_min` (karar 70); ardından satır satır okuma: iyileştirme, sabit bantlar, yalnızca tanıma modeli, konuma göre düzeltme (karar 72). Önce Paddle'sız saf mantık.
+4. Model gerektirmeyen runtime (capture, packager, uploader, heartbeat, stream, main, sahte detektörle E2E) + gerçek FPS ve pencereye sığan kare logu, FPS yetersizse uyarı (karar 58, 64, 66).
+5. OCR worker (`paddleocr` 3.7.0 + `paddlepaddle` 3.3.1 CPU; ASCII model önbelleği, `enable_mkldnn=False`).
+6. `detector.py` (v2).
+7. **F6b** (aşağıda), sonra iki kameralı uçtan uca entegrasyon.
+
+**Karar günlüğüne yazılmasını bekleyenler (kullanıcı ML'ye bildirdi; uygulama yalnızca günlüğe girdikten sonra):**
+- **H — READ kuralı:** en az 2 okuma aynı sonucu vermeli ve satır güveni ≥ 0,90; değilse `PENDING`. Eşikler ön değer, F9'da yeniden seçilir. → `consensus` + `ocr.*` config (adım 3'e eklenir).
+- **J — Harf seti:** `PLATE_RE` ve konuma göre düzeltme resmi Türk setine daraltılır (Q, W, X yok). → `plate_format` (adım 3'e eklenir).
+- **I — İnsan onayı:** hiçbir ihlal görevli onayı olmadan kesinleşmez; `READ` = OCR önerisi (görevli plaka kırpmasına bakıp onaylar/düzeltir), `PENDING` = görevli plakayı kendisi girer. → **F6b**.
+
+**F6b — İnceleme akışı (insan onayı) · Sahip: DEV.** Backend (ihlal/plaka durumu, onay–düzeltme uç noktaları, audit, RBAC, istatistik ve arama yalnızca onaylı plakaya göre) ve frontend (inceleme kuyruğu, plaka kırpmasıyla onay/düzeltme ekranı). Edge tarafı değişmez; edge yalnızca öneri gönderir. **Yeri:** F6'nın 6. adımından sonra, iki kameralı entegrasyondan önce; böylece uçtan uca test ve F9 ölçümü bir kez, son akışla yapılır. Karar ve ML'nin ayrıntılı mesajı o noktada gelmemişse entegrasyon önce yapılır, F6b sonrasında uçtan uca test tekrarlanır.
 
 **Kabul kriterleri**
 - Backend kapalıyken paket `outbox/`'ta bekler, açılınca gönderilir, kopya kayıt oluşmaz.
@@ -409,15 +425,11 @@ PROJE.md bölüm 21'e ek olarak plan düzeyindeki riskler:
 
 **Karara bağlananlar (2026-12-07):** S1 Python 3.11 · S2 `head_count_conf` + `no_helmet_mean_conf_min` · S3 HELMET yalnızca part 4 · S4 önce düzeltme sonra uzlaşma, 7.6 örneği yenilendi · S5 veri hazırlama öne alındı · S6 `ultralytics==8.4.183` · S7 v1 için videoset1 yeterli. Hepsi PROJE.md bölüm 22'de (35–40).
 
-**Açık soru**
-
-| # | Soru | Önerim |
-|---|---|---|
-| **S8** | PROJE.md 8.3'teki `manifest.json` örneğinde hâlâ eski okuma (`34A8C12`) ve `consensus_conf: 0.93` var. "Başka değişiklik yapma" talimatı gereği bunu düzeltmedim. 7.6 ile tutarlı olması için `reads` içindeki okuma `34ARC12` ve `consensus_conf` 0.96 yapılsın mı? | Evet, 7.6 ile aynı örneğe çekilsin |
+**Açık soru:** yok. S8 (8.3 manifest örneği) karar 39 ile kapandı: örnek `34ARC12` / 0.96'ya çekildi.
 
 **Küçük teknik varsayımlar (sorulmadan uygulanacak, ilgili faz raporunda listelenecek):**
 - Rider → motor örtüşmesi = kesişim alanı / motor kutusu alanı ≥ `rider_motor_overlap_min`.
-- Kafa "rider üst bölgesi" = rider kutusunun üst %40'ı (config'e parametre olarak eklenir).
+- Kafa "rider üst bölgesi" = rider kutusunun üst %50'si (`head_rider_top_ratio` 0.50, karar 43).
 - `no_helmet` güven ortalaması = pozitif karelerin her birindeki en yüksek `no_helmet` güveninin ortalaması.
 - Araç sınıfı oyu, karar anındaki track geçmişinin tamamı üzerinden; görülen kare sayısı `window_frames`'ten azsa karar verilmez.
 - `${CAM01_API_KEY}` ortam değişkeninden (veya `edge/.env`) genişletilir.

@@ -8,7 +8,7 @@ camera:
 
 model:
   detector: models/yolo26s-helmet6-v2.pt
-  imgsz: 960
+  imgsz: 1280                     # v2 model (decision 64)
   half: true
   det_conf: 0.25
   tracker: bytetrack.yaml
