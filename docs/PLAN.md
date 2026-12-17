@@ -267,6 +267,7 @@
 - `ml/evaluate/eval_system.py`: ihlal P/R, yanlış alarm oranı, kişi/kasksız sayısı doğruluğu; RideSafe test videoları için `associations.json`.
 - Ablasyon (tek kare vs. W/K), performans (FPS, tespit/OCR süreleri, gecikme, `imgsz` 640/960).
 - **`rider_motor_overlap_min` seçimi:** gerçek dedektör çıktısıyla 0.05 / 0.15 / 0.30 karşılaştırılır (kafa → motor doğruluğu ve ihlal P/R), son değer kullanıcıyla birlikte seçilir. Etiket kutularıyla yapılan ilk ölçüm: [docs/reports/association_eval_ridesafe_val.md](reports/association_eval_ridesafe_val.md) (0.30'da %92,3, 0.05'te %93,7).
+- **`decision.*` seçimi (karar 66):** seçenekler edge'in gerçek FPS'inde ölçülür ve **önce yanlış alarm, sonra recall** açısından sunulur (masum birine ceza kesilmesi kaçan ihlalden daha kötü); değeri kullanıcı seçer. F9 bir model eksiği gösterirse hedefli v3 o zaman değerlendirilir (karar 65).
 - **Park halindeki motosikletler:** hareketsiz motosikletlerde sahte ihlal oranı ölçülür. Yanında duran yayaların kafaları veya kafa düzeyindeki yedek kuralla (karar 45) atanan kafalar ihlal üretiyor mu? Sorun çıkarsa çözüm seçenekleri (örn. "hareket eden track" şartı) kullanıcıya sunulur; kendiliğinden kural eklenmez.
 
 **Kabul kriterleri:** 15.2 ve 15.4 tabloları `reports/`'a yazılır; NFR-01 ölçülür.
