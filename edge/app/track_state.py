@@ -1,14 +1,31 @@
-"""Per-vehicle track history: class votes (6.4) and the sliding window of head counts (6.5).
+"""Per-vehicle track history: class votes (6.4) and the time window of head counts (6.5).
 
-The window holds the last W frames in which the track was *seen*, so frames where the
-vehicle is hidden or missed do not break the decision (frame-drop tolerance).
+The window holds the frames in which the track was *seen* during the last window_seconds
+(t_now - t < window_seconds, decision 57). Frames where the vehicle is hidden or missed are
+simply absent: they shrink the window instead of resetting it.
 """
 from __future__ import annotations
 
+import math
 from collections import Counter, deque
 from dataclasses import dataclass, field
 
 from .association import Detection, VehicleGroup
+
+# Float tolerance for timestamp comparisons (0.45 s at 15 FPS must hold exactly 7 frames).
+TIME_EPS = 1e-9
+
+
+def in_window(t_now: float, t: float, window_seconds: float) -> bool:
+    """A frame at time t belongs to the window ending at t_now; the boundary is excluded."""
+    return t_now - t < window_seconds - TIME_EPS
+
+
+def frames_fitting_window(window_seconds: float, fps: float) -> int:
+    """Frames a track seen in every frame at a steady fps has in its window."""
+    if fps <= 0:
+        return 0
+    return math.ceil(window_seconds * fps - TIME_EPS)
 
 
 @dataclass(frozen=True)
@@ -39,7 +56,7 @@ class FrameObservation:
 @dataclass
 class TrackState:
     track_id: int
-    window_frames: int
+    window_seconds: float
     first_frame: int
     last_frame: int
     last_timestamp: float
@@ -49,7 +66,7 @@ class TrackState:
     window: deque[FrameObservation] = field(init=False)
 
     def __post_init__(self) -> None:
-        self.window = deque(maxlen=self.window_frames)
+        self.window = deque()
 
     @property
     def frames_seen(self) -> int:
@@ -57,6 +74,8 @@ class TrackState:
 
     def add(self, obs: FrameObservation) -> None:
         self.window.append(obs)
+        while not in_window(obs.timestamp, self.window[0].timestamp, self.window_seconds):
+            self.window.popleft()
         self.class_votes[obs.vehicle.cls] += 1
         self.last_frame = obs.frame_idx
         self.last_timestamp = obs.timestamp
@@ -78,8 +97,8 @@ class TrackState:
 class TrackRegistry:
     """Track states of one camera, updated once per processed frame."""
 
-    def __init__(self, window_frames: int, head_count_conf: float) -> None:
-        self.window_frames = window_frames
+    def __init__(self, window_seconds: float, head_count_conf: float) -> None:
+        self.window_seconds = window_seconds
         self.head_count_conf = head_count_conf
         self.tracks: dict[int, TrackState] = {}
 
@@ -89,7 +108,7 @@ class TrackRegistry:
         for tid, g in groups.items():
             state = self.tracks.get(tid)
             if state is None:
-                state = TrackState(track_id=tid, window_frames=self.window_frames,
+                state = TrackState(track_id=tid, window_seconds=self.window_seconds,
                                    first_frame=frame_idx, last_frame=frame_idx,
                                    last_timestamp=timestamp)
                 self.tracks[tid] = state

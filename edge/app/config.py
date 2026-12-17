@@ -50,21 +50,16 @@ class AssociationConfig(_Section):
 
 
 class DecisionConfig(_Section):
-    window_frames: int = Field(gt=0)
-    min_positive_frames: int = Field(gt=0)
+    # Decision window in seconds (PROJE.md 6.5, decision 57): the frames in which the track was
+    # seen during the last window_seconds; independent of the frame rate.
+    window_seconds: float = Field(gt=0)
+    min_positive_ratio: float = Ratio
+    min_frames: int = Field(gt=0)
     # None means "same as model.det_conf" (PROJE.md 6.5); filled in by EdgeConfig.
     head_count_conf: float | None = Field(default=None, ge=0.0, le=1.0)
     no_helmet_mean_conf_min: float = Conf
     # Above 0.5 so that motorcycle and bicycle can never both win the vote.
     vehicle_class_ratio: float = Field(gt=0.5, le=1.0)
-
-    @model_validator(mode="after")
-    def _k_within_window(self) -> "DecisionConfig":
-        if self.min_positive_frames > self.window_frames:
-            raise ValueError(
-                f"min_positive_frames ({self.min_positive_frames}) must not exceed "
-                f"window_frames ({self.window_frames})")
-        return self
 
 
 class OcrConfig(_Section):

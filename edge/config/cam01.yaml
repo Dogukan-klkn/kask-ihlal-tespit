@@ -19,8 +19,9 @@ association:
   head_rider_top_ratio: 0.50      # head centre must lie in this top share of the rider box (6.3 rule 2)
 
 decision:
-  window_frames: 7                # W
-  min_positive_frames: 5          # K
+  window_seconds: 0.45            # seconds; interim value, final choice in F9 (decisions 57, 66)
+  min_positive_ratio: 0.70        # positive frames >= max(min_frames, ceil(ratio * frames in window))
+  min_frames: 5                   # never decide on fewer positive frames than this
   head_count_conf: 0.25           # head counting threshold (rider_count, no_helmet_count); default = det_conf
   no_helmet_mean_conf_min: 0.60   # mean no_helmet confidence over the positive frames
   vehicle_class_ratio: 0.70

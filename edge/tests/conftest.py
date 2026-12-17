@@ -46,7 +46,7 @@ class Pipeline:
 
     def __init__(self, cfg: EdgeConfig) -> None:
         self.cfg = cfg
-        self.registry = TrackRegistry(cfg.decision.window_frames, cfg.decision.head_count_conf)
+        self.registry = TrackRegistry(cfg.decision.window_seconds, cfg.decision.head_count_conf)
         self.rule = HelmetRule(cfg.decision)
         self.results = []
         self.frame_idx = 0

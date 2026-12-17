@@ -1,17 +1,20 @@
-"""Helmet violation: sliding-window decision on a motorcycle track (PROJE.md 6.4-6.6).
+"""Helmet violation: time-window decision on a motorcycle track (PROJE.md 6.4-6.6, decision 57).
 
-HELMET_VIOLATION when, over the last W frames in which the track was seen,
-  * at least K frames have >= 1 no_helmet head counted with conf >= head_count_conf,
+HELMET_VIOLATION when, over the n frames in which the track was seen during the last
+window_seconds (the window does not have to be full),
+  * at least max(min_frames, ceil(min_positive_ratio * n)) frames have >= 1 no_helmet head
+    counted with conf >= head_count_conf,
   * the mean no_helmet confidence over those frames is >= no_helmet_mean_conf_min,
   * the whole-track class vote says motorcycle (bicycles and undecided tracks never violate).
 Produced once per track.
 """
 from __future__ import annotations
 
+import math
 from collections import Counter
 
 from ..config import DecisionConfig
-from ..track_state import FrameObservation, TrackState
+from ..track_state import TIME_EPS, FrameObservation, TrackState, frames_fitting_window
 from .base import FrameContext, RuleResult, ViolationRule
 
 
@@ -19,6 +22,18 @@ def violator_count(positive: list[FrameObservation]) -> int:
     """Mode of no_helmet counts over the positive frames; ties go to the larger count."""
     counts = Counter(o.no_helmet_count for o in positive)
     return max(counts, key=lambda c: (counts[c], c))
+
+
+def required_positive_frames(cfg: DecisionConfig, n: int) -> int:
+    return max(cfg.min_frames, math.ceil(cfg.min_positive_ratio * n - TIME_EPS))
+
+
+def window_can_fire(cfg: DecisionConfig, fps: float) -> bool:
+    """False when, at this processing rate, the window can never hold min_frames frames.
+
+    The runtime logs a warning in that case: the rule would silently never trigger.
+    """
+    return frames_fitting_window(cfg.window_seconds, fps) >= cfg.min_frames
 
 
 class HelmetRule(ViolationRule):
@@ -34,7 +49,8 @@ class HelmetRule(ViolationRule):
             return None
         window = list(track_state.window)
         positive = [o for o in window if o.no_helmet_count >= 1]
-        if len(positive) < self.cfg.min_positive_frames:
+        required = required_positive_frames(self.cfg, len(window))
+        if len(positive) < required:
             return None
         # Each positive frame contributes its most confident counted no_helmet head.
         mean_conf = sum(o.no_helmet_max_conf for o in positive) / len(positive)
@@ -66,6 +82,7 @@ class HelmetRule(ViolationRule):
                     for h in evidence.heads
                 ],
                 "decision": {"window": len(window), "positive_frames": len(positive),
+                             "required": required, "window_seconds": self.cfg.window_seconds,
                              "mean_conf": round(mean_conf, 4)},
             },
         )

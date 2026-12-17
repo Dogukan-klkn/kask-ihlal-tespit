@@ -17,7 +17,9 @@ def test_shipped_configs_load(name, cam_id):
     assert cfg.camera.id == cam_id
     assert cfg.camera.api_key.startswith("test-key-")
     # 18.1 values, including the parameters added by decisions 38, 43 and 44.
-    assert cfg.decision.window_frames == 7 and cfg.decision.min_positive_frames == 5
+    assert cfg.decision.window_seconds == 0.45 and cfg.decision.min_positive_ratio == 0.70
+    assert cfg.decision.min_frames == 5
+    assert cfg.model.detector.endswith("yolo26s-helmet6-v2.pt") and cfg.model.imgsz == 1280
     assert cfg.decision.head_count_conf == 0.25
     assert cfg.decision.no_helmet_mean_conf_min == 0.60
     assert cfg.association.head_rider_top_ratio == 0.50
@@ -65,7 +67,11 @@ def test_root_must_be_mapping():
 
 
 @pytest.mark.parametrize("section,key,value", [
-    ("decision", "min_positive_frames", 8),        # K > W
+    ("decision", "window_seconds", 0),
+    ("decision", "min_positive_ratio", 0.0),
+    ("decision", "min_positive_ratio", 1.2),
+    ("decision", "min_frames", 0),
+    ("decision", "window_frames", 7),               # old key (decision 57) is rejected
     ("decision", "vehicle_class_ratio", 0.5),       # both classes could win
     ("decision", "no_helmet_mean_conf_min", 1.5),
     ("association", "head_rider_top_ratio", 0.0),
