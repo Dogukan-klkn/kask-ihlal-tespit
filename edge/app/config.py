@@ -85,6 +85,9 @@ class OcrConfig(_Section):
     device: str = Field(min_length=1)
     det_model: str = Field(min_length=1)
     rec_model: str = Field(min_length=1)
+    rec_model_dir: str | None = None    # exported fine-tuned recognition model (decision 75); None = stock model
+    model_cache_dir: str = Field(min_length=1)  # PaddleOCR model downloads (opened via an ASCII short path)
+    enable_mkldnn: bool                 # False: paddlepaddle 3.3.1 + oneDNN fails on PP-OCRv6 (ML note)
     # lines: two fixed bands read by the recognition model only (decision 72);
     # joint: detection + recognition on the whole crop, then line merge (7.4).
     read_mode: Literal["lines", "joint"]

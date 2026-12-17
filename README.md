@@ -9,7 +9,7 @@ Trafik kamerası görüntüsünde motosikletleri ve üzerindeki tüm kişileri t
 
 | Klasör | İçerik | Çalıştığı yer |
 |---|---|---|
-| `edge/` | Python 3.11 + FastAPI edge servisi: YOLO26 tespit + ByteTrack, karar, OCR, kanıt, MJPEG | Dizüstü (host, GPU) |
+| `edge/` | Python 3.11 edge servisi: YOLO26 tespit + ByteTrack, karar, PaddleOCR (CPU), kanıt paketi + outbox, MJPEG | Dizüstü (host, GPU) |
 | `backend/` | NestJS + Prisma + Socket.IO API | Docker |
 | `frontend/` | React + Vite + TypeScript dashboard | Docker / dev sunucusu |
 | `ml/` | Veri hazırlama script'leri, Colab notebook'ları, değerlendirme | Dizüstü (hazırlama), Google Colab (eğitim) |
@@ -97,9 +97,24 @@ npm test                        # birim testleri (Vitest)
 npm run build                   # dist/ (Docker imajı nginx ile sunar)
 ```
 
-### 6. Edge ve ML
+### 6. Edge (kamera başına bir süreç)
 
-Edge çalışma zamanının adımları F6'da eklenecektir (bkz. [docs/PLAN.md](docs/PLAN.md)).
+```powershell
+py -3.11 -m venv edge\.venv
+edge\.venv\Scripts\python -m pip install -r edge\requirements-dev.txt   # torch (CUDA), ultralytics, PaddleOCR (CPU), OpenCV
+copy edge\.env.example edge\.env      # CAM01_API_KEY / CAM02_API_KEY: panelde kamera oluşturulurken bir kez gösterilir
+cd edge
+.venv\Scripts\python -m app.main --config config/cam01.yaml
+.venv\Scripts\python -m pytest       # birim + sahte detektörle uçtan uca testler
+```
+
+- Model: `models/yolo26s-helmet6-v2.pt` + `.json` (config `model.detector`; sınıf sırası ve `imgsz` açılışta `.json`'a göre doğrulanır).
+- Canlı görüntü: `http://localhost:8001/stream/CAM-01.mjpg` (CAM-02: 8002). Panelde kameranın `streamUrl` alanına bu adres yazılır.
+- Kanıt paketleri `edge/evidence_tmp/` altında hazırlanır, `edge/outbox/` üzerinden backend'e gönderilir; backend erişilemezse outbox'ta bekler. Reddedilen paketler `edge/outbox_rejected/`'a taşınır. İhlal yokken diske görüntü yazılmaz.
+- `clip.mp4` için `ffmpeg` PATH'te olmalı (veya `evidence.ffmpeg` tam yol). OCR modelleri ilk açılışta `edge/ocr_cache/`'e iner.
+- Pytest geçici dosyaları `edge/.test-tmp/` altına yazılır; gerçek PaddleOCR testi için `EDGE_PADDLE_TEST=1`.
+
+### 7. ML
 
 Colab notebook'ları (`ml/notebooks/*.ipynb`) elle düzenlenmez: hücreleri `ml/notebooks/build_notebooks.py` içinde değiştirip `python ml/notebooks/build_notebooks.py` ile yeniden üretin.
 

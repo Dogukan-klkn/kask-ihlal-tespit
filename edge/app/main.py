@@ -137,7 +137,7 @@ def build(cfg: EdgeConfig) -> CameraService:  # pragma: no cover - needs the mod
     from .ocr.worker import PaddlePlateReader
 
     detector = YoloDetector(cfg.model, resolve(cfg.model.detector, REPO_ROOT))
-    reader = PaddlePlateReader(cfg.ocr)
+    reader = PaddlePlateReader(cfg.ocr, resolve(cfg.ocr.model_cache_dir, EDGE_ROOT))
     return CameraService(cfg, detector, reader, {"detector": Path(cfg.model.detector).stem, "ocr": cfg.ocr.rec_model})
 
 

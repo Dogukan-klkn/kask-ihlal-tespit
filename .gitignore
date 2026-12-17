@@ -15,6 +15,7 @@ edge/outbox/
 edge/outbox_rejected/
 edge/state/
 edge/.test-tmp/
+edge/ocr_cache/
 backend/storage/
 
 # --- Secrets ---

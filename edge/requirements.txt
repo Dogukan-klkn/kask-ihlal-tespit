@@ -1,8 +1,20 @@
-# Edge service dependencies (Python 3.11). Pinned; F6 adds the runtime stack
-# (torch, ultralytics==8.4.183, paddleocr) when it is installed and verified. ffmpeg (clip.mp4) is
-# an external program, configured in evidence.ffmpeg.
+# Edge service dependencies (Python 3.11), pinned. Setup:
+#   py -3.11 -m venv edge/.venv
+#   edge/.venv/Scripts/python -m pip install -r edge/requirements-dev.txt
+# CUDA builds of torch come from the PyTorch index (same as ml/requirements.txt).
+--extra-index-url https://download.pytorch.org/whl/cu124
+
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+ultralytics==8.4.183           # same version as ml/ and the Colab notebooks (decision 40)
+paddlepaddle==3.3.1            # CPU build (PROJE.md 7.7), same as the F8 OCR measurements
+paddleocr==3.7.0
+# paddlex pins opencv-contrib-python 4.10.0.84; opencv-python is kept at the same version so that
+# both packages install the same cv2 module (ML's OCR environment uses 4.10 as well).
+opencv-python==4.10.0.84
+opencv-contrib-python==4.10.0.84
+numpy==2.3.5                   # highest version accepted by paddlex 3.7.2
+PyYAML==6.0.2                  # paddlex pin
 pydantic==2.14.4
-PyYAML==6.0.4
-numpy==2.4.6
-opencv-python==5.1.0.95   # same as ml/.venv
 requests==2.34.2
+# ffmpeg (clip.mp4) is an external program, configured in evidence.ffmpeg.

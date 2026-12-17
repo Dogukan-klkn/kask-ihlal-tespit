@@ -33,6 +33,9 @@ ocr:
   device: cpu
   det_model: PP-OCRv6_small_det
   rec_model: PP-OCRv6_small_rec
+  rec_model_dir: null            # fine-tuned recognition model (decision 75); null = stock model
+  model_cache_dir: ocr_cache/     # model downloads, opened through the ASCII short path (non-ASCII project path)
+  enable_mkldnn: false            # paddlepaddle 3.3.1 + oneDNN fails on PP-OCRv6
   read_mode: lines                # lines: two bands, recognition only (decision 72) | joint: det + rec + line merge
   line_bands: [[0.00, 0.56], [0.44, 0.96]]   # [top, bottom] shares of the crop height (official TR layout)
   line_overlap_min: 0.70          # joint mode: same line if vertical overlap / smaller height >= this (decision 70)
