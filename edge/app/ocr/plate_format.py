@@ -2,6 +2,10 @@
 
 A reading is a sequence of (character, confidence) pairs so that corrections keep each
 character's OCR confidence for the multi-frame consensus (7.6).
+
+Letters are the official Turkish set without Q, W and X (decision 76). With line-by-line
+reading (decision 72) the zones are known from the line split: province code and letters on
+the upper line, digits on the lower line, so no length guessing is needed.
 """
 from __future__ import annotations
 
@@ -10,14 +14,18 @@ from dataclasses import dataclass
 
 Chars = list[tuple[str, float]]
 
-PLATE_RE = re.compile(r"^(0[1-9]|[1-7][0-9]|80|81)([A-Z]\d{4,5}|[A-Z]{2}\d{3,4}|[A-Z]{3}\d{2,3})$")
+# Official plate letters (regulation annex character sheet): no Q, W, X.
+PLATE_LETTERS = "ABCDEFGHIJKLMNOPRSTUVYZ"
+_L = "[A-PR-VYZ]"
+PLATE_RE = re.compile(rf"^(0[1-9]|[1-7][0-9]|80|81)({_L}\d{{4,5}}|{_L}{{2}}\d{{3,4}}|{_L}{{3}}\d{{2,3}})$")
 
 # Letter count -> allowed digit counts after the letters (7.5 table).
 LAYOUTS: dict[int, tuple[int, ...]] = {1: (4, 5), 2: (3, 4), 3: (2, 3)}
 PROVINCE_LEN = 2
 
 TO_DIGIT = {"O": "0", "D": "0", "Q": "0", "I": "1", "L": "1", "Z": "2", "S": "5", "G": "6", "B": "8"}
-TO_LETTER = {"0": "O", "1": "I", "2": "Z", "5": "S", "6": "G", "8": "B"}
+TO_LETTER = {"0": "O", "1": "I", "2": "Z", "5": "S", "6": "G", "8": "B",
+             "Q": "O"}  # Q is not a plate letter; W and X have no look-alike and stay invalid
 
 # Turkish letters are not used on plates; OCR may still emit them for their Latin look-alikes.
 _TURKISH = str.maketrans({"Ç": "C", "Ğ": "G", "İ": "I", "Ö": "O", "Ş": "S", "Ü": "U",
@@ -68,7 +76,7 @@ def _fit(chars: Chars, zones: str) -> Candidate | None:
     corrections, score = 0, 0.0
     for (c, conf), zone in zip(chars, zones):
         want_digit = zone == "D"
-        if c.isdigit() == want_digit:
+        if (c.isdigit() if want_digit else c in PLATE_LETTERS):
             fixed.append((c, conf))
             score += conf
             continue
@@ -79,6 +87,18 @@ def _fit(chars: Chars, zones: str) -> Candidate | None:
         corrections += 1
     cand = Candidate(tuple(fixed), corrections, score)
     return cand if is_valid(cand.text) else None
+
+
+def correct_lines(upper: Chars, lower: Chars) -> Candidate | None:
+    """Position correction when the line split is known (decision 72).
+
+    Upper line: 2-digit province code, then letters; lower line: digits only. The joined
+    text must still match PLATE_RE (letter/digit counts, province range).
+    """
+    if len(upper) <= PROVINCE_LEN or not lower:
+        return None
+    zones = "D" * PROVINCE_LEN + "L" * (len(upper) - PROVINCE_LEN) + "D" * len(lower)
+    return _fit(list(upper) + list(lower), zones)
 
 
 def candidates(chars: Chars) -> list[Candidate]:

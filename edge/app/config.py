@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -62,13 +62,38 @@ class DecisionConfig(_Section):
     vehicle_class_ratio: float = Field(gt=0.5, le=1.0)
 
 
+class EnhanceConfig(_Section):
+    """Crop enhancement before OCR (PROJE.md 7.3, decision 72)."""
+    min_width: int = Field(gt=0)        # narrower crops are upscaled (cubic) to this width
+    clahe_clip: float = Field(gt=0)
+    clahe_tile: int = Field(gt=0)       # CLAHE tile grid is clahe_tile x clahe_tile
+    sharpen: float = Field(ge=0)        # unsharp-mask amount; 0 disables sharpening
+    sharpen_sigma: float = Field(gt=0)  # Gaussian sigma of the unsharp mask
+
+
 class OcrConfig(_Section):
     device: str = Field(min_length=1)
     det_model: str = Field(min_length=1)
     rec_model: str = Field(min_length=1)
+    # lines: two fixed bands read by the recognition model only (decision 72);
+    # joint: detection + recognition on the whole crop, then line merge (7.4).
+    read_mode: Literal["lines", "joint"]
+    line_bands: list[tuple[float, float]] = Field(min_length=2, max_length=2)  # [top, bottom] height shares
+    line_overlap_min: float = Ratio     # joint mode: vertical overlap / smaller box height (decision 70)
+    enhance: EnhanceConfig
     best_n_crops: int = Field(gt=0)
     consensus_conf_min: float = Conf
     char_conf_min: float = Conf
+    min_agreeing_reads: int = Field(gt=0)  # reads whose own text equals the consensus (decision 73)
+
+    @model_validator(mode="after")
+    def _bands_are_ordered(self) -> "OcrConfig":
+        for top, bottom in self.line_bands:
+            if not 0.0 <= top < bottom <= 1.0:
+                raise ValueError(f"line band [{top}, {bottom}] must satisfy 0 <= top < bottom <= 1")
+        if self.line_bands[0][0] > self.line_bands[1][0]:
+            raise ValueError("line_bands must list the upper line first")
+        return self
 
 
 class EvidenceConfig(_Section):

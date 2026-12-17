@@ -23,7 +23,11 @@ def test_shipped_configs_load(name, cam_id):
     assert cfg.decision.head_count_conf == 0.25
     assert cfg.decision.no_helmet_mean_conf_min == 0.60
     assert cfg.association.head_rider_top_ratio == 0.50
-    assert cfg.ocr.char_conf_min == 0.50 and cfg.ocr.consensus_conf_min == 0.70
+    assert cfg.ocr.char_conf_min == 0.90 and cfg.ocr.consensus_conf_min == 0.70   # decision 73
+    assert cfg.ocr.min_agreeing_reads == 2
+    assert cfg.ocr.read_mode == "lines" and cfg.ocr.line_bands == [(0.0, 0.56), (0.44, 0.96)]  # decision 72
+    assert cfg.ocr.line_overlap_min == 0.70                                             # decision 70
+    assert cfg.ocr.enhance.min_width == 320 and cfg.ocr.enhance.clahe_tile == 4
 
 
 def test_cameras_use_different_stream_ports():
@@ -76,6 +80,13 @@ def test_root_must_be_mapping():
     ("decision", "no_helmet_mean_conf_min", 1.5),
     ("association", "head_rider_top_ratio", 0.0),
     ("ocr", "char_conf_min", -0.1),
+    ("ocr", "read_mode", "auto"),
+    ("ocr", "line_bands", [[0.0, 0.56]]),                 # two bands needed
+    ("ocr", "line_bands", [[0.5, 0.4], [0.44, 0.96]]),    # top >= bottom
+    ("ocr", "line_bands", [[0.44, 0.96], [0.0, 0.56]]),   # lower band listed first
+    ("ocr", "line_bands", [[0.0, 0.56], [0.44, 1.2]]),
+    ("ocr", "line_overlap_min", 0.0),
+    ("ocr", "min_agreeing_reads", 0),
     ("stream", "port", 70000),
 ])
 def test_invalid_values_are_rejected(section, key, value):

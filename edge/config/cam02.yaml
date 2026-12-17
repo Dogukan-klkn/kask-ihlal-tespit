@@ -30,9 +30,19 @@ ocr:
   device: cpu
   det_model: PP-OCRv6_small_det
   rec_model: PP-OCRv6_small_rec
+  read_mode: lines                # lines: two bands, recognition only (decision 72) | joint: det + rec + line merge
+  line_bands: [[0.00, 0.56], [0.44, 0.96]]   # [top, bottom] shares of the crop height (official TR layout)
+  line_overlap_min: 0.70          # joint mode: same line if vertical overlap / smaller height >= this (decision 70)
+  enhance:                        # 7.3
+    min_width: 320                # narrower crops are upscaled (cubic) to this width
+    clahe_clip: 2.0
+    clahe_tile: 4
+    sharpen: 0.5                  # unsharp-mask amount
+    sharpen_sigma: 1.0
   best_n_crops: 8
   consensus_conf_min: 0.70
-  char_conf_min: 0.50             # every winning character's OCR confidence must reach this for READ (7.6)
+  char_conf_min: 0.90             # every winning character's OCR confidence (in practice the line confidence) (decision 73)
+  min_agreeing_reads: 2           # reads that give the consensus text on their own (decision 73)
 
 evidence:
   buffer_seconds: 4

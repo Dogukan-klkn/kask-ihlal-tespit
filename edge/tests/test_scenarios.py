@@ -12,10 +12,10 @@ FRAMES = 10
 
 def ocr(pipeline, track_id, crop_reads):
     state = pipeline.registry.get(track_id)
-    reads = [read_crop([OcrBox(t, c, (0, 0, 100, 20))]) for t, c in crop_reads]
     o = pipeline.cfg.ocr
-    return consensus(reads, plate_seen=state.plate_frames > 0,
-                     consensus_conf_min=o.consensus_conf_min, char_conf_min=o.char_conf_min)
+    reads = [read_crop([OcrBox(t, c, (0, 0, 100, 20))], o.line_overlap_min) for t, c in crop_reads]
+    return consensus(reads, plate_seen=state.plate_frames > 0, consensus_conf_min=o.consensus_conf_min,
+                     char_conf_min=o.char_conf_min, min_agreeing_reads=o.min_agreeing_reads)
 
 
 def test_single_rider_with_helmet_no_violation(pipeline):
@@ -75,8 +75,12 @@ def test_unreadable_plate(pipeline):
 
 def test_readable_plate(pipeline):
     pipeline.run([moto(1)] * FRAMES)
-    plate = ocr(pipeline, 1, [("34ABC12", 0.91), ("34ARC12", 0.62), ("34ABC12", 0.88)])
+    # Decision 73: two reads agree on the result and every winning character is >= 0.90.
+    plate = ocr(pipeline, 1, [("34ABC12", 0.95), ("34ARC12", 0.91), ("34ABC12", 0.93)])
     assert plate.status == READ and plate.text == "34ABC12"
+    # A single clear read is not enough any more.
+    plate = ocr(pipeline, 1, [("34ABC12", 0.99), ("3?A", 0.4)])
+    assert plate.status == UNREADABLE and plate.text is None
 
 
 def test_two_motorcycles_side_by_side(pipeline):

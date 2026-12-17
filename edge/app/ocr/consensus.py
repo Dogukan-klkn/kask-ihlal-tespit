@@ -1,7 +1,8 @@
 """Line merging (7.4) and character-level multi-frame consensus (7.6) for plate readings.
 
-Order (7.1): every crop's OCR boxes -> line merge -> normalise -> position correction (7.5)
--> consensus over crops -> plate_status. The system never fills in a plate it could not read:
+Order (7.1): every crop's reading -> normalise -> position correction (7.5) -> consensus over
+crops -> plate_status. A crop is read either line by line (two fixed bands, recognition only,
+decision 72: `read_lines`) or as a whole with line merging (decision 70: `read_crop`). The system never fills in a plate it could not read:
 anything short of READ has no text.
 """
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
-from .plate_format import Chars, best_correction, is_valid, normalize, text_of
+from .plate_format import Chars, best_correction, correct_lines, is_valid, normalize, text_of
 
 READ, UNREADABLE, NO_PLATE = "READ", "UNREADABLE", "NO_PLATE"
 
@@ -28,17 +29,26 @@ class OcrBox:
         return [(c, self.conf) for c in self.text]
 
 
-def merge_lines(boxes: list[OcrBox]) -> Chars:
+def vertical_overlap_ratio(a: OcrBox, b: OcrBox) -> float:
+    """Vertical overlap of two boxes divided by the smaller box height (0 when disjoint)."""
+    overlap = min(a.box[3], b.box[3]) - max(a.box[1], b.box[1])
+    height = min(a.box[3] - a.box[1], b.box[3] - b.box[1])
+    if height <= 0:
+        return 0.0
+    return max(0.0, overlap) / height
+
+
+def merge_lines(boxes: list[OcrBox], overlap_min: float) -> Chars:
     """Two-line plates: lines top to bottom, boxes left to right within a line (7.4).
 
-    A box joins a line when its vertical centre lies inside the vertical span of a box
-    already on that line, so no pixel threshold is needed.
+    A box joins a line when its vertical overlap with a box already on that line, divided by
+    the smaller of the two heights, is at least overlap_min (decision 70). Boxes are visited
+    by vertical centre, so lines come out top to bottom.
     """
     lines: list[list[OcrBox]] = []
     for b in sorted(boxes, key=lambda b: (b.box[1] + b.box[3]) / 2):
-        cy = (b.box[1] + b.box[3]) / 2
         for line in lines:
-            if any(o.box[1] <= cy <= o.box[3] for o in line):
+            if any(vertical_overlap_ratio(b, o) >= overlap_min for o in line):
                 line.append(b)
                 break
         else:
@@ -66,10 +76,28 @@ class PlateRead:
         return sum(c for _, c in src) / len(src) if src else 0.0
 
 
-def read_crop(boxes: list[OcrBox]) -> PlateRead:
-    chars = normalize(merge_lines(boxes))
+def read_crop(boxes: list[OcrBox], overlap_min: float) -> PlateRead:
+    """Whole-crop reading (joint mode): line merge, then correction over every zone layout."""
+    chars = normalize(merge_lines(boxes, overlap_min))
     cand = best_correction(chars)
     return PlateRead(raw=text_of(chars), chars=cand.chars if cand else None)
+
+
+@dataclass(frozen=True)
+class LineText:
+    """Recognition result of one line band: the engine gives one confidence per line."""
+    text: str
+    conf: float
+
+    def chars(self) -> Chars:
+        return [(c, self.conf) for c in self.text]
+
+
+def read_lines(upper: LineText, lower: LineText) -> PlateRead:
+    """Line-by-line reading (decision 72): upper + lower text, zones known from the split."""
+    up, low = normalize(upper.chars()), normalize(lower.chars())
+    cand = correct_lines(up, low)
+    return PlateRead(raw=text_of(up + low), chars=cand.chars if cand else None)
 
 
 @dataclass(frozen=True)
@@ -86,11 +114,18 @@ class PlateResult:
                 "reads": self.reads}
 
 
-def consensus(reads: list[PlateRead], plate_seen: bool,
-              consensus_conf_min: float, char_conf_min: float) -> PlateResult:
+def agreement(reads: list[PlateRead], text: str) -> int:
+    """Number of reads whose own corrected text equals `text` (one read per frame)."""
+    return sum(r.text == text for r in reads)
+
+
+def consensus(reads: list[PlateRead], plate_seen: bool, consensus_conf_min: float,
+              char_conf_min: float, min_agreeing_reads: int) -> PlateResult:
     """Character-level, confidence-weighted vote over the crops of one track (7.6).
 
     plate_seen: whether any frame of the track had a plate box (NO_PLATE vs UNREADABLE).
+    READ additionally needs min_agreeing_reads reads that give the consensus text on their
+    own (decision 73): a plate pieced together from disagreeing reads is not trusted.
     """
     # Manifest "reads" (8.3): corrected text when valid, else the raw normalised reading.
     log = [{"text": r.text if r.text is not None else r.raw, "conf": round(r.conf, 2)} for r in reads]
@@ -125,6 +160,7 @@ def consensus(reads: list[PlateRead], plate_seen: bool,
     min_char = min(winner_confs)
 
     # Step 4: re-validate; then both confidence gates for READ.
-    if is_valid(plate) and cons >= consensus_conf_min and min_char >= char_conf_min:
+    if (is_valid(plate) and cons >= consensus_conf_min and min_char >= char_conf_min
+            and agreement(valid, plate) >= min_agreeing_reads):
         return PlateResult(READ, plate, cons, min_char, log)
     return PlateResult(UNREADABLE, None, cons, min_char, log)

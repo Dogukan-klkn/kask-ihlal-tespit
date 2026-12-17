@@ -1,6 +1,6 @@
 import pytest
 
-from app.ocr.plate_format import best_correction, candidates, is_valid, normalize, text_of
+from app.ocr.plate_format import PLATE_LETTERS, best_correction, candidates, correct_lines, is_valid, normalize, text_of
 
 
 def chars(text, conf=0.9):
@@ -14,7 +14,8 @@ def test_valid_formats(text):
 
 
 @pytest.mark.parametrize("text", ["00ABC12", "82ABC12", "34ABCD12", "34ABC1", "34A123", "3ABC12",
-                                  "34ÇAB12", "34abc12", "34AB12345", ""])
+                                  "34ÇAB12", "34abc12", "34AB12345", "",
+                                  "34Q1234", "34AW123", "34XYZ12"])  # Q, W, X are not plate letters
 def test_invalid_formats(text):
     assert not is_valid(text)
 
@@ -59,3 +60,51 @@ def test_ambiguous_boundary_prefers_untouched_high_confidence_characters():
 def test_unmappable_character_in_wrong_zone_gives_no_candidate():
     assert best_correction(chars("34ABCX2")) is None  # X cannot be a digit
     assert best_correction(chars("34A7C12")) is None  # 7 has no letter look-alike
+
+
+# ---------------------------------------------------------------- official letter set (decision 76)
+
+def test_plate_letters_are_the_official_set():
+    assert PLATE_LETTERS == "ABCDEFGHIJKLMNOPRSTUVYZ"
+    assert all(is_valid(f"34{c}1234") for c in PLATE_LETTERS)
+
+
+def test_q_in_digit_zone_becomes_zero():
+    assert best_correction(chars("34AB1Q3")).text == "34AB103"
+
+
+def test_w_or_x_in_letter_zone_is_invalid():
+    assert best_correction(chars("34AW123")) is None
+    assert best_correction(chars("34XB123")) is None
+
+
+def test_q_in_letter_zone_becomes_o():
+    assert best_correction(chars("34QBC12")).text == "34OBC12"
+
+
+def test_q_between_letters_and_digits_is_ambiguous_without_line_information():
+    """34ABQ12: Q -> 0 (2 letters + 3 digits) or Q -> O (3 letters + 2 digits); one correction
+    each, so the 7.5 tie rule decides. Line-by-line reading resolves it (test_consensus)."""
+    assert {c.text for c in candidates(chars("34ABQ12"))} == {"34AB012", "34ABO12", "34A8012"}
+    best = best_correction(chars("34ABQ12"))
+    assert best.corrections == 1 and best.text == "34AB012"   # equal score: alphabetical tie-break
+
+
+# ---------------------------------------------------------------- zones from the line split (decision 72)
+
+def test_correct_lines_upper_letters_lower_digits():
+    c = correct_lines(chars("34A8"), chars("12O4"))
+    assert c.text == "34AB1204" and c.corrections == 2
+
+
+def test_correct_lines_province_digits_are_corrected():
+    assert correct_lines(chars("3LAB"), chars("123")).text == "31AB123"
+
+
+def test_correct_lines_rejects_layouts_the_regex_rejects():
+    assert correct_lines(chars("34ABCD"), chars("12")) is None     # 4 letters
+    assert correct_lines(chars("34ABC"), chars("1234")) is None    # 3 letters + 4 digits
+    assert correct_lines(chars("34A"), chars("123")) is None       # 1 letter + 3 digits
+    assert correct_lines(chars("34"), chars("1234")) is None       # no letters
+    assert correct_lines(chars("34AB"), []) is None
+    assert correct_lines(chars("34AB"), chars("12K4")) is None     # K has no digit look-alike
