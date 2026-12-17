@@ -1,0 +1,11 @@
+file_stem,action,value,reason
+06  ABV784,rename_text,06 ABV 784,file name has a double space and a missing space
+"06 CHL 20,",rename_text,06 CHL 20,file name has a trailing comma
+06 FT  9177,rename_text,06 FT 9177,file name has a double space
+06 DTH 92,fix_text,06 DTG 92,plate reads DTG at full resolution (checked by eye)
+48 M 8411,fix_text,48 M 8441,plate reads 8441 at full resolution (checked by eye)
+06 C 1513,exclude,,box is on another car; the bus plate carries the text
+48 E 3572,exclude,,box is on another car; the red car carries the text
+48 YC 245,exclude,,box is a tall strip at the image edge
+48 BB 4002,exclude,,plate not visible inside the box
+35 ZN 433,exclude,,same image as 06 ZN 433 with a different text; the plate reads 06 ZN 433

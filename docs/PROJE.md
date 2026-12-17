@@ -710,7 +710,8 @@ datasets_raw/
 ├── roboflow/         # Roboflow kask + plaka setleri (YOLO formatı)
 ├── coco_subset/      # COCO 2017: bicycle + motorcycle içeren görüntüler
 ├── helmet_mm/        # HELMET (Myanmar): yalnızca part 4 (part_4.zip) + annotation.zip
-└── RodoSol/          # RodoSol-ALPR
+├── RodoSol/          # RodoSol-ALPR
+└── tr_plates_250/    # Turkish License Plate 250 (yalnızca OCR testi)
 ```
 
 | Veri seti | Durum | Rol | Not |
@@ -720,6 +721,7 @@ datasets_raw/
 | **COCO alt kümesi** | İndirildi | `bicycle` | Yalnızca üzerinde kimse olmayan bisiklet görüntüleri (karar 62); ön-etiketleme yok |
 | **HELMET (Myanmar)** | Kısmi: **yalnızca part 4** (140 klip; diğer parçalar bozuk/eksik olduğu için silindi) | **Sadece değerlendirme** | Eğitime girmez |
 | **RodoSol-ALPR** | Zip indirildi, sağlam, açılmadı: 20.000 görüntü + etiket (`cars-br`, `cars-me`, `motorcycles-br`, `motorcycles-me`, her biri 5.000) ve `split.txt` | Plaka tespiti + iki satır OCR testi | Türk formatı değil |
+| **Turkish License Plate 250** | İndirildi (2026-12-17) | **Yalnızca bağımsız OCR testi** (karar 67) | 250 gerçek Türkiye otomobil plakası, tek satır; bkz. g) |
 | **Sentetik TR plaka** | Üretilecek | Türk formatında OCR testi / ince ayar | Script ile |
 | EdgeVision (Mendeley) | Opsiyonel, indirilmedi | Ek kask verisi | İhtiyaç olursa |
 | Roboflow "Triple Ride Detection" | Opsiyonel, indirilmedi | Ek çok kişili motor örneği | İhtiyaç olursa |
@@ -770,6 +772,16 @@ datasets_raw/
 - `ml/scripts/synth_tr_plates.py` ile iki satırlı, 15x24 cm oranında, geçerli il kodları ve 7.5'teki formatlarla rastgele plakalar üretilir.
 - Augmentation: perspektif, bulanıklık, gürültü, parlama, düşük çözünürlük, kir/leke.
 - **Rolü:** Satır birleştirme, regex, konuma göre düzeltme ve karakter bazlı uzlaşmanın **Türk formatında** test edilmesi. Opsiyonel olarak PP-OCRv6 tanıma ince ayarı.
+
+#### g) Turkish License Plate 250 — gerçek TR plakası (yalnızca test)
+
+- Kaynak: Zenodo, DOI [10.5281/zenodo.23369685](https://zenodo.org/records/23369685), v1, veri toplayıcı A. S. Bozkır (Hacettepe Üniversitesi).
+- **Lisans:** kayıtta "CC BY 4.0" yazıyor, ama aynı sayfada "The dataset is only available for academic purposes" ve "shared for non-commercial academic research only" notları var. Daha kısıtlayıcı olan geçerli sayılır: **yalnızca akademik, ticari olmayan kullanım**. Sayfa ayrıca plakaların kişisel veri sayılabileceğini (KVKK, GDPR) ve araç sahiplerini tanımlamaya çalışılmamasını belirtiyor. Kullanılırsa iki çalışma atıf alır (Karadag vd., Procedia Computer Science 2025, doi 10.1016/j.procs.2025.09.114; Soyogul ve Bozkır, ISMSIT 2026).
+- **Kullanım kuralı:** görüntüler repoya ve raporlara konmaz (yalnızca sayısal sonuçlar); yeniden dağıtılmaz.
+- **İçerik (doğrulandı):** 250 görüntü (230–1600 px genişlik), her birinde tek otomobil plakası; hepsi **tek satır**, iki satırlı motosiklet plakası yok. Plaka genişliği medyan 96 px (%10: 65, %90: 162). Metin dosya adında (örn. `01 DVZ 18.jpg`).
+- **Etiket biçimi sayfadakinden farklı:** `.txt` dosyaları YOLO değil; tek satır, virgülle ayrılmış `y_min, x_min, y_max, x_max` (normalize), sınıf yok. Biçim, setin kendi `_bbox.jpg` önizlemeleriyle doğrulandı.
+- **Düzeltmeler** (`ml/configs/tr_plates_250_fixes.csv`, ham dosyalara dokunulmaz): 3 dosya adında boşluk/virgül hatası; 2 metin hatası (tam çözünürlükte gözle: `06 DTH 92` → `06 DTG 92`, `48 M 8411` → `48 M 8441`); 5 görüntü dışarıda (3 kutu başka araçta veya yanlış yerde, 1 plaka görünmüyor, 1 aynı görüntünün farklı metinle kopyası). Kalan **245 görüntü**. Diğer metinler tek tek tam çözünürlükte kontrol edilmedi; OCR sonucuyla etiketin uyuşmadığı örnekler gözle kontrol edilir ve bulunan hatalar aynı dosyaya eklenir.
+- **Rolü:** Türk formatında regex, konuma göre karakter düzeltme ve OCR başarısının gerçek görüntülerde ölçülmesi. Kapsamadığı: iki satır birleştirme (motosiklet plakası yok) ve RideSafe videolarındaki kadar küçük plakalar.
 
 ### 13.3 Veri hazırlama iş akışı (dizüstü)
 
@@ -1050,7 +1062,7 @@ metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
 
 | Metrik | Veri |
 |---|---|
-| Plaka tam eşleşme oranı | RodoSol motosiklet test alt kümesi, sentetik TR plakaları |
+| Plaka tam eşleşme oranı | RodoSol motosiklet test alt kümesi, Turkish License Plate 250 (gerçek TR, tek satır), sentetik TR plakaları |
 | Karakter doğruluğu | Aynı |
 | Tek kare OCR vs. çoklu kare uzlaşması | Uzlaşmanın katkısını gösteren ablasyon |
 | `plate_status` dağılımı | READ / UNREADABLE / NO_PLATE oranları |
@@ -1499,6 +1511,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 64 | Edge modeli | v2'ye kadar `yolo26s-helmet6-v1.1` (karar 58) | **`yolo26s-helmet6-v2`**, `imgsz` 1280, `det_conf` 0.25 | Kullanıcı kararı. Temiz testte beş sınıf ortalaması mAP50 0.722 → 0.736; bisiklet tespiti %8 → %51, motosiklet sanma %3 → %0; hız aynı ([v2 raporu](reports/v2_model_analysis.md)) [ML] |
 | 65 | Model eğitimi | v2'den sonra gerekirse yeni sürümler | **v2 projenin ana modeli; eğitim donduruldu.** Hedefli bir v3 yalnızca F9 sistem ölçümü modelin belirli bir noktada yetersiz kaldığını gösterirse değerlendirilir | Kullanıcı kararı. v2'nin v1.1'e karşı kazancı karar simülasyonuna yansımadı; genel bir yeniden eğitim yerine ölçülen eksiğe göre hedefli iş [ML] |
 | 66 | `decision.*` seçimi | Değerler v2 ile seçilecekti (karar 57) | Seçim **F9'da**, edge'in gerçek FPS'inde (karar 58). **Öncelik düşük yanlış alarm:** masum birine ceza kesilmesi, kaçan bir ihlalden daha kötü; F9 raporu seçenekleri bu açıdan da sunar | Kullanıcı kararı. 5 FPS simülasyonunda ortalama güven eşiği 0.60 → 0.70: yanlış alarm ~%2,5 → ~%0,7, recall ~0,40 → ~0,29 [ML] |
+| 67 | Turkish License Plate 250 | Veri planında yoktu | **Yalnızca bağımsız OCR testi**; eğitime ve ince ayara girmez. Lisans: akademik, ticari olmayan kullanım; görüntüler repoya/rapora konmaz. 2 metin ve 3 ad düzeltmesi, 5 görüntü dışarıda (245) | Kullanıcı kararı. Gerçek Türk plakası olan tek set; eğitimde kullanılırsa OCR'ın Türk formatındaki başarısı bağımsız ölçülemez [ML] |
 
 ---
 
