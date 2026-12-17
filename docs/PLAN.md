@@ -250,6 +250,7 @@
 
 **Yapılacaklar**
 - `convert_rodosol.py`, `synth_tr_plates.py`, `ocr_eval_v1.zip`, `ml/evaluate/eval_ocr.py` (tam eşleşme, karakter doğruluğu, tek kare vs. uzlaşma, `plate_status` dağılımı).
+- Turkish License Plate 250 (karar 67, 68): yalnızca test; OCR'dan önce rastgele 50 görüntülük etiket kontrolü (yapıldı: 2/50 hata); OCR sonrası düzeltmeler varsa sonuç önceki ve düzeltilmiş etiketlerle ayrı raporlanır, düzeltme sayısı yazılır.
 - Testler: sentetik plakaların regex'e uyması.
 
 **Kabul kriterleri:** 15.3 metrikleri RodoSol ve sentetik TR için üretilir (RodoSol'de TR regex uygulanmaz).
