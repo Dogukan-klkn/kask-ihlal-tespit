@@ -143,6 +143,7 @@ class StreamConfig(_Section):
     port: int = Field(gt=0, lt=65536)
     width: int = Field(gt=0)
     fps: float = Field(gt=0)
+    jpeg_quality: int = Field(ge=1, le=100)
 
 
 class SpeedConfig(_Section):

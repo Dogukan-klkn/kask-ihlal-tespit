@@ -42,6 +42,8 @@ class FakeBackend:
                     req["json"] = json.loads(body or b"{}")
                 backend.requests.append(req)
                 code = backend.responses.pop(0) if backend.responses else backend.default
+                if code == 201 and "json" in req:
+                    code = 200  # heartbeat answers 200 OK
                 if code == 201 and "parts" in req:
                     event = json.loads(req["parts"]["manifest"][1])["event_id"]
                     if event in backend.seen_events:

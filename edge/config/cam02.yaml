@@ -75,6 +75,7 @@ stream:
   port: 8002
   width: 960
   fps: 10
+  jpeg_quality: 80
 
 speed_estimation:
   enabled: false
