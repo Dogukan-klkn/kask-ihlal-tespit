@@ -317,7 +317,7 @@ Tam kare → Motosiklet kırpma → Plaka tespiti (YOLO 'plate')
 
 ### 7.2 Kare seçimi
 
-Track geçmişindeki en iyi **N** plaka kırpması (varsayılan 8) OCR'a gönderilir. Ölçütler: kutu büyüklüğü, tespit güveni, netlik (Laplacian varyansı).
+Track geçmişindeki en iyi **N** plaka kırpması (varsayılan 8) OCR'a gönderilir. Ölçütler: kutu büyüklüğü, tespit güveni, netlik (Laplacian varyansı). Sıralama puanı: plaka genişliği (px) × tespit güveni × log(1 + Laplacian varyansı) (karar 78).
 
 ### 7.3 Perspektif düzeltme ve iyileştirme
 
