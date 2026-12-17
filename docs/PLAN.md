@@ -222,7 +222,7 @@
 **ML'den gelen ve F6'da uygulanacak kararlar (yürütme sırası, 2026-12-17):**
 1. Edge modeli v2, `imgsz` 1280 (karar 64). ✅
 2. Saniye cinsinden karar penceresi: `window_seconds`, `min_positive_ratio`, `min_frames` (karar 57). ✅
-3. `merge_lines`: dikey örtüşme oranı ≥ `ocr.line_overlap_min` (karar 70); ardından satır satır okuma: iyileştirme, sabit bantlar, yalnızca tanıma modeli, konuma göre düzeltme (karar 72). Önce Paddle'sız saf mantık.
+3. `merge_lines`: dikey örtüşme oranı ≥ `ocr.line_overlap_min` (karar 70); ardından satır satır okuma: iyileştirme, sabit bantlar, yalnızca tanıma modeli, konuma göre düzeltme (karar 72). Önce Paddle'sız saf mantık. ✅ (+ H, J: karar 73, 76)
 4. Model gerektirmeyen runtime (capture, packager, uploader, heartbeat, stream, main, sahte detektörle E2E) + gerçek FPS ve pencereye sığan kare logu, FPS yetersizse uyarı (karar 58, 64, 66).
 5. OCR worker (`paddleocr` 3.7.0 + `paddlepaddle` 3.3.1 CPU; ASCII model önbelleği, `enable_mkldnn=False`).
 6. `detector.py` (v2).
