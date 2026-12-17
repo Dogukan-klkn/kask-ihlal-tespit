@@ -392,11 +392,11 @@ Sonuç : 34ABC12  (uzlaşma güveni: (6 × 1.00 + 0.74) / 7 ≈ 0.96)
 
 | `plate_status` | Anlamı | Davranış |
 |---|---|---|
-| `READ` | Plaka bulundu, uzlaşma başarılı, uzlaşma güveni ≥ `consensus_conf_min`, kazanan karakterlerin **her biri** ≥ `char_conf_min` ve en az `min_agreeing_reads` okuma sonucu aynen veriyor | Normal ihlal |
-| `UNREADABLE` | Plaka kutusu bulundu ama OCR güvenli sonuca ulaşamadı | İhlal kaydedilir, **manuel inceleme** |
-| `NO_PLATE` | Penceredeki hiçbir karede plaka kutusu bulunamadı | İhlal kaydedilir, **manuel inceleme** |
+| `READ` | Plaka bulundu, uzlaşma başarılı, uzlaşma güveni ≥ `consensus_conf_min`, kazanan karakterlerin **her biri** ≥ `char_conf_min` ve en az `min_agreeing_reads` okuma sonucu aynen veriyor | İhlal kaydedilir, plaka **OCR önerisi** olarak gelir; görevli kırpmaya bakıp onaylar veya düzeltir |
+| `UNREADABLE` | Plaka kutusu bulundu ama OCR güvenli sonuca ulaşamadı | İhlal kaydedilir, öneri yok; görevli plakayı kanıttan **kendisi girer** veya "plaka tespit edilemedi" der |
+| `NO_PLATE` | Penceredeki hiçbir karede plaka kutusu bulunamadı | `UNREADABLE` ile aynı |
 
-Sistem hiçbir zaman olmayan veya okunamayan bir plakayı tahminle doldurmaz.
+Sistem hiçbir zaman olmayan veya okunamayan bir plakayı tahminle doldurmaz. `plate_status` edge'in (OCR'ın) sonucudur; ihlalin kesinleşmesi ise ayrı bir alan olan görevli incelemesine (`review_status`) bağlıdır: **hiçbir ihlal görevli onayı olmadan kesinleşmez** (karar 74). Her ihlal `PENDING` gelir; görevli `CONFIRMED` (kesin plakayla), `PLATE_UNIDENTIFIED` (ihlal var, plaka okunamıyor; karar 79) veya `REJECTED` (ihlal değil) der. OCR önerisi (`plate_text`) inceleme sırasında değişmez; görevlinin onayladığı plaka ayrı tutulur (`confirmed_plate`, kaynağı `plate_source`; 10).
 
 ### 7.7 OCR çalışma yeri
 
@@ -508,7 +508,7 @@ class ViolationRule(ABC):
 | `UsersModule` | Kullanıcı CRUD (Admin) |
 | `CamerasModule` | Kamera kayıtları, API anahtarı üretimi, kamera durumu |
 | `IngestModule` | Edge'den gelen kanıt paketlerini alma, doğrulama, kaydetme |
-| `ViolationsModule` | Listeleme, filtreleme, detay, manuel inceleme, soft delete |
+| `ViolationsModule` | Listeleme, filtreleme, detay, görevli incelemesi (inceleme kuyruğu), soft delete |
 | `EvidenceModule` | Kanıt dosyalarını **yetki kontrolüyle** sunma, hash doğrulama |
 | `SearchModule` | Plaka arama |
 | `StatsModule` | Dashboard istatistikleri |
@@ -525,7 +525,7 @@ class ViolationRule(ABC):
 | Kanıt dosyalarını görüntüleme | ✓ | ✓ | – |
 | Plaka arama | ✓ | ✓ | – |
 | İstatistikler | ✓ | ✓ | ✓ |
-| Manuel inceleme (onay/red) | ✓ | – | – |
+| Görevli incelemesi (onay, plaka düzeltme/girme, plaka tespit edilemedi, red; karar 80) | ✓ | ✓ | – |
 | İhlal düzenleme / silme (soft delete) | ✓ | – | – |
 | Kamera ve kullanıcı yönetimi | ✓ | – | – |
 | Audit log okuma | ✓ | – | ✓ |
@@ -538,14 +538,14 @@ class ViolationRule(ABC):
 | GET | `/api/v1/auth/me` | Hepsi | Oturumdaki kullanıcı |
 | POST | `/api/v1/ingest/violations` | Kamera anahtarı | Kanıt paketi alma |
 | POST | `/api/v1/ingest/heartbeat` | Kamera anahtarı | Canlılık sinyali + saatlik sayaçlar |
-| GET | `/api/v1/violations` | Admin, Operator | Filtreli liste, sayfalama |
+| GET | `/api/v1/violations` | Admin, Operator | Filtreli liste, sayfalama; `plate` filtresi yalnızca onaylı plakada; `reviewStatus=PENDING&order=asc` inceleme kuyruğu (en eski önce) |
 | GET | `/api/v1/violations/:id` | Admin, Operator | Detay (kişiler, OCR okumaları, dosyalar) |
-| PATCH | `/api/v1/violations/:id/review` | Admin | Manuel inceleme (onay/red, düzeltilmiş plaka, not) |
+| PATCH | `/api/v1/violations/:id/review` | Admin, Operator | Görevli incelemesi: `decision` = `CONFIRMED` / `PLATE_UNIDENTIFIED` / `REJECTED`, `plateText` (yalnızca `CONFIRMED`; verilmezse `READ` önerisi, öneri yoksa zorunlu; Türk formatı denetlenir), `note`. OCR önerisi değişmez; sonuç `confirmed_plate` + `plate_source` olarak yazılır ve audit'e (öneri, kesin plaka, kaynak, kullanıcı) kaydedilir |
 | DELETE | `/api/v1/violations/:id` | Admin | Soft delete (gerekçe zorunlu) |
 | GET | `/api/v1/evidence/:fileId` | Admin, Operator | Dosya sunma (erişim audit log'a yazılır) |
 | GET | `/api/v1/evidence/:fileId/verify` | Admin, Auditor | Hash doğrulama |
-| GET | `/api/v1/search/plates?q=34ABC12` | Admin, Operator | Plakanın geçmiş ihlalleri |
-| GET | `/api/v1/stats/summary` | Hepsi | Toplam ihlal, motosiklet sayısı, ihlal oranı, OCR başarı oranı |
+| GET | `/api/v1/search/plates?q=34ABC12` | Admin, Operator | Plakanın geçmiş ihlalleri; yalnızca `CONFIRMED` ihlallerin onaylı plakasında arar (karar 81) |
+| GET | `/api/v1/stats/summary` | Hepsi | Resmî ihlal sayısı (`CONFIRMED` + `PLATE_UNIDENTIFIED`), tespit edilen / bekleyen / reddedilen / plakası tespit edilemeyen, motosiklet sayısı, ihlal oranı (onaylı ihlal / motosiklet), OCR okuma oranı (`READ` / tespit) ve OCR kabul oranı (aynen onaylanan öneri / incelenmiş `READ`) |
 | GET | `/api/v1/stats/by-hour` | Hepsi | Saatlere göre ihlal dağılımı |
 | GET | `/api/v1/stats/by-camera` | Hepsi | Kameralara göre dağılım |
 | GET/POST/PATCH | `/api/v1/cameras` | Admin | Kamera yönetimi |
@@ -559,8 +559,8 @@ Bağlantı JWT ile doğrulanır. İstemciler kamera odalarına (`camera:CAM-01`)
 
 | Olay | Yön | İçerik |
 |---|---|---|
-| `violation:new` | Sunucu → İstemci | İhlal özeti (id, kamera, zaman, plaka, plate_status, rider/violator sayısı, küçük resim URL'si) |
-| `violation:updated` | Sunucu → İstemci | İnceleme sonucu veya silme |
+| `violation:new` | Sunucu → İstemci | İhlal özeti (id, kamera, zaman, OCR önerisi, plate_status, review_status, rider/violator sayısı, küçük resim URL'si) |
+| `violation:updated` | Sunucu → İstemci | İnceleme sonucu (review_status, onaylı plaka) veya silme |
 | `camera:status` | Sunucu → İstemci | Kamera çevrimiçi/çevrimdışı, FPS |
 | `stats:tick` | Sunucu → İstemci | Periyodik özet sayaçlar (opsiyonel) |
 
@@ -603,10 +603,13 @@ violations (
   track_id INT,
   rider_count SMALLINT, violator_count SMALLINT,
   decision_conf REAL,
-  plate_text TEXT NULL,       -- normalize: '34ABC12'
+  plate_text TEXT NULL,       -- OCR önerisi (yalnızca READ), normalize: '34ABC12'; inceleme değiştirmez
   plate_status TEXT CHECK (plate_status IN ('READ','UNREADABLE','NO_PLATE')),
   plate_conf REAL NULL,
-  review_status TEXT CHECK (review_status IN ('NONE','PENDING','CONFIRMED','REJECTED')),
+  review_status TEXT CHECK (review_status IN ('PENDING','CONFIRMED','PLATE_UNIDENTIFIED','REJECTED')),
+                              -- her ihlal PENDING gelir (karar 74); 'NONE' artık yazılmaz
+  confirmed_plate TEXT NULL,  -- görevlinin onayladığı plaka; aranabilen tek plaka (karar 81)
+  plate_source TEXT NULL CHECK (plate_source IN ('OCR_ACCEPTED','OFFICER_CORRECTED','OFFICER_ENTERED')),
   reviewed_by UUID NULL, reviewed_at TIMESTAMPTZ NULL, review_note TEXT NULL,
   speed_kmh_estimate REAL NULL,
   details JSONB,
@@ -614,6 +617,8 @@ violations (
   deleted_at TIMESTAMPTZ NULL, deleted_by UUID NULL, delete_reason TEXT NULL
 )
 INDEX ON violations (plate_text);
+INDEX ON violations (confirmed_plate);
+INDEX ON violations (review_status, occurred_at);
 INDEX ON violations (occurred_at);
 INDEX ON violations (camera_id, occurred_at);
 
@@ -661,10 +666,10 @@ audit_logs (
 |---|---|---|
 | **Giriş** | E-posta + parola | – |
 | **Canlı Monitör** | Kamera seçimi, MJPEG görüntü (`<img src={streamUrl}>`), kamera durumu, son ihlaller şeridi | Admin, Operator |
-| **İhlaller** | Filtreli tablo (tarih, kamera, plaka durumu, inceleme durumu), sayfalama | Admin, Operator |
-| **İhlal Detayı** | Orijinal/analiz görüntüsü, plaka kırpması, video, kişi listesi, OCR okumaları ve uzlaşma sonucu, hash doğrulama, inceleme/silme | Admin, Operator |
-| **Plaka Arama** | Plaka → geçmiş ihlaller | Admin, Operator |
-| **İstatistikler** | Günlük motosiklet sayısı, ihlal oranı, OCR başarı oranı, saatlere göre ihlal, kameralara göre dağılım | Hepsi |
+| **İhlaller** | Filtreli tablo (tarih, kamera, plaka durumu, inceleme durumu, sıra), sayfalama; **İnceleme kuyruğu** düğmesi (bekleyenler, en eski önce) | Admin, Operator |
+| **İhlal Detayı** | Orijinal/analiz görüntüsü, plaka kırpması, video, kişi listesi, OCR okumaları ve uzlaşma sonucu, hash doğrulama, silme. Bekleyen ihlalde üstte inceleme paneli: büyük plaka kırpması, plaka alanı (yalnızca `READ` önerisiyle dolu gelir), **İhlali onayla / Plaka tespit edilemedi / Reddet** + not | Admin, Operator |
+| **Plaka Arama** | Onaylı plaka → geçmiş ihlaller | Admin, Operator |
+| **İstatistikler** | Günlük motosiklet sayısı, onaylı ihlal sayısı ve oranı, bekleyen/reddedilen/plakası tespit edilemeyen, OCR okuma ve kabul oranı, saatlere göre ihlal, kameralara göre dağılım (grafikler yalnızca onaylı ihlaller) | Hepsi |
 | **Kameralar** | Kamera ekleme/düzenleme, API anahtarı | Admin |
 | **Kullanıcılar** | Kullanıcı ve rol yönetimi | Admin |
 | **Audit Log** | Filtreli log listesi | Admin, Auditor |
@@ -672,8 +677,9 @@ audit_logs (
 ### 11.2 Gerçek zamanlı davranış
 
 - `violation:new` geldiğinde sayfa yenilenmeden **toast bildirimi** gösterilir, açık listeler güncellenir.
-- `UNREADABLE` / `NO_PLATE` ihlaller "Manuel inceleme gerekli" rozetiyle gösterilir.
-- Bildirim örneği: `CAM-01 · 2 kişi, 1 kasksız · 34 ABC 12`
+- İncelenmemiş (`PENDING`) her ihlal "Manuel inceleme gerekli" rozetiyle gösterilir (karar 74).
+- Onaylanmamış plaka **"OCR önerisi"** etiketiyle ve onaylı plakadan görsel olarak ayrı (kesikli çerçeve) gösterilir (karar 81).
+- Bildirim örneği: `CAM-01 · 2 kişi, 1 kasksız · OCR önerisi: 34 ABC 12`
 
 ### 11.3 Plaka gösterimi
 
@@ -687,7 +693,8 @@ Veritabanında plaka boşluksuz tutulur (`34ABC12`); arayüzde gruplar arasına 
 |---|---|
 | **Sürekli kayıt yok** | Kareler yalnızca bellekte işlenir; ihlal yoksa diske yazılmaz |
 | **Sadece ihlal anı saklanır** | Ring buffer + ihlal sonrası kareler yalnızca ihlalde kanıt olarak yazılır |
-| **Plaka arama sadece ihlallerde** | Geçişler saklanmadığı için arama yalnızca **geçmiş ihlalleri** listeler |
+| **Plaka arama sadece ihlallerde** | Geçişler saklanmadığı için arama yalnızca **geçmiş ihlalleri** listeler; yalnızca görevlinin onayladığı plakada aranır, onaysız OCR önerisi başka birinin plakası olabileceği için aranmaz (karar 81) |
+| **Görevli onayı** | Hiçbir ihlal görevli onayı olmadan kesinleşmez; OCR yalnızca öneri verir (karar 74) |
 | **Geçiş istatistiği anonim** | `traffic_counts` yalnızca sayı tutar |
 | **Kanıt bütünlüğü** | SHA-256 hash edge'de hesaplanır, backend'de doğrulanır ve saklanır |
 | **Değiştirilemez iz** | Soft delete + yalnızca eklemeli audit log (uygulama veritabanı kullanıcısı audit log'u değiştiremez, silemez, boşaltamaz; 9.5) |
@@ -1118,7 +1125,7 @@ metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
 | FR-11 | Sistem iki satırlı plakanın satırlarını doğru sırada birleştirmelidir |
 | FR-12 | Sistem okumayı Türk plaka formatına göre doğrulamalı ve konuma göre karakter düzeltmesi yapmalıdır |
 | FR-13 | Sistem okumaları karakter bazlı, güven ağırlıklı oylama ile tek bir sonuca bağlamalıdır |
-| FR-14 | Sistem plaka durumunu `READ`, `UNREADABLE` veya `NO_PLATE` olarak belirlemeli; son iki durumda ihlali manuel incelemeye işaretlemelidir |
+| FR-14 | Sistem plaka durumunu `READ`, `UNREADABLE` veya `NO_PLATE` olarak belirlemeli; her ihlali (`READ` dahil) görevli incelemesine (`PENDING`) almalıdır; `READ` plakası yalnızca öneridir (karar 74) |
 
 ### Kanıt ve olay
 
@@ -1140,7 +1147,7 @@ metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
 | FR-23 | Admin ihlali gerekçe girerek silebilmeli; silme soft delete olmalıdır |
 | FR-24 | Sistem kritik işlemleri ve kanıt erişimlerini değiştirilemez audit log'a yazmalıdır |
 | FR-25 | Sistem saklama süresi dolan kanıtları zamanlanmış görevle temizlemelidir |
-| FR-26 | Admin manuel inceleme ile ihlali onaylayabilmeli, reddedebilmeli ve plakayı düzeltebilmelidir |
+| FR-26 | Admin ve Operator ihlali inceleyip onaylayabilmeli (OCR önerisini kabul ederek, düzelterek veya plakayı girerek), "plaka tespit edilemedi" diyebilmeli veya reddedebilmelidir (karar 74, 79, 80) |
 | FR-27 | Auditor bir kanıt dosyasının bütünlüğünü (hash) doğrulatabilmelidir |
 
 ### Arayüz
@@ -1151,8 +1158,8 @@ metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
 | FR-29 | Yeni ihlal sayfa yenilenmeden bildirim olarak görünmelidir |
 | FR-30 | Kullanıcı ihlalleri tarih, kamera, plaka durumu ve inceleme durumuna göre filtreleyebilmelidir |
 | FR-31 | Kullanıcı ihlal detayında tüm kanıtları görebilmelidir |
-| FR-32 | Kullanıcı plaka numarasıyla o plakanın geçmiş ihlallerini arayabilmelidir |
-| FR-33 | Dashboard günlük motosiklet sayısı, ihlal oranı, OCR başarı oranı ve saatlere göre ihlal dağılımını göstermelidir |
+| FR-32 | Kullanıcı plaka numarasıyla o plakanın geçmiş (onaylı) ihlallerini arayabilmelidir |
+| FR-33 | Dashboard günlük motosiklet sayısı, onaylı ihlal sayısı ve oranı, inceleme bekleyen ihlal sayısı, OCR okuma ve kabul oranı ve saatlere göre ihlal dağılımını göstermelidir |
 | FR-34 | Sistem birden fazla kamerayı tek merkezde yönetebilmeli ve çevrimiçi durumlarını göstermelidir |
 
 ### Model geliştirme
