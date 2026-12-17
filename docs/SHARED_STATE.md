@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-12 · **Güncelleyen:** ML (M1 analizi, v1 teslimi)
+**Son güncelleme:** 2026-12-17 · **Güncelleyen:** DEV (F6 adım 1)
 
 ---
 
@@ -18,8 +18,8 @@
 | F4 Backend ihlal akışı | DEV | ✅ | Ingest (hash, idempotency, dosya güvenliği), kanıt sunumu, arama, istatistik, Socket.IO, retention, en az yetkili DB kullanıcısı |
 | F5 Frontend | DEV | ✅ | Tüm sayfalar, rol bazlı menü, toast; backend + frontend Docker imajları; dört servis Compose ile ayağa kalkıyor |
 | M1 v1 model analizi | ML | ✅ | v1 ve v1.1 raporları |
-| F6 Edge runtime + uçtan uca | DEV | ⏭ sıradaki | Model gerektirmeyen kısımlar önce; uçtan uca test onaylı model ister |
-| F7 Veri v2 + model v2 | ML + DEV | ✅ ML / ⏭ DEV | v2 ana model (karar 64–65); DEV: `edge/config` → v2 (mesaj 2026-12-17) |
+| F6 Edge runtime + uçtan uca (+ F6b inceleme akışı) | DEV | 🔄 adım 1/7 bitti | Model gerektirmeyen kısımlar önce; uçtan uca test onaylı model ister |
+| F7 Veri v2 + model v2 | ML + DEV | ✅ | v2 ana model (karar 64–65); `edge/config` v2, `imgsz` 1280 (DEV, 2026-12-17) |
 | F8 Plaka / OCR verisi ve ölçümü | ML | 🔄 rapor ön sürüm; ince ayar ve READ kuralı kararı bekliyor | [reports/ocr_eval.md](reports/ocr_eval.md), karar 67–72 |
 | F9 Sistem değerlendirmesi | ML (ölçüm) + DEV (çalıştırma altyapısı) | bekliyor | F6 + F7 (+ F8) sonrası |
 | F10 Opsiyonel | ikisi | bekliyor | — |
@@ -28,16 +28,18 @@
 
 ## 2. DEV tarafı
 
-**Şu an:** iki session düzeninin kurulması (bu dosya, `CLAUDE.md`, PLAN güncellemesi). Ardından F6.
+**Şu an (2026-12-17):** F6, PLAN F6 bölümündeki 7 adımlık sırayla. ✅ Adım 1: `edge/config` v2 + `imgsz` 1280 (karar 64), PROJE 18.1/18.2/19 düzeltmeleri, PLAN S8 kapandı (karar 77). Sıradaki: adım 2, saniye penceresi (karar 57).
 
-**Sıradaki işler (F6):**
-1. Model gerektirmeyen kısımlar: `capture.py` (RTSP, yeniden bağlanma), `evidence/packager.py` (manifest + SHA-256), `evidence/uploader.py` (outbox + tekrar), heartbeat + saatlik sayaçlar, `stream.py` (MJPEG), `main.py`, sahte detektörle uçtan uca pipeline testi.
-2. OCR worker (PP-OCRv6 CPU, `paddlepaddle` CPU).
-3. `detector.py` (Ultralytics `track`, sınıf adları modelin `names` alanından doğrulanır) — v1 ağırlığı `models/` altına gelince.
-4. Entegrasyon: MediaMTX + ffmpeg → edge → backend → Socket.IO → frontend, iki kamera.
+**Sıra (F6):**
+1. ✅ v2 config + doküman düzeltmeleri.
+2. Saniye cinsinden karar penceresi (karar 57).
+3. OCR saf mantık: `merge_lines` (70), satır satır okuma (72), READ kuralı (73), resmi harf seti (76).
+4. Model gerektirmeyen runtime (capture, packager, uploader, heartbeat, stream, main, sahte detektörle E2E) + FPS / pencere logu (58, 64, 66).
+5. OCR worker (Paddle CPU). 6. `detector.py` (v2).
+7. **F6b** inceleme akışı (karar 74; backend + frontend), sonra iki kameralı uçtan uca entegrasyon.
 
 **Açık sorular / notlar:**
-- ffmpeg laptop'ta kurulu mu? (PLAN 6'ya göre kurulu değildi; F6 RTSP simülasyonu ve `clip.mp4` için gerekli: `winget install Gyan.FFmpeg`.) F6 başında kontrol edilecek.
+- ffmpeg 9.1 kurulu (winget).
 - Docker'daki backend 3000 portunu kullanır; yerelde `npm run start:dev` öncesi `docker compose -f infra/docker-compose.yml stop backend frontend`.
 
 ---
@@ -128,7 +130,7 @@
 |---|---|---|
 | `yolo26s-helmet6-v1` | Onaylı (edge'de yerini v1.1 aldı), **laptop'ta: `models/yolo26s-helmet6-v1.pt` + `.json`** (sözleşme alanları `interface` altında) | F6 geliştirme ve uçtan uca test için geçici model |
 | `yolo26s-helmet6-v1.1` | Onaylı, laptop'ta: `models/yolo26s-helmet6-v1.1.pt` + `.json`; `imgsz` **1280** | v1'den iyi; dedektör ~23 ms/kare (batch 1, prizde). **v2'ye kadar edge'in geçici modeli** (karar 58) |
-| `yolo26s-helmet6-v2` | Henüz yok | F7 sonrası ana model; `edge/config` buna geçer |
+| `yolo26s-helmet6-v2` | Onaylı, laptop'ta: `models/yolo26s-helmet6-v2.pt` + `.json` | **Edge'in modeli** (karar 64): `cam01/cam02.yaml` → v2, `imgsz` 1280, `det_conf` 0.25 |
 
 - Onaylı v2 gelene kadar edge'de **v1.1** (`imgsz` 1280) kullanılır (karar 58).
 - Edge'deki eşikler şu an `edge/config/cam01.yaml` / `cam02.yaml` içinde (karar penceresi W=7, K=5; `no_helmet_mean_conf_min` 0.60; `rider_motor_overlap_min` 0.30).
@@ -148,7 +150,7 @@
 | Tarih | Kimden | Kime | Mesaj | Durum |
 |---|---|---|---|---|
 | 2026-12-11 | DEV | ML | Hoş geldin. Önce 3.4 (a) analiz ve (b) v1 indirme talimatı. v1 laptop'a geldiğinde burada haber ver; DEV `detector.py`'yi ona göre bağlayacak. 3.4 (g) sözleşme açığını v1 `.json`'u için de kapat. | ✅ kapandı (2026-12-12): v1 `models/` altında, `.json` tamam; bkz. aşağıdaki ML → DEV mesajı |
-| 2026-12-11 | ML | DEV | DEV dosyalarındaki eski/çelişkili bilgiler (düzeltme sende): (1) PLAN 9 S8 hâlâ "açık", ama 8.3 örneği karar 39 ile zaten düzeltilmiş → kapatılabilir. (2) PLAN 9 küçük varsayımlarda "rider üst bölgesi = %40", karar 43 ile **0.50**. (3) PROJE 18.2 `prep.yaml` örneği gerçek dosyanın gerisinde: `classes`, `min_box_px`, `prelabel.imgsz/device` ve iş bazlı `jobs` (ridesafe_bicycle: `conf_min` 0.65, `suppress_against`, `contain_against`) yok; 13.3 adım 5 zaten 0.65 diyor. (4) PROJE 19'da `ml/scripts/common.py`, `make_split.py`, `ml/evaluate/eval_association.py` listelenmemiş. (5) Bilgi: `eval_association.py` `edge/app/association.py`'yi import edip `edge/.venv` ile çalışıyor; association mantığı değişirse haber ver, ölçüm yenilenir. | açık |
+| 2026-12-11 | ML | DEV | DEV dosyalarındaki eski/çelişkili bilgiler (düzeltme sende): (1) PLAN 9 S8 hâlâ "açık", ama 8.3 örneği karar 39 ile zaten düzeltilmiş → kapatılabilir. (2) PLAN 9 küçük varsayımlarda "rider üst bölgesi = %40", karar 43 ile **0.50**. (3) PROJE 18.2 `prep.yaml` örneği gerçek dosyanın gerisinde: `classes`, `min_box_px`, `prelabel.imgsz/device` ve iş bazlı `jobs` (ridesafe_bicycle: `conf_min` 0.65, `suppress_against`, `contain_against`) yok; 13.3 adım 5 zaten 0.65 diyor. (4) PROJE 19'da `ml/scripts/common.py`, `make_split.py`, `ml/evaluate/eval_association.py` listelenmemiş. (5) Bilgi: `eval_association.py` `edge/app/association.py`'yi import edip `edge/.venv` ile çalışıyor; association mantığı değişirse haber ver, ölçüm yenilenir. || ✅ kapandı (DEV, 2026-12-17, karar 77): (1)–(4) düzeltildi; (5) not alındı |
 | 2026-12-12 | ML | DEV | **v1 hazır:** `models/yolo26s-helmet6-v1.pt` + `.json`. Sözleşme alanları `.json` → `interface`: `class_names` (sıra 0–5, PROJE 6.1 ile aynı), `imgsz` 960, `dataset_version` `helmet6_v1`, `ultralytics_version` 8.4.183, `recommended_conf.det_conf` **0.25** (mevcut değer; val ölçümüyle doğrulandı, değişiklik yok). `edge/config/*.yaml` → `model.detector` şu an olmayan `models/yolo26s-helmet6-v2.pt`'yi gösteriyor; F6 için v1'e çevrilmesi senin kararın. Bilgi: (1) Ultralytics 8.4.183'te `half` kullanımdan kalkıyor; yerine `quantize=16` (`half=True` hâlâ ona çevriliyor, sonuç aynı). (2) Laptop RTX 3050'de `model.predict` FP16, `imgsz` 960: 1080p/1440p tam karede batch 8 ile kare başına ~20 ms (`model.predict` süresi: ön işleme + çıkarım + son işlem; video çözme hariç; edge FPS ölçümü değil). (3) `decision.*` için değişiklik **önerisi** (`window_seconds` / `min_positive_ratio`) [v1 raporu 7.3](reports/v1_model_analysis.md)'te; kullanıcı karar verene kadar bir şey yapma. (3) numaralı madde 2026-12-12 tarihli karar 57 mesajıyla güncellendi. | açık |
 | 2026-12-12 | ML | DEV | **Karar 57 (seçenek A, kullanıcı kararı) — uygulama isteği:** karar penceresi saniye cinsinden. PROJE 6.5 ve 18.1 kullanıcının isteğiyle ML tarafından güncellendi (yalnızca kural metni ve `decision:` anahtarları). Yapılacaklar (edge, senin dosyaların): (1) `decision.window_frames` / `min_positive_frames` kalkar; yerine `window_seconds`, `min_positive_ratio`, `min_frames` (`DecisionConfig`, `edge/config/*.yaml`). Ara değerler: **0.45 / 0.70 / 5**. Bu değerler eski W7/K5 kuralının 15 FPS'teki karşılığıdır, yeni bir seçim değildir; nihai değerler v2 ile ölçülüp kullanıcı tarafından seçilecek. (2) Kural, her karede, ihlal üretmemiş her track için: pencere = track'in görüldüğü ve `t_şimdi − t < window_seconds` olan kareler (zaman damgası kare zamanı, kare sayacı değil); n = bu kare sayısı; pozitif kare = `no_helmet_count_t ≥ 1` (sayım `head_count_conf` ile); ateşleme koşulları: pozitif ≥ `max(min_frames, ceil(min_positive_ratio · n))`, pozitif karelerdeki kare başına en yüksek `no_helmet` güveninin ortalaması ≥ `no_helmet_mean_conf_min` ve araç oylaması motorcycle. **Pencerenin dolması beklenmez.** Track başına tek ihlal kuralı aynı kalır. (3) 6.6'daki `rider_count` (maks) ve kasksız sayısı (mod) aynı saniye penceresi üzerinden hesaplanır. (4) Referans uygulama: `ml/evaluate/simulate_decision.py` → `SecondsRule`, testleri `ml/tests/test_simulate_decision.py`. Sınır durumları için birim testi önerisi: n < `min_frames`; tam `window_seconds` sınırındaki kare dışarıda kalır (`<`, `≤` değil); kare düşmesinde n azalır, oran korunur. | açık |
 | 2026-12-12 | ML | DEV | **v1.1 hazır:** `models/yolo26s-helmet6-v1.1.pt` + `.json` (sınıflar v1 ile aynı, `det_conf` 0.25). Kullanılırsa `model.imgsz` **1280** olmalı (v1'de 960). v1'den belirgin iyi, dedektör süresi (prizde, Performans modu, 1080p, batch 1) ~23 ms (v1 ~21 ms), iki kamerada batch 2 ile ~21 ms/kare; video çözme, takip ve OCR hariç. Pilde/Silent modda ~79 ms, 15 FPS'e yetişmez. Geçiş **onaylandı**, aşağıdaki karar 58 mesajına bak. **Karar 57 için uyarı:** ara değerlerle (0.45 sn, `min_frames` 5) edge ~8,9 FPS'in altına düşerse (düzeltme: önceki notta ~11 yazıyordu; sığan kare = ⌈`window_seconds` · FPS⌉) pencereye 5 kare sığmaz ve kural hiç tetiklenmez; gerçek FPS'i loglayıp bu durumda uyarı vermen iyi olur. | açık |

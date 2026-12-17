@@ -228,12 +228,12 @@
 6. `detector.py` (v2).
 7. **F6b** (aşağıda), sonra iki kameralı uçtan uca entegrasyon.
 
-**Karar günlüğüne yazılmasını bekleyenler (kullanıcı ML'ye bildirdi; uygulama yalnızca günlüğe girdikten sonra):**
-- **H — READ kuralı:** en az 2 okuma aynı sonucu vermeli ve satır güveni ≥ 0,90; değilse `PENDING`. Eşikler ön değer, F9'da yeniden seçilir. → `consensus` + `ocr.*` config (adım 3'e eklenir).
-- **J — Harf seti:** `PLATE_RE` ve konuma göre düzeltme resmi Türk setine daraltılır (Q, W, X yok). → `plate_format` (adım 3'e eklenir).
-- **I — İnsan onayı:** hiçbir ihlal görevli onayı olmadan kesinleşmez; `READ` = OCR önerisi (görevli plaka kırpmasına bakıp onaylar/düzeltir), `PENDING` = görevli plakayı kendisi girer. → **F6b**.
+**Sonradan eklenen kararlar (73, 74, 76; günlükte):**
+- **H — READ kuralı (karar 73):** en az 2 okuma aynı sonucu vermeli ve satır güveni ≥ 0,90; değilse `PENDING`. Eşikler ön değer, F9'da yeniden seçilir. → `consensus` + `ocr.*` config (adım 3'e eklenir).
+- **J — Harf seti (karar 76):** `PLATE_RE` ve konuma göre düzeltme resmi Türk setine daraltılır (Q, W, X yok). → `plate_format` (adım 3'e eklenir).
+- **I — İnsan onayı (karar 74):** hiçbir ihlal görevli onayı olmadan kesinleşmez; `READ` = OCR önerisi (görevli plaka kırpmasına bakıp onaylar/düzeltir), `PENDING` = görevli plakayı kendisi girer. → **F6b**.
 
-**F6b — İnceleme akışı (insan onayı) · Sahip: DEV.** Backend (ihlal/plaka durumu, onay–düzeltme uç noktaları, audit, RBAC, istatistik ve arama yalnızca onaylı plakaya göre) ve frontend (inceleme kuyruğu, plaka kırpmasıyla onay/düzeltme ekranı). Edge tarafı değişmez; edge yalnızca öneri gönderir. **Yeri:** F6'nın 6. adımından sonra, iki kameralı entegrasyondan önce; böylece uçtan uca test ve F9 ölçümü bir kez, son akışla yapılır. Karar ve ML'nin ayrıntılı mesajı o noktada gelmemişse entegrasyon önce yapılır, F6b sonrasında uçtan uca test tekrarlanır.
+**F6b — İnceleme akışı (insan onayı) · Sahip: DEV.** Backend (ihlal/plaka durumu, onay–düzeltme uç noktaları, audit, RBAC, istatistik ve arama yalnızca onaylı plakaya göre) ve frontend (inceleme kuyruğu, plaka kırpmasıyla onay/düzeltme ekranı). Edge tarafı değişmez; edge yalnızca öneri gönderir. **Yeri:** F6'nın 6. adımından sonra, iki kameralı entegrasyondan önce; böylece uçtan uca test ve F9 ölçümü bir kez, son akışla yapılır. ML'nin önerisi SHARED_STATE'te (2026-12-17); F6b başında kullanıcıya iki soru: görevli de plakayı okuyamazsa sonuç ne olur, Operator da inceleyebilir mi.
 
 **Kabul kriterleri**
 - Backend kapalıyken paket `outbox/`'ta bekler, açılınca gönderilir, kopya kayıt oluşmaz.
