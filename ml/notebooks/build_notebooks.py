@@ -375,6 +375,16 @@ if not os.path.isdir(PADDLEOCR_DIR):
 # Colab's PyTorch clashes with the NCCL library installed for Paddle (undefined symbol: ncclCommResume).
 # Nothing here needs PyTorch (the local OCR environments do not have it), so it is removed for this session.
 !pip -q uninstall -y torch torchvision torchaudio
+# pip can leave an empty torch folder behind; modelscope then takes PyTorch as installed and fails.
+import shutil, site
+for d in site.getsitepackages():
+    for name in ('torch', 'torchvision', 'torchaudio'):
+        shutil.rmtree(os.path.join(d, name), ignore_errors=True)
+# Check the prediction import now, not after the training.
+chk = subprocess.run([sys.executable, '-c', 'from paddleocr import TextRecognition'], capture_output=True, text=True)
+if chk.returncode != 0:
+    raise RuntimeError(chk.stderr[-4000:])
+print('paddleocr import ok')
 import paddle
 paddle.utils.run_check()
 print('paddle', paddle.__version__, '| CUDA', paddle.device.is_compiled_with_cuda(), '| python', sys.version.split()[0])
