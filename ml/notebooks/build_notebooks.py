@@ -372,6 +372,9 @@ if not os.path.isdir(PADDLEOCR_DIR):
     subprocess.run(['git', 'clone', '--depth', '1', '--branch', cfg['paddleocr_ref'], cfg['paddleocr_repo'], PADDLEOCR_DIR], check=True)
 !pip -q install -r {PADDLEOCR_DIR}/requirements.txt
 !pip -q install paddleocr=={POV}
+# Colab's PyTorch clashes with the NCCL library installed for Paddle (undefined symbol: ncclCommResume).
+# Nothing here needs PyTorch (the local OCR environments do not have it), so it is removed for this session.
+!pip -q uninstall -y torch torchvision torchaudio
 import paddle
 paddle.utils.run_check()
 print('paddle', paddle.__version__, '| CUDA', paddle.device.is_compiled_with_cuda(), '| python', sys.version.split()[0])
@@ -456,11 +459,19 @@ print('run:', RUN_DIR, '| train lines:', N_TRAIN, '| epochs:', EPOCHS)
 '''),
     ("code", r'''
 # --- Train (outputs straight to Drive). Time is measured for the trial estimate ---
-t0 = time.time()
-proc = subprocess.run([sys.executable, 'tools/train.py', '-c', CFG_PATH], cwd=PADDLEOCR_DIR)
-TRAIN_S = time.time() - t0
-if proc.returncode != 0:
-    raise RuntimeError(f'training failed (exit {proc.returncode}); see the log above')
+# A finished training is not repeated when the notebook runs again (delete train_done.json to force it).
+DONE = f'{RUN_DIR}/train_done.json'
+done = json.load(open(DONE)) if os.path.exists(DONE) else {}
+if done.get('train_lines') == N_TRAIN and done.get('epochs') == EPOCHS:
+    TRAIN_S = done['seconds']
+    print('training already finished, skipped')
+else:
+    t0 = time.time()
+    proc = subprocess.run([sys.executable, 'tools/train.py', '-c', CFG_PATH], cwd=PADDLEOCR_DIR)
+    TRAIN_S = time.time() - t0
+    if proc.returncode != 0:
+        raise RuntimeError(f'training failed (exit {proc.returncode}); see the log above')
+    json.dump({'train_lines': N_TRAIN, 'epochs': EPOCHS, 'seconds': TRAIN_S, 'resumed': RESUME}, open(DONE, 'w'))
 print(f'training: {TRAIN_S / 60:.1f} min for {N_TRAIN} lines x {EPOCHS} epoch(s)')
 '''),
     ("code", r'''
@@ -476,7 +487,6 @@ print(sorted(os.listdir(INFER_DIR)))
 '''),
     ("code", r'''
 # --- Predict every test line with the base and the fine-tuned model (same images, same GPU) ---
-from paddleocr import TextRecognition
 REPORTS = f'{DRIVE}/reports'
 os.makedirs(REPORTS, exist_ok=True)
 lines_csv = f'{LOCAL}/test_lines.csv'
@@ -494,17 +504,13 @@ if TRIAL:  # whole plates only, so every plate keeps both lines
         w.writerows(test_rows)
 
 def predict(tag, model_dir=None):
-    kw = {'model_dir': model_dir} if model_dir else {}
-    m = TextRecognition(model_name=cfg['model_name'], device='gpu', **kw)
-    paths = [r['path'] for r in test_rows]
     out = f'{REPORTS}/preds_{RUN_NAME}_{tag}.jsonl'
-    t = time.time()
-    with open(out, 'w', encoding='utf-8') as f:
-        for i in range(0, len(paths), 1024):
-            chunk = paths[i:i + 1024]
-            for p, r in zip(chunk, m.predict([f'{LOCAL}/{p}' for p in chunk], batch_size=cfg['predict_batch_size'])):
-                f.write(json.dumps({'path': p, 'text': r['rec_text'], 'score': float(r['rec_score'])}, ensure_ascii=False) + '\n')
-    print(f'{tag}: {len(paths)} lines in {time.time() - t:.0f} s -> {out}')
+    cmd = [sys.executable, f'{REPO_DIR}/ml/scripts/predict_ocr_lines.py', '--lines', lines_csv, '--root', LOCAL,
+           '--model-name', cfg['model_name'], '--batch', str(cfg['predict_batch_size']), '--out', out]
+    r = subprocess.run(cmd + (['--model-dir', model_dir] if model_dir else []), capture_output=True, text=True)
+    print(f'{tag}:', r.stdout[-500:])
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr[-4000:])
     return out
 
 PRED_BASE = predict('base')
