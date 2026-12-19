@@ -138,6 +138,7 @@ class RuntimeConfig(_Section):
     heartbeat_seconds: float = Field(gt=0)     # must stay below the backend's CAMERA_OFFLINE_AFTER_SECONDS
     fps_log_seconds: float = Field(gt=0)       # processing FPS / decision window report interval
     state_dir: str = Field(min_length=1)       # small JSON state (hourly counts) kept across restarts
+    measure_dir: str | None = None             # JSON Lines measurement log for F9 runs; null = off
 
 
 class StreamConfig(_Section):

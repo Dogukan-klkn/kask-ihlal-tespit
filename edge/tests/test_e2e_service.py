@@ -132,6 +132,34 @@ def test_violation_is_packaged_and_uploaded_with_valid_hashes(cfg, tmp_path):
     assert beats[-1]["json"]["counts"][0]["motorcycle_count"] == 1
 
 
+def test_measurement_log_follows_a_violation_and_holds_no_plate_or_key(cfg, tmp_path):
+    cfg.runtime.measure_dir = "measure/"
+    with FakeBackend() as be:
+        svc, src = service(cfg, tmp_path, be.url, 60, lambda i: moto(1))
+        run_to_end(svc, src, until=lambda: svc.uploader.sent == 1)
+    files = list((tmp_path / "measure").glob("CAM-01_*.jsonl"))
+    assert len(files) == 1
+    text = files[0].read_text(encoding="utf-8")
+    assert "34AB123" not in text and "test-key-01" not in text
+    recs = [json.loads(line) for line in text.splitlines()]
+    assert recs[0]["type"] == "run" and recs[0]["config"]["decision"]["min_frames"] == cfg.decision.min_frames
+    frames = [r for r in recs if r["type"] == "frame"]
+    assert [r["idx"] for r in frames] == list(range(60)) and frames[0]["track_ms"] >= 0
+    chain = [next(r for r in recs if r["type"] == k) for k in ("event", "clip_done", "finalized", "accepted")]
+    assert len({r["event_id"] for r in chain}) == 1
+    assert [r["wall"] for r in chain] == sorted(r["wall"] for r in chain)
+    event, _, done, _ = chain
+    assert event["track_id"] == 1 and event["vehicle_box"] == [0.0, 300.0, 100.0, 450.0] and event["violator_count"] == 1
+    assert done["plate_status"] == "READ" and len(done["ocr_ms"]) == done["crops"] > 0
+
+
+def test_measurement_log_is_off_by_default(cfg, tmp_path):
+    with FakeBackend() as be:
+        svc, src = service(cfg, tmp_path, be.url, 5, lambda i: [])
+        run_to_end(svc, src)
+    assert not svc.measure.enabled and list(tmp_path.rglob("*.jsonl")) == []
+
+
 def test_backend_down_package_waits_in_outbox_and_is_sent_once(cfg, tmp_path):
     with FakeBackend(default=503) as be:
         svc, src = service(cfg, tmp_path, be.url, 40, lambda i: moto(1))

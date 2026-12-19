@@ -71,6 +71,7 @@ runtime:
   heartbeat_seconds: 10           # backend marks the camera OFFLINE after 30 s (CAMERA_OFFLINE_AFTER_SECONDS)
   fps_log_seconds: 10             # log processing FPS and frames per decision window
   state_dir: state/               # hourly counts survive a restart (heartbeat counts are absolute)
+  measure_dir: null               # folder for the F9 measurement log (JSON Lines); null = off
 
 stream:
   enabled: true

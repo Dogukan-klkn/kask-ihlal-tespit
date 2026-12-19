@@ -18,6 +18,7 @@ import numpy as np
 
 from .config import EdgeConfig
 from .evidence.packager import ClipEncoder, EvidenceInput, encode_clip, write_package
+from .measure import MeasureLog
 from .ocr.consensus import READ, PlateRead, PlateResult, consensus
 from .pipeline import FinalizeJob
 
@@ -33,8 +34,10 @@ class EventFinalizer:
                  work_dir: Path, outbox_dir: Path,
                  on_plate: Callable[[int, str], None] | None = None,
                  encoder: ClipEncoder = encode_clip,
-                 mono: Callable[[], float] = time.monotonic) -> None:
+                 mono: Callable[[], float] = time.monotonic,
+                 measure: MeasureLog | None = None) -> None:
         self.cfg = cfg
+        self.measure = measure or MeasureLog(None)
         self.reader = reader
         self.model_info = model_info
         self.work_dir = work_dir
@@ -42,20 +45,27 @@ class EventFinalizer:
         self.on_plate = on_plate  # (track_id, plate text) after a READ, for the live overlay
         self.encoder = encoder
         self._mono = mono
-        self._queue: queue.Queue[FinalizeJob | None] = queue.Queue()
+        self._queue: queue.Queue[tuple[FinalizeJob, float] | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self.packaged = 0
         self.failed = 0
 
-    def plate_result(self, job: FinalizeJob) -> tuple[PlateResult, list[int]]:
-        reads: list[PlateRead] = [self.reader.read(c.image) for c in job.crops]
+    def plate_result(self, job: FinalizeJob, ocr_ms: list[float] | None = None) -> tuple[PlateResult, list[int]]:
+        """OCR + consensus; the time per crop is appended to ocr_ms."""
+        reads: list[PlateRead] = []
+        for c in job.crops:
+            t0 = time.perf_counter()
+            reads.append(self.reader.read(c.image))
+            if ocr_ms is not None:
+                ocr_ms.append(round((time.perf_counter() - t0) * 1000, 1))
         o = self.cfg.ocr
         res = consensus(reads, job.plate_seen, o.consensus_conf_min, o.char_conf_min, o.min_agreeing_reads)
         return res, [c.frame_idx for c in job.crops]
 
-    def finalize(self, job: FinalizeJob) -> Path:
+    def finalize(self, job: FinalizeJob, queue_ms: float = 0.0) -> Path:
         ev = job.event
-        plate, read_frames = self.plate_result(job)
+        ocr_ms: list[float] = []
+        plate, read_frames = self.plate_result(job, ocr_ms)
         inp = EvidenceInput(
             event_id=ev.event_id, camera_id=self.cfg.camera.id, occurred_at=ev.occurred_at, result=ev.result,
             original=ev.original, annotated=ev.annotated,
@@ -64,6 +74,8 @@ class EventFinalizer:
         path = write_package(inp, self.cfg.evidence, self.work_dir, self.outbox_dir,
                              self.cfg.camera.target_fps, encoder=self.encoder)
         self.packaged += 1
+        self.measure.write("finalized", event_id=ev.event_id, queue_ms=round(queue_ms, 1), ocr_ms=ocr_ms,
+                           plate_status=plate.status, crops=len(job.crops))
         if plate.status == READ and plate.text and self.on_plate:
             self.on_plate(ev.result.track_id, plate.text)
         log.info("event %s: plate %s (%d reads), packaged %.1f s after the decision", ev.event_id,
@@ -72,7 +84,8 @@ class EventFinalizer:
 
     # ------------------------------------------------------------------ worker
     def submit(self, job: FinalizeJob) -> None:
-        self._queue.put(job)
+        self.measure.write("clip_done", event_id=job.event.event_id)
+        self._queue.put((job, time.perf_counter()))
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="finalizer", daemon=True)
@@ -86,11 +99,12 @@ class EventFinalizer:
 
     def _run(self) -> None:
         while True:
-            job = self._queue.get()
-            if job is None:
+            item = self._queue.get()
+            if item is None:
                 return
+            job, queued = item
             try:
-                self.finalize(job)
+                self.finalize(job, (time.perf_counter() - queued) * 1000)
             except Exception:
                 self.failed += 1
                 log.exception("event %s could not be packaged", job.event.event_id)

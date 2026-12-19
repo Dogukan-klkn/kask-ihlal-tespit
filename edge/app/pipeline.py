@@ -82,11 +82,13 @@ def find_observation(state: TrackState, frame_idx: int) -> FrameObservation | No
 
 class CameraPipeline:
     def __init__(self, cfg: EdgeConfig, rules: Sequence[ViolationRule], counts: HourlyCounts | None = None,
-                 new_event_id: Callable[[], str] = lambda: str(uuid.uuid4())) -> None:
+                 new_event_id: Callable[[], str] = lambda: str(uuid.uuid4()),
+                 on_event: Callable[[PendingEvent, Frame, VehicleGroup], None] | None = None) -> None:
         self.cfg = cfg
         self.rules = list(rules)
         self.counts = counts
         self.new_event_id = new_event_id
+        self.on_event = on_event  # measurement log (event, decision frame, vehicle group)
         self.registry = TrackRegistry(cfg.decision.window_seconds, cfg.decision.head_count_conf)
         self.ring = FrameRingBuffer(cfg.camera.target_fps, cfg.evidence.buffer_seconds)
         self.crops: dict[int, CropKeeper] = {}
@@ -139,6 +141,8 @@ class CameraPipeline:
             clip=EventClip(self.ring.snapshot(), self.cfg.camera.target_fps, self.cfg.evidence.post_event_seconds))
         self.pending.append(ev)
         self.events_opened += 1
+        if self.on_event is not None:
+            self.on_event(ev, frame, self.last_groups[state.track_id])
         log.info("camera %s: %s violation on track %d (event %s, %s)", self.cfg.camera.id,
                  result.violation_type, result.track_id, ev.event_id, result.details.get("decision"))
 

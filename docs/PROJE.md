@@ -1277,6 +1277,7 @@ runtime:
   heartbeat_seconds: 10        # CAMERA_OFFLINE_AFTER_SECONDS (30) altında kalmalı
   fps_log_seconds: 10          # işleme FPS'i ve pencereye sığan kare sayısı logu
   state_dir: state/            # saatlik sayaçlar (yeniden başlatmada korunur)
+  measure_dir: null               # F9 ölçüm logu (JSON Lines) klasörü; null = kapalı
 
 stream:
   enabled: true

@@ -14,6 +14,7 @@ edge/evidence_tmp/
 edge/outbox/
 edge/outbox_rejected/
 edge/state/
+edge/measure/
 edge/.test-tmp/
 edge/ocr_cache/
 backend/storage/

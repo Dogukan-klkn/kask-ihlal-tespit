@@ -10,6 +10,7 @@ import argparse
 import logging
 import os
 import signal
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
-from .association import Detection
+from .association import Detection, VehicleGroup
 from .capture import Frame, LatestFrameCapture
 from .config import ConfigError, EdgeConfig, load_config
 from .counts import HourlyCounts
@@ -26,7 +27,8 @@ from .evidence.packager import ClipEncoder, encode_clip
 from .evidence.uploader import Uploader
 from .finalize import EventFinalizer, PlateReader
 from .heartbeat import MAX_BUCKETS, Heartbeat
-from .pipeline import CameraPipeline
+from .measure import MeasureLog
+from .pipeline import CameraPipeline, PendingEvent
 from .rules.helmet_rule import HelmetRule
 from .stream import FrameHub, MjpegServer
 
@@ -66,7 +68,8 @@ def read_env_file(path: Path) -> dict[str, str]:
 class CameraService:
     def __init__(self, cfg: EdgeConfig, detector: Detector, reader: PlateReader, model_info: dict[str, Any],
                  edge_root: Path = EDGE_ROOT, source: FrameSource | None = None,
-                 encoder: ClipEncoder = encode_clip, mono: Callable[[], float] = time.monotonic) -> None:
+                 encoder: ClipEncoder = encode_clip, mono: Callable[[], float] = time.monotonic,
+                 run_info: dict[str, Any] | None = None) -> None:
         self.cfg = cfg
         self.detector = detector
         self._mono = mono
@@ -74,12 +77,20 @@ class CameraService:
         self.outbox = resolve(ev.outbox_dir, edge_root)
         self.source = source or LatestFrameCapture(cfg.camera)
         self.counts = HourlyCounts(resolve(rt.state_dir, edge_root) / f"counts_{cfg.camera.id}.json", MAX_BUCKETS)
-        self.pipeline = CameraPipeline(cfg, [HelmetRule(cfg.decision)], self.counts)
+        self.measure = MeasureLog(None if rt.measure_dir is None else resolve(rt.measure_dir, edge_root)
+                                  / f"{cfg.camera.id}_{time.strftime('%Y%m%d_%H%M%S')}.jsonl")
+        # The config is logged without the camera's API key.
+        self.measure.write("run", camera=cfg.camera.id, model=model_info,
+                           config=cfg.model_dump(mode="json", exclude={"camera": {"api_key"}}), **(run_info or {}))
+        self.pipeline = CameraPipeline(cfg, [HelmetRule(cfg.decision)], self.counts,
+                                       on_event=self._log_event if self.measure.enabled else None)
         self.finalizer = EventFinalizer(cfg, reader, model_info, resolve(ev.output_dir, edge_root), self.outbox,
-                                        on_plate=self.pipeline.plate_texts.__setitem__, encoder=encoder)
+                                        on_plate=self.pipeline.plate_texts.__setitem__, encoder=encoder,
+                                        measure=self.measure)
         base = cfg.camera.backend_url.rstrip("/")
         self.uploader = Uploader(cfg.uploader, f"{base}/ingest/violations", cfg.camera.api_key, self.outbox,
-                                 resolve(ev.rejected_dir, edge_root))
+                                 resolve(ev.rejected_dir, edge_root),
+                                 on_sent=lambda event_id, _: self.measure.write("accepted", event_id=event_id))
         self.heartbeat = Heartbeat(f"{base}/ingest/heartbeat", cfg.camera.api_key, rt.heartbeat_seconds,
                                    cfg.uploader.timeout_seconds, self.counts, lambda: self.pipeline.meter.fps)
         self.hub = FrameHub(cfg.stream)
@@ -87,11 +98,25 @@ class CameraService:
         self.processed = 0
 
     def step(self, frame: Frame) -> None:
+        t0 = time.perf_counter()
         detections = self.detector.track(frame.image)
-        for job in self.pipeline.process(frame, detections):
+        t1 = time.perf_counter()
+        jobs = self.pipeline.process(frame, detections)
+        t2 = time.perf_counter()
+        for job in jobs:
             self.finalizer.submit(job)
+        self.measure.write("frame", idx=frame.idx, captured_wall=round(frame.wall.timestamp(), 4),
+                           track_ms=round((t1 - t0) * 1000, 1), process_ms=round((t2 - t1) * 1000, 1),
+                           detections=len(detections))
         self.hub.offer(lambda: self.pipeline.overlay(frame.image))
         self.processed += 1
+
+    def _log_event(self, ev: PendingEvent, frame: Frame, group: VehicleGroup) -> None:
+        r = ev.result
+        self.measure.write("event", event_id=ev.event_id, frame_idx=frame.idx,
+                           captured_wall=round(frame.wall.timestamp(), 4), evidence_frame_idx=r.evidence_frame_idx,
+                           track_id=r.track_id, vehicle_box=[round(v, 1) for v in group.vehicle.box],
+                           rider_count=r.details["rider_count"], violator_count=r.details["violator_count"])
 
     def start(self) -> None:
         self.finalizer.start()
@@ -130,21 +155,33 @@ class CameraService:
         self.heartbeat.stop(timeout)
         if self.stream is not None:
             self.stream.stop()
+        self.measure.close()
 
 
-def build(cfg: EdgeConfig) -> CameraService:  # pragma: no cover - needs the model and PaddleOCR
+def git_commit() -> str | None:  # pragma: no cover - environment dependent
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO_ROOT, capture_output=True,
+                              text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def build(cfg: EdgeConfig, run_info: dict[str, Any] | None = None) -> CameraService:  # pragma: no cover - needs the model and PaddleOCR
     from .detector import YoloDetector
     from .ocr.worker import PaddlePlateReader
 
     detector = YoloDetector(cfg.model, resolve(cfg.model.detector, REPO_ROOT))
     reader = PaddlePlateReader(cfg.ocr, resolve(cfg.ocr.model_cache_dir, EDGE_ROOT))
-    return CameraService(cfg, detector, reader, {"detector": Path(cfg.model.detector).stem, "ocr": cfg.ocr.rec_model})
+    return CameraService(cfg, detector, reader, {"detector": Path(cfg.model.detector).stem, "ocr": cfg.ocr.rec_model},
+                         run_info=run_info)
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - process entry point
     ap = argparse.ArgumentParser(description="Helmet violation edge service (one camera)")
     ap.add_argument("--config", required=True, help="camera config, e.g. config/cam01.yaml")
     ap.add_argument("--log-level", default="INFO")
+    ap.add_argument("--measure-dir", help="write the F9 measurement log here (overrides runtime.measure_dir)")
+    ap.add_argument("--run-note", default="", help="stored in the measurement log, e.g. the video behind the stream")
     args = ap.parse_args(argv)
     logging.basicConfig(level=args.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
@@ -152,7 +189,9 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - process en
     except ConfigError as e:
         log.error("%s", e)
         return 2
-    service = build(cfg)
+    if args.measure_dir:
+        cfg = cfg.model_copy(update={"runtime": cfg.runtime.model_copy(update={"measure_dir": args.measure_dir})})
+    service = build(cfg, {"config_file": args.config, "commit": git_commit(), "note": args.run_note})
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
