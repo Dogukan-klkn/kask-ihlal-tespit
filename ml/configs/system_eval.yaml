@@ -1,0 +1,31 @@
+# System-level evaluation (PROJE.md 15.2, PLAN F9, decisions 85-87). Fixed before the first measurement.
+edge_config: edge/config/cam01.yaml
+out: ml/datasets/work/analysis/f9
+
+helmet:                           # HELMET (Myanmar), never used in training; 10 FPS, 100 frames per clip
+  zip: datasets_raw/helmet_mm/image/part_4.zip
+  annotations: datasets_raw/helmet_mm/annotation.zip
+  official_split: datasets_raw/helmet_mm/data_split.csv
+  fps: 10
+  splits:                         # decision 86
+    tune:      {site: Mandalay_2, official: [training, validation]}
+    test_same: {site: Mandalay_2, official: [test]}
+    test_new:  {site: Naypyitaw_1, official: [training, validation, test]}
+
+ridesafe:
+  split_file: ml/configs/ridesafe_split_v2.json
+  angles: ml/configs/ridesafe_test_angles_v2.csv
+  dir: datasets_raw/ridesafe400
+  video_zips: ["{videoset}_videos_part1.zip", "{videoset}_videos_part2.zip"]
+  labels: ml/datasets/interim/ridesafe/videos
+  fps: 25
+  splits: {tune: val, test: test}
+
+match:
+  iou_min: 0.5                    # system track vs labelled motorcycle, per frame
+  lookback_seconds: 1.0           # frames before the decision that vote for the labelled motorcycle
+  min_visible_frames: 5           # "visible long enough" subset: labelled motorcycle seen in >= this many replayed frames
+  near_head_px: 32                # RideSafe near subset: largest linked head
+  near_box_px: 200                # HELMET near subset: largest motorcycle + riders box height (1080p); no head boxes there
+
+bootstrap: {n: 2000, seed: 0}     # resampled by clip / video

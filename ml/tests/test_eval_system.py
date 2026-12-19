@@ -1,0 +1,100 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evaluate"))
+
+from eval_system import box_at, link, parse_helmet_label, rates, score_source, totals, union_box  # noqa: E402
+from replay_edge import sample_frames  # noqa: E402
+
+CFG = {"match": {"iou_min": 0.5, "lookback_seconds": 1.0, "min_visible_frames": 5, "near_head_px": 32, "near_box_px": 200}}
+
+
+def test_label_codes():
+    assert parse_helmet_label("DHelmet") == (1, 0)
+    assert parse_helmet_label("DNoHelmetP0NoHelmetP1Helmet") == (3, 2)
+    with pytest.raises(ValueError):
+        parse_helmet_label("DHelmetX")
+
+
+def test_sample_frames_keeps_the_rate():
+    assert sample_frames(10, 25, 25) == list(range(10))
+    assert sample_frames(25, 25, 12.5) == list(range(0, 25, 2))
+    assert len(sample_frames(250, 25, 15)) == 150 and len(sample_frames(250, 25, 10)) == 100
+
+
+def test_box_interpolation_and_gap():
+    u = {"frames": [0, 5, 30], "boxes": [(0, 0, 10, 10), (10, 0, 20, 10), (50, 0, 60, 10)]}
+    assert box_at(u, 1, 10) == (2, 0, 12, 10) and box_at(u, 5, 10) == (10, 0, 20, 10)
+    assert box_at(u, 12, 10) is None and box_at(u, 31, 10) is None
+
+
+def test_link_needs_a_majority_of_frames():
+    a = {"frames": [1, 2, 3, 4], "boxes": [(0, 0, 10, 10)] * 4}
+    b = {"frames": [1, 2, 3, 4], "boxes": [(100, 0, 110, 10)] * 4}
+    assert link({f: (1, 0, 11, 10) for f in (1, 2, 3)}, [b, a], 0.5, 3) == 1
+    assert link({1: (0, 0, 10, 10), 2: (50, 0, 60, 10), 3: (50, 0, 60, 10)}, [a, b], 0.5, 3) is None
+
+
+def test_rates_and_totals():
+    z = dict(positives=4, negatives=10, tp=2, fa_clean=1, fa_unlabelled=1, on_unknown=0, duplicates=1, counted=2, riders_ok=1, violators_ok=2)
+    r = rates(totals([z, z]))
+    assert (r["recall"], r["false_alarm_rate"], r["precision"], r["rider_count_acc"]) == (0.5, 0.1, 0.5, 0.5)
+    assert union_box([(0, 5, 10, 20), (2, 0, 8, 6)]) == (0, 0, 10, 20)
+
+
+def clip(head: str, n: int = 12, tid: int = 1) -> dict:
+    d = [["motorcycle", 0.9, [100, 200, 200, 400], tid], ["rider", 0.9, [110, 100, 190, 350], None], [head, 0.9, [130, 100, 170, 140], None]]
+    return {"source": "c", "set": "helmet", "size": [640, 480], "fps": 10, "frames": [{"f": i + 1, "t": i / 10, "d": d} for i in range(n)]}
+
+
+def unit(gt: str) -> dict:
+    return {"id": "u", "frames": list(range(1, 13)), "boxes": [(100, 100, 200, 400)] * 12, "gt": gt, "near": True,
+            "riders": 1, "violators": int(gt == "positive")}
+
+
+def edge_cfg():
+    pytest.importorskip("pydantic")
+    from eval_system import edge_config
+    return edge_config({"edge_config": "edge/config/cam01.yaml"}, 10,
+                       {"window_seconds": 0.45, "min_positive_ratio": 0.7, "min_frames": 5, "no_helmet_mean_conf_min": 0.6})
+
+
+def test_chain_scores_hit_miss_and_false_alarm():
+    e = edge_cfg()
+    s, rows = score_source(clip("no_helmet"), [unit("positive")], e, CFG)
+    assert s["groups"]["all"]["tp"] == 1 and s["groups"]["all"]["violators_ok"] == 1 and rows[0]["kind"] == "positive"
+    assert score_source(clip("no_helmet"), [unit("negative")], e, CFG)[0]["groups"]["all"]["fa_clean"] == 1
+    s, rows = score_source(clip("helmet"), [unit("positive")], e, CFG)
+    assert not rows and s["reasons"] == {"only helmet seen": 1}
+    assert score_source(clip("no_helmet"), [], e, CFG)[0]["groups"]["all"]["fa_unlabelled"] == 1
+
+
+def test_track_id_change_gives_a_duplicate_not_a_second_hit():
+    c = clip("no_helmet", 6)
+    later = clip("no_helmet", 12, tid=2)["frames"][6:]
+    c["frames"] += later
+    g = score_source(c, [unit("positive")], edge_cfg(), CFG)[0]["groups"]["all"]
+    assert (g["tp"], g["duplicates"]) == (1, 1)
+
+
+def test_rule_cannot_fire_below_the_frame_limit():
+    c = clip("no_helmet")
+    for i, fr in enumerate(c["frames"]):
+        fr["t"] = i / 8   # 8 FPS: only 4 frames fit in 0.45 s, min_frames is 5
+    assert score_source(c, [unit("positive")], edge_cfg(), CFG)[0]["groups"]["all"]["tp"] == 0
+
+
+def test_tracking_modes_on_a_fast_small_head():
+    pytest.importorskip("ultralytics")
+    from tracking import track_frames
+    names = ["motorcycle", "bicycle", "rider", "helmet", "no_helmet", "plate"]
+    # 30 px per frame: the vehicle box still overlaps itself, the 20 px head does not
+    frames = [{"f": i, "t": i / 10, "d": [["motorcycle", 0.9, [100 + 30 * i, 200, 250 + 30 * i, 400]],
+                                          ["no_helmet", 0.8, [160 + 30 * i, 100, 180 + 30 * i, 120]]]} for i in range(8)]
+    out = {m: track_frames(frames, [640, 480], names, m) for m in ("edge", "keep_all", "vehicles")}
+    heads = {m: sum(d[0] == "no_helmet" for fr in o[1:] for d in fr["d"]) for m, o in out.items()}
+    assert heads == {"edge": 0, "keep_all": 7, "vehicles": 7}
+    assert len({d[3] for fr in out["vehicles"] for d in fr["d"] if d[0] == "motorcycle"}) == 1
+    assert out["vehicles"][5]["d"][0][2] == frames[5]["d"][0][2]   # the detector's own box
