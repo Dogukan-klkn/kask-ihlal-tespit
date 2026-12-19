@@ -1,13 +1,13 @@
 # F8 — OCR değerlendirmesi ve plaka okuma gereksinimleri
 
-Tarih: 2026-12-17. Hazırlayan: ML. Durum: **F8 raporu (ön sürüm)**; OCR ince ayarı kararı bekliyor (4 ve 11. bölümler).
+Tarih: 2026-12-17. Hazırlayan: ML. Durum: **F8 raporu (ön sürüm)**; OCR ince ayarı denendi ve donduruldu, hazır model kalıyor (karar 84).
 İlgili kararlar: 67–71 (PROJE 22). İlgili öneri: [ocr_finetune_proposal.md](ocr_finetune_proposal.md).
 
 ## 1. Özet
 
 - **Plaka okuma, sistemin en zayıf halkası.** Dedektör 30 px'in üstündeki plakaların %96–99'unu buluyor; sınırı OCR çiziyor.
 - **Tek satırlı Türk plakası (TR250):** tek kırpmada tam boyutta %84,9, 90 px'te %80, 70 px'te %61 tam eşleşme.
-- **İki satırlı plaka (RodoSol motosiklet):** en iyi hazır yöntem satır satır okuma, yani c yöntemi (sabit bant + iyileştirme). Tam boyutta %70,8, 90 px'te %67,9 (format düzeltmeli). Daha büyük hazır tanıma modelleri yardımcı olmadı. İnce ayar öneriliyor.
+- **İki satırlı plaka (RodoSol motosiklet):** en iyi hazır yöntem satır satır okuma, yani c yöntemi (sabit bant + iyileştirme). Tam boyutta %70,8, 90 px'te %67,9 (format düzeltmeli). Daha büyük hazır tanıma modelleri yardımcı olmadı. İnce ayar RodoSol'de çok iyi sonuç verdi ama gerçek Türk plakalarında (TR250) kriteri geçemedi; hazır model kalıyor (karar 84).
 - **Sistemin çalışma gereksinimi:** plaka genişliği **≥ ~90 px (ön değer)**. 1080p ve 30° yatay görüş açısında bu, kameraya ~9,6 m'den yakın geçmek demek. RideSafe test videolarında (dashcam) motosikletlerin yalnızca %2,8'inin plakası 90 px'e ulaşıyor.
 - **En kritik risk: yanlış plaka.** OCR başka bir plakayı geçerli formatta "okuyabiliyor":
   - TR250'de tek kırpmada READ sonuçlarının tam boyutta %8,4'ü yanlış.
@@ -145,7 +145,7 @@ Sentetik üreteç (`ml/scripts/synth_tr_plates.py`) bu ölçüleri birebir kulla
 
 ## 7. Sistemin çalışma gereksinimi: minimum plaka genişliği
 
-**Minimum okunabilir plaka genişliği: ≥ ~90 px (ön değer; ince ayar sonrası güncellenecek).** PROJE varsayım 2 buna göre güncellendi (karar 71).
+**Minimum okunabilir plaka genişliği: ≥ ~90 px (ön değer; hazır modelle, karar 84).** PROJE varsayım 2 buna göre güncellendi (karar 71).
 
 **Gerekçe:**
 - Tek satır ~90 px'te %80'e ulaşıyor.
@@ -271,8 +271,8 @@ Bu değerler iki satırlı Brezilya plakasında, hazır OCR ile ölçüldü. İn
 
 ## 12. Karar bekleyenler
 
-1. **OCR ince ayarı:** hazır büyük modeller yardımcı olmadı (4.3). [Öneri](ocr_finetune_proposal.md) onaya hazır. Eğitim verisi RodoSol motosiklet + otomobil satırları + sentetik Türk satırları; otomobil satırlarının katkısı ayrı bir deneyle ölçülecek. Sentetik üretecin önce zorlaştırılması öneriliyor.
-2. **READ kuralı** (10. bölüm): hangi seçenek (öneri: 1+3; eşik değerleri F9'da ince ayarlı modelle yeniden seçilecek) ve PENDING durumunun nasıl ele alınacağı.
+1. **OCR ince ayarı: kapandı (karar 84).** İki deneme de TR250 kontrolünü geçemedi; hazır model kalıyor. [Ayrıntı](ocr_finetune_proposal.md), 7. bölüm.
+2. **READ kuralı: ön değer seçildi (karar 73, 74).** En az 2 aynı okuma ve güven ≥ 0,90; her ihlal görevli onayından geçer. Eşikler F9'da **hazır modelle** yeniden ölçülür.
 3. READ ihlallerde de ceza öncesi insan onayı zorunlu olsun mu?
 4. Edge `PLATE_RE` harf setinin resmi sete daraltılması (Q, W, X çıkarılır; DEV'e öneri).
 

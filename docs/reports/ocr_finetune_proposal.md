@@ -1,6 +1,6 @@
 # Öneri: plaka tanıma modelinin ince ayarı (PP-OCRv6 small rec)
 
-Durum: **onaylandı (karar 75); tam eğitim bitti, TR250 kontrolünü geçmedi (2026-12-19); son deneme `ocr_rec_v2` hazır, Colab koşusu bekleniyor (karar 82–83).** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
+Durum: **kapandı (karar 84, 2026-12-19): iki ince ayar denemesi de TR250 kontrolünü geçemedi; hazır model kalır, OCR eğitimi donduruldu. Sonuç: 7. bölüm.** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
 
 ## 1. Neden
 
@@ -227,6 +227,28 @@ Zor test plakalarının yaklaşık üçte biri insan gözüyle de okunamıyor. B
 - Hazır modelin ve ilk ince ayarlı modelin sonuçları iki yarı için de bu kuraldan önce görüldü; test yarısı yalnızca yeni model için kapalıdır.
 - 120 plaka küçük bir örneklem: birkaç plakalık fark şansla oluşabilir. Kriter bir eşik kuralıdır, istatistiksel kanıt değildir.
 - TR250 tek satırlı otomobil plakasıdır; iki satırlı gerçek Türk motosiklet plakası için test seti yok.
+
+### Sonuç (2026-12-19): geçemedi, OCR eğitimi donduruldu (karar 84)
+
+**Eğitim:** `ocr_rec_v2`, T4, 4 epoch, 43 dk, en iyi doğrulama satır doğruluğu %98,4 (commit 880dccc).
+
+**Karar yarısı** (hazır model iyileştirmesiz, aday 7.3 iyileştirmesiyle; bir kez ölçüldü):
+
+| Genişlik | n | Doğru READ: hazır → v2 | READ içinde yanlış: hazır → v2 | Güven ≥ 0,90 yanlış: hazır → v2 |
+|---|---|---|---|---|
+| **orijinal (kriter)** | 120 | **105 → 101** (%87,5 → %84,2) | 8/113 → 12/113 | **7 → 12** |
+| 120 px | 36 | 32 → 33 | 1/33 → 1/34 | 1 → 1 |
+| 90 px | 67 | 55 → 58 | 9/64 → 6/64 | 6 → 5 |
+| 70 px | 108 | 71 → 75 | 20/91 → 20/95 | 9 → 14 |
+| 55 px | 116 | 26 → 42 | 20/46 → 26/68 | 3 → 16 |
+
+- **İki şart da sağlanmadı.** Doğru okuma farkı (9 plaka kaybedildi, 5 kazanıldı) şansla da oluşabilir (p = 0,42); yani "daha kötü olduğu kanıtlandı" değil, "kriteri geçemedi" denebilir.
+- Küçültülmüş kırpmalarda doğru okuma arttı, ama 70 ve 55 px'te güvenli yanlış okuma da belirgin arttı.
+- 12 yanlış okumanın 12'si de güven ≥ 0,90: güven eşiği bu modelin yanlışlarını ayıklayamıyor.
+
+**Colab testi (tek görüntü, hazır → v2):** RodoSol tümü doğru READ %64,7 → %97,2, yanlış %26,5 → %2,6; sentetik iki satırlı Türk %69,8 → %87,1, yanlış %13,0 → %8,6. Bu testler eğitimle aynı kaynaktan gelir; TR250 sonucu bu kazancın gerçek Türk plakasına taşınmadığını gösteriyor.
+
+**Sonuç.** Edge `PP-OCRv6_small_rec` ile kalır. TR250 test yarısı yeni model için açılmadı. Gerçek Türk motosiklet plakası verisi olmadan üçüncü bir deneme önerilmiyor.
 
 ## Ölçümün yeniden üretimi
 
