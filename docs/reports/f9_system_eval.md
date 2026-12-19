@@ -86,8 +86,10 @@ Araç takibinin kopması da önemli bir kayıp. 10 FPS'te 5 karelik pencere 5 ka
 
 - RideSafe'te yalnızca 16 video var, aralıklar geniş; kafa → motor referansı geometriyle kurulduğu için kendisi de hata içerir.
 - HELMET yan ve ön görünüm, 10 FPS ve kalabalık trafik; hedef sahne (arka görünüm) değil.
+- **Gerçek Türk motosiklet plakasında uçtan uca okuma ölçülmedi.** Böyle bir veri yok ve kendi kaydımız yapılmayacak (karar 19, 89). Plaka okuma için eldeki kanıt: Brezilya motosiklet plakaları (RodoSol), sentetik Türk plakaları ve Türk otomobil plakaları (TR250); hiçbiri hedef durumun aynısı değil.
 - Kare zamanı düzenli; canlı sistemdeki düzensiz kare düşmesi dahil değil (B bölümü).
 
-## 7. Karar bekleyen
+## 7. Kararlar
 
-**Edge'de takip biçimi:** öneri `vehicles` (yalnızca araçlar takip edilir; kafa, sürücü ve plaka dedektörden olduğu gibi alınır). PROJE 6.2'den tek farkı `rider`'ın da kimlik almaması; `rider` kimliği edge kararında kullanılmıyor. Onaylanırsa değişikliği DEV yapar ve durak 2 bu biçimle ölçülür.
+- **Takip biçimi:** `vehicles` onaylandı (karar 88), uygulama DEV'de. Bundan sonraki ölçümler bu biçimle yapılır.
+- **Türk plakası kaydı:** yapılmayacak (karar 89).

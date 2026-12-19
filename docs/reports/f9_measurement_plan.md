@@ -97,7 +97,7 @@ GPU işi laptop'ta, paylaşılan GPU satırına yazılarak yapılır. Bir tam ge
 ## 8. Senden beklenen kararlar
 
 1. ✅ Kabul edildi (karar 86). **HELMET bölmesi:** 77 klip ayar, 30 klip aynı bölgeden test, 33 klip hiç görülmemiş bölgeden test. *Öneri: evet.*
-2. ⏳ Netleşmedi; değişmedikçe karar 19 (kendi video çekimi yok) geçerli. **Küçük gerçek Türk kaydı:** izinli 5–10 motosikletin sabit kamera önünden, arkadan görünecek şekilde **kasklı** geçişi. Amaç plaka okuma; kasksız sürüş istenmez. Gerçek iki satırlı Türk plakasında tek kanıt bu olur. Küçük örneklem yalnızca gösterim niteliğindedir; plakalar kişisel veri olduğundan açık rıza gerekir, görüntüler repoya konmaz. *Öneri: mümkünse evet; A ölçümleri beklemez.*
+2. ❌ Yapılmayacak (karar 89); raporda kısıt olarak yazılır. **Küçük gerçek Türk kaydı:** izinli 5–10 motosikletin sabit kamera önünden, arkadan görünecek şekilde **kasklı** geçişi. Amaç plaka okuma; kasksız sürüş istenmez. Gerçek iki satırlı Türk plakasında tek kanıt bu olur. Küçük örneklem yalnızca gösterim niteliğindedir; plakalar kişisel veri olduğundan açık rıza gerekir, görüntüler repoya konmaz. *Öneri: mümkünse evet; A ölçümleri beklemez.*
 
 ## 9. Sınırlar
 
