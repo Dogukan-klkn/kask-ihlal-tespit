@@ -170,7 +170,7 @@ def test_backend_down_package_waits_in_outbox_and_is_sent_once(cfg, tmp_path):
         assert src.done.wait(10)
         refused = lambda: any(r["path"].endswith("/violations") for r in be.requests)  # noqa: E731
         assert wait_until(refused)                                              # tried and refused (503)
-        assert len(list((tmp_path / "outbox").glob("*/manifest.json"))) == 1   # waiting in the outbox
+        assert len(list((tmp_path / "outbox" / "CAM-01").glob("*/manifest.json"))) == 1   # waiting in the outbox
         be.default = 201                                                        # backend is back
         assert wait_until(lambda: svc.uploader.sent == 1)
         stop.set()
@@ -179,6 +179,23 @@ def test_backend_down_package_waits_in_outbox_and_is_sent_once(cfg, tmp_path):
     accepted = [r for r in be.requests if r["path"].endswith("/violations")]
     assert svc.uploader.sent == 1 and len(be.seen_events) == 1 and len(accepted) >= 2
     assert media_files(tmp_path) == []
+
+
+def test_two_cameras_on_one_machine_upload_only_their_own_packages(cfg, tmp_path):
+    """Found in the first two-camera run: with a shared outbox the other camera's key got HTTP 403."""
+    cfg2 = cfg.model_copy(deep=True)
+    cfg2.camera.id, cfg2.camera.api_key = "CAM-02", "test-key-02"
+    with FakeBackend() as be:
+        runs = [service(c, tmp_path, be.url, 40, lambda i: moto(1)) for c in (cfg, cfg2)]
+        threads = [threading.Thread(target=run_to_end, args=(svc, src, lambda s=svc: s.uploader.sent == 1))
+                   for svc, src in runs]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(20)
+    sent = [(json.loads(r["parts"]["manifest"][1])["camera_id"], r["key"])
+            for r in be.requests if r["path"].endswith("/violations")]
+    assert sorted(sent) == [("CAM-01", "test-key-01"), ("CAM-02", "test-key-02")]
 
 
 def test_no_violation_writes_no_image_to_disk(cfg, tmp_path):

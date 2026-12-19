@@ -11,6 +11,7 @@ import queue
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -47,6 +48,9 @@ class EventFinalizer:
         self._mono = mono
         self._queue: queue.Queue[tuple[FinalizeJob, float] | None] = queue.Queue()
         self._thread: threading.Thread | None = None
+        self._compressor = ThreadPoolExecutor(1, thread_name_prefix="clip-compress")
+        self._open = 0  # submitted and not finished yet
+        self._lock = threading.Lock()
         self.packaged = 0
         self.failed = 0
 
@@ -85,7 +89,18 @@ class EventFinalizer:
     # ------------------------------------------------------------------ worker
     def submit(self, job: FinalizeJob) -> None:
         self.measure.write("clip_done", event_id=job.event.event_id)
+        with self._lock:
+            waits = self._open > 0
+            self._open += 1
+        if waits:
+            # Behind another event: raw clip frames would pile up (0.7 GB per event at 1440p). Frames
+            # shared by overlapping events are compressed once.
+            self._compressor.submit(self._compress, job)
         self._queue.put((job, time.perf_counter()))
+
+    def _compress(self, job: FinalizeJob) -> None:
+        for f in job.clip_frames:
+            f.compress(self.cfg.evidence.jpeg_quality)
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="finalizer", daemon=True)
@@ -94,8 +109,11 @@ class EventFinalizer:
     def stop(self, timeout: float | None = None) -> None:
         """Finish the queued jobs, then stop."""
         self._queue.put(None)
+        if self._open:
+            log.info("packaging %d waiting event(s) before stopping", self._open)
         if self._thread is not None:
             self._thread.join(timeout)
+        self._compressor.shutdown(wait=False, cancel_futures=True)
 
     def _run(self) -> None:
         while True:
@@ -108,3 +126,7 @@ class EventFinalizer:
             except Exception:
                 self.failed += 1
                 log.exception("event %s could not be packaged", job.event.event_id)
+            finally:
+                with self._lock:
+                    self._open -= 1
+            del job, item  # do not hold the frames of the last event while idle

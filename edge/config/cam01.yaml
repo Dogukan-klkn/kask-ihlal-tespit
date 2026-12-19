@@ -36,6 +36,7 @@ ocr:
   rec_model_dir: null            # fine-tuned recognition model (decision 75); null = stock model
   model_cache_dir: ocr_cache/     # model downloads, opened through the ASCII short path (non-ASCII project path)
   enable_mkldnn: false            # paddlepaddle 3.3.1 + oneDNN fails on PP-OCRv6
+  cpu_threads: 2                  # CPU threads for OCR; leaves CPU for the detection loop
   read_mode: lines                # lines: two bands, recognition only (decision 72) | joint: det + rec + line merge
   line_bands: [[0.00, 0.56], [0.44, 0.96]]   # [top, bottom] shares of the crop height (official TR layout)
   line_overlap_min: 0.70          # joint mode: same line if vertical overlap / smaller height >= this (decision 70)
@@ -59,6 +60,7 @@ evidence:
   jpeg_quality: 90
   ffmpeg: ffmpeg                  # H.264 encoder for clip.mp4 (on PATH or a full path)
   clip_crf: 23
+  clip_threads: 2                 # encoder threads for clip.mp4; leaves CPU for the detection loop
 
 uploader:
   timeout_seconds: 30

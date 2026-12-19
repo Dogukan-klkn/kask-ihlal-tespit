@@ -1,5 +1,6 @@
 import threading
 
+import numpy as np
 import pytest
 
 from app.evidence.ring_buffer import BufferedFrame, EventClip, FrameRingBuffer, frames_for
@@ -57,3 +58,17 @@ def test_event_clip_without_post_event_time_or_pre_frames():
     assert EventClip([], fps=5, post_event_seconds=0).complete
     clip = EventClip([], fps=5, post_event_seconds=0.2)
     assert clip.add(BufferedFrame(0, 0.0, None)) is True
+
+
+def test_compressed_frame_keeps_size_and_content_and_is_shared():
+    img = np.zeros((90, 160, 3), np.uint8)
+    img[:, 80:] = 200
+    buf = FrameRingBuffer(fps=5, buffer_seconds=1)
+    frame = buf.append(1, 0.2, img)
+    frame.compress(90)
+    assert frame.compressed and frame.image.shape == img.shape
+    assert np.abs(frame.image.astype(int) - img).mean() < 2
+    assert buf.get(1) is frame and buf.snapshot()[0].compressed   # the buffer holds the same object
+    opaque = BufferedFrame(2, 0.4, "not an array")
+    opaque.compress(90)
+    assert opaque.image == "not an array" and not opaque.compressed

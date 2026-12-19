@@ -85,6 +85,7 @@ def encode_clip(frames: Sequence[BufferedFrame], path: Path, fps: float, cfg: Ev
     cmd = [cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", f"{fps:.3f}", "-i", "-",
            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast",
+           "-threads", str(cfg.clip_threads),
            "-crf", str(cfg.clip_crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
     try:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)

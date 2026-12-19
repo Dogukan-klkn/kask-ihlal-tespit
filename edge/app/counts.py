@@ -45,10 +45,15 @@ class HourlyCounts:
     def _save(self) -> None:
         if self.path is None:
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({k.isoformat(): v for k, v in sorted(self._buckets.items())}), encoding="utf-8")
-        tmp.replace(self.path)
+        # A locked or full disk (seen: a virus scanner holding the file) must not break the frame loop;
+        # the counts stay in memory and the next save writes them all.
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({k.isoformat(): v for k, v in sorted(self._buckets.items())}), encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError as e:
+            log.warning("counts file %s not saved, will retry with the next count: %s", self.path, e)
 
     def add(self, vehicle_class: str, first_seen: datetime) -> None:
         if vehicle_class not in CLASSES:

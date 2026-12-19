@@ -74,7 +74,10 @@ class CameraService:
         self.detector = detector
         self._mono = mono
         ev, rt = cfg.evidence, cfg.runtime
-        self.outbox = resolve(ev.outbox_dir, edge_root)
+        # Every camera process has its own folders: a shared outbox would be uploaded with the wrong
+        # camera key (HTTP 403) by whichever process saw the package first.
+        cam = cfg.camera.id
+        self.outbox = resolve(ev.outbox_dir, edge_root) / cam
         self.source = source or LatestFrameCapture(cfg.camera)
         self.counts = HourlyCounts(resolve(rt.state_dir, edge_root) / f"counts_{cfg.camera.id}.json", MAX_BUCKETS)
         self.measure = MeasureLog(None if rt.measure_dir is None else resolve(rt.measure_dir, edge_root)
@@ -84,12 +87,12 @@ class CameraService:
                            config=cfg.model_dump(mode="json", exclude={"camera": {"api_key"}}), **(run_info or {}))
         self.pipeline = CameraPipeline(cfg, [HelmetRule(cfg.decision)], self.counts,
                                        on_event=self._log_event if self.measure.enabled else None)
-        self.finalizer = EventFinalizer(cfg, reader, model_info, resolve(ev.output_dir, edge_root), self.outbox,
+        self.finalizer = EventFinalizer(cfg, reader, model_info, resolve(ev.output_dir, edge_root) / cam, self.outbox,
                                         on_plate=self.pipeline.plate_texts.__setitem__, encoder=encoder,
                                         measure=self.measure)
         base = cfg.camera.backend_url.rstrip("/")
         self.uploader = Uploader(cfg.uploader, f"{base}/ingest/violations", cfg.camera.api_key, self.outbox,
-                                 resolve(ev.rejected_dir, edge_root),
+                                 resolve(ev.rejected_dir, edge_root) / cam,
                                  on_sent=lambda event_id, _: self.measure.write("accepted", event_id=event_id))
         self.heartbeat = Heartbeat(f"{base}/ingest/heartbeat", cfg.camera.api_key, rt.heartbeat_seconds,
                                    cfg.uploader.timeout_seconds, self.counts, lambda: self.pipeline.meter.fps)
@@ -149,7 +152,7 @@ class CameraService:
         self.source.stop(timeout)
         for job in self.pipeline.flush():
             self.finalizer.submit(job)
-        self.finalizer.stop(timeout)
+        self.finalizer.stop()  # no timeout: giving up here would lose decided violations
         self.uploader.stop(timeout)
         self.uploader.run_once()
         self.heartbeat.stop(timeout)

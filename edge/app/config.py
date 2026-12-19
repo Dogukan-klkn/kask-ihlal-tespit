@@ -88,6 +88,7 @@ class OcrConfig(_Section):
     rec_model_dir: str | None = None    # exported fine-tuned recognition model (decision 75); None = stock model
     model_cache_dir: str = Field(min_length=1)  # PaddleOCR model downloads (opened via an ASCII short path)
     enable_mkldnn: bool                 # False: paddlepaddle 3.3.1 + oneDNN fails on PP-OCRv6 (ML note)
+    cpu_threads: int = Field(gt=0)      # CPU inference threads; OCR must not starve the detection loop (7.7)
     # lines: two fixed bands read by the recognition model only (decision 72);
     # joint: detection + recognition on the whole crop, then line merge (7.4).
     read_mode: Literal["lines", "joint"]
@@ -118,6 +119,7 @@ class EvidenceConfig(_Section):
     jpeg_quality: int = Field(ge=1, le=100)
     ffmpeg: str = Field(min_length=1)         # executable used to encode clip.mp4 (H.264)
     clip_crf: int = Field(ge=0, le=51)
+    clip_threads: int = Field(gt=0)           # encoder threads; must leave CPU for the detection loop
 
 
 class UploaderConfig(_Section):

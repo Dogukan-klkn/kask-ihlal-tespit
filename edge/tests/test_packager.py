@@ -18,7 +18,7 @@ from app.ocr.consensus import READ, PlateResult
 from app.rules.base import RuleResult
 
 CFG = EvidenceConfig(buffer_seconds=4, post_event_seconds=2, output_dir="evidence_tmp/", outbox_dir="outbox/",
-                     rejected_dir="outbox_rejected/", jpeg_quality=90, ffmpeg="ffmpeg", clip_crf=23)
+                     rejected_dir="outbox_rejected/", jpeg_quality=90, ffmpeg="ffmpeg", clip_crf=23, clip_threads=2)
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
 
 

@@ -1242,6 +1242,7 @@ ocr:
   rec_model_dir: null          # ince ayarlı tanıma modeli (karar 75); null = hazır model
   model_cache_dir: ocr_cache/  # model indirmeleri; Paddle ASCII olmayan yolu açamadığı için 8.3 kısa yolla verilir
   enable_mkldnn: false         # paddlepaddle 3.3.1 + oneDNN PP-OCRv6'da hata veriyor
+  cpu_threads: 2                  # OCR CPU iş parçacığı; tespit döngüsüne CPU bırakır
   read_mode: lines             # lines: iki bant, yalnızca tanıma (7.3a, karar 72) | joint: tespit + tanıma + 7.4
   line_bands: [[0.00, 0.56], [0.44, 0.96]]   # [üst, alt] kırpma yüksekliği payı
   line_overlap_min: 0.70       # joint: dikey örtüşme / küçük kutu yüksekliği (7.4, karar 70)
@@ -1260,11 +1261,12 @@ evidence:
   buffer_seconds: 4
   post_event_seconds: 2
   output_dir: evidence_tmp/    # paket burada hazırlanır, tek adımda outbox'a taşınır
-  outbox_dir: outbox/
+  outbox_dir: outbox/          # her kamera kendi alt klasörünü kullanır (outbox/CAM-01)
   rejected_dir: outbox_rejected/  # backend'in reddettiği (HTTP 4xx) paketler
   jpeg_quality: 90
   ffmpeg: ffmpeg               # clip.mp4 (H.264) kodlayıcısı
   clip_crf: 23
+  clip_threads: 2                 # klip kodlama iş parçacığı
 
 uploader:
   timeout_seconds: 30

@@ -1,6 +1,8 @@
 """Per-camera pipeline (6.7, 7.2, 8.1): events, post-event clip, crops, counts, FPS report;
 plus the finalizer that turns a job into an evidence package."""
 import json
+import threading
+import time
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -252,3 +254,41 @@ def test_finalizer_worker_drains_queue_and_survives_failures(cfg, tmp_path):
         f.submit(j)
     f.stop(5)
     assert f.failed == 1 and f.packaged == len(jobs) - 1
+
+
+def test_events_waiting_for_packaging_hold_compressed_frames_and_none_is_lost(cfg, tmp_path):
+    """A burst must not pile up raw frames (the first two-camera run ran out of memory)."""
+    p = make(cfg)
+    run(p, [moto(1)] * 5 + [moto(1) + moto(2, x=200)] * 5)
+    jobs = p.flush()
+    f = finalizer(cfg, tmp_path, ScriptedReader())
+    release, shapes = threading.Event(), []
+
+    def slow(frames, path, fps, c):
+        assert release.wait(5)
+        shapes.append({fr.image.shape for fr in frames})
+        fake_encoder(frames, path, fps, c)
+    f.encoder = slow
+    f.start()
+    for j in jobs:
+        f.submit(j)
+    end = time.monotonic() + 5
+    while not all(fr.compressed for fr in jobs[-1].clip_frames) and time.monotonic() < end:
+        time.sleep(0.01)
+    assert len(jobs) == 2 and all(fr.compressed for fr in jobs[-1].clip_frames)
+    release.set()
+    f.stop()
+    assert f.packaged == 2 and f.failed == 0 and all(len(s) == 1 for s in shapes)
+
+
+def test_counts_survive_a_file_that_cannot_be_written(tmp_path, monkeypatch, caplog):
+    from pathlib import Path
+    t = datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc)
+    c = HourlyCounts(tmp_path / "counts.json", 48)
+    real = Path.replace
+    monkeypatch.setattr(Path, "replace", lambda self, target: (_ for _ in ()).throw(PermissionError("locked")))
+    c.add("motorcycle", t)                      # must not raise: the frame loop calls this
+    assert "not saved" in caplog.text and c.snapshot()[0]["motorcycle_count"] == 1
+    monkeypatch.setattr(Path, "replace", real)
+    c.add("motorcycle", t)                      # the next save writes both
+    assert HourlyCounts(tmp_path / "counts.json", 48).snapshot()[0]["motorcycle_count"] == 2

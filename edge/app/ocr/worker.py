@@ -49,7 +49,7 @@ def configure_cache(cache_dir: Path) -> str:
 
 def _paddle_models(cfg: OcrConfig, cache_dir: Path) -> tuple[Any, Any]:  # pragma: no cover - needs PaddleOCR
     configure_cache(cache_dir)
-    common = {"device": cfg.device, "enable_mkldnn": cfg.enable_mkldnn}
+    common = {"device": cfg.device, "enable_mkldnn": cfg.enable_mkldnn, "cpu_threads": cfg.cpu_threads}
     if cfg.read_mode == "lines":
         from paddleocr import TextRecognition
 

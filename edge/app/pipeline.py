@@ -37,8 +37,13 @@ class PendingEvent:
     occurred_at: datetime
     decided_mono: float
     original: np.ndarray
-    annotated: np.ndarray
+    overlays: list[Overlay]
     clip: EventClip
+
+    @property
+    def annotated(self) -> np.ndarray:
+        """Drawn on demand (by the finalizer), so a waiting event holds one full image, not two."""
+        return draw(self.original, self.overlays)
 
 
 @dataclass
@@ -101,12 +106,11 @@ class CameraPipeline:
 
     # ------------------------------------------------------------------ per frame
     def process(self, frame: Frame, detections: list[Detection]) -> list[FinalizeJob]:
-        self.ring.append(frame.idx, frame.mono, frame.image)
+        current = self.ring.append(frame.idx, frame.mono, frame.image)
         groups = associate(detections, self.cfg.association)
         self.last_groups = groups
         states = self.registry.update(frame.idx, frame.mono, groups)
         ctx = FrameContext(frame.idx, frame.mono, self.cfg.camera.id)
-        current = BufferedFrame(frame.idx, frame.mono, frame.image)
 
         # Post-event frames for events opened on earlier frames.
         for ev in self.pending:
@@ -137,7 +141,7 @@ class CameraPipeline:
         overlays = evidence_overlays(obs) if obs is not None else []
         ev = PendingEvent(
             event_id=self.new_event_id(), result=result, occurred_at=frame.wall, decided_mono=frame.mono,
-            original=image.copy(), annotated=draw(image, overlays),
+            original=image, overlays=overlays,
             clip=EventClip(self.ring.snapshot(), self.cfg.camera.target_fps, self.cfg.evidence.post_event_seconds))
         self.pending.append(ev)
         self.events_opened += 1
