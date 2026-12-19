@@ -1,7 +1,8 @@
 """Edge service for one camera: `python -m app.main --config config/cam01.yaml` (PROJE.md 5, 6).
 
 Threads: capture (latest frame), main loop (detector -> pipeline -> MJPEG), finalizer (OCR +
-package), uploader (outbox), heartbeat, MJPEG server. Each camera runs as its own process.
+package), uploader (outbox), heartbeat, MJPEG server. Each camera runs as its own process, and
+OCR inference in a child process of it (Paddle would block the main loop).
 Relative paths: model files from the repository root (models/), working folders from edge/.
 """
 from __future__ import annotations
@@ -171,10 +172,10 @@ def git_commit() -> str | None:  # pragma: no cover - environment dependent
 
 def build(cfg: EdgeConfig, run_info: dict[str, Any] | None = None) -> CameraService:  # pragma: no cover - needs the model and PaddleOCR
     from .detector import YoloDetector
-    from .ocr.worker import PaddlePlateReader
+    from .ocr.worker import ProcessPlateReader
 
     detector = YoloDetector(cfg.model, resolve(cfg.model.detector, REPO_ROOT))
-    reader = PaddlePlateReader(cfg.ocr, resolve(cfg.ocr.model_cache_dir, EDGE_ROOT))
+    reader = ProcessPlateReader(cfg.ocr, resolve(cfg.ocr.model_cache_dir, EDGE_ROOT))
     return CameraService(cfg, detector, reader, {"detector": Path(cfg.model.detector).stem, "ocr": cfg.ocr.rec_model},
                          run_info=run_info)
 
@@ -204,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - process en
         service.run(stop)
     finally:
         service.shutdown()
+        service.finalizer.reader.close()
     return 0
 
 

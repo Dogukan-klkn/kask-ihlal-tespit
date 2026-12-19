@@ -7,12 +7,19 @@ recognition on the whole crop -> line merge (7.4) -> read_crop.
 Windows notes from the F8 measurements: Paddle's C++ cannot open model files under a
 non-ASCII path (this project's folder name), so the model cache is given through the 8.3
 short path and set before paddleocr is imported; oneDNN is disabled (ocr.enable_mkldnn).
+
+Paddle keeps the GIL during inference, so even in its own thread OCR froze the detection loop
+for about 1.3 s per violation (F9 runs). The edge therefore reads through ProcessPlateReader.
 """
 from __future__ import annotations
 
 import logging
+import multiprocessing
 import os
+import signal
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import Any
 
@@ -83,3 +90,47 @@ class PaddlePlateReader:
         boxes = [OcrBox(str(t), float(s), tuple(float(v) for v in b))
                  for t, s, b in zip(res["rec_texts"], res["rec_scores"], res["rec_boxes"])]
         return read_crop(boxes, self.cfg.line_overlap_min)
+
+
+_child_reader: Any = None  # the reader inside the OCR process
+
+
+def _child_init(factory: Callable[..., Any], args: tuple[Any, ...]) -> None:
+    global _child_reader
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C: the parent still packages the waiting events
+    _child_reader = factory(*args)
+
+
+def _child_ready() -> bool:
+    return _child_reader is not None
+
+
+def _child_read(crop: np.ndarray) -> PlateRead:
+    return _child_reader.read(crop)
+
+
+class ProcessPlateReader:
+    """Runs a plate reader in its own process; the process is restarted once per read if it dies."""
+
+    def __init__(self, *args: Any, factory: Callable[..., Any] = PaddlePlateReader) -> None:
+        self._factory = factory
+        self._args = args
+        self._pool = self._start()
+
+    def _start(self) -> ProcessPoolExecutor:
+        pool = ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"),
+                                   initializer=_child_init, initargs=(self._factory, self._args))
+        pool.submit(_child_ready).result()  # load the models now, so that errors stop the start-up
+        return pool
+
+    def read(self, crop: np.ndarray) -> PlateRead:
+        try:
+            return self._pool.submit(_child_read, crop).result()
+        except BrokenProcessPool:
+            log.warning("the OCR process died; restarting it")
+            self._pool.shutdown(wait=False)
+            self._pool = self._start()
+            return self._pool.submit(_child_read, crop).result()
+
+    def close(self) -> None:
+        self._pool.shutdown()

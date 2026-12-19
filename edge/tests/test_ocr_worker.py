@@ -6,8 +6,8 @@ import cv2
 import numpy as np
 import pytest
 
-from app.ocr.consensus import READ, consensus
-from app.ocr.worker import PaddlePlateReader, configure_cache, short_path
+from app.ocr.consensus import READ, PlateRead, consensus
+from app.ocr.worker import PaddlePlateReader, ProcessPlateReader, configure_cache, short_path
 from tests.conftest import CONFIG_DIR, ENV
 
 
@@ -70,6 +70,38 @@ def test_short_path_and_cache_env(tmp_path, monkeypatch):
     assert short_path(tmp_path).lower().replace("\\", "/").rstrip("/").split("/")[-1] != ""
 
 
+class ChildReader:
+    """Stand-in reader for the OCR process; a black crop kills the process once (marker file)."""
+
+    def __init__(self, marker):
+        self.marker = marker
+
+    def read(self, crop):
+        if not crop.any() and not self.marker.exists():
+            self.marker.touch()
+            os._exit(1)
+        return PlateRead(raw=str(os.getpid()), chars=None)
+
+
+def broken_reader():
+    raise RuntimeError("no model")
+
+
+def test_process_reader_reads_in_another_process_and_restarts_it(tmp_path):
+    r = ProcessPlateReader(tmp_path / "died", factory=ChildReader)
+    try:
+        first = r.read(crop()).raw
+        assert first != str(os.getpid()) and r.read(crop()).raw == first
+        assert r.read(np.zeros((5, 5, 3), np.uint8)).raw not in (first, str(os.getpid()))
+    finally:
+        r.close()
+
+
+def test_process_reader_reports_a_failing_start():
+    with pytest.raises(Exception, match="terminated abruptly|no model"):
+        ProcessPlateReader(factory=broken_reader)
+
+
 def render_plate(upper: str, lower: str) -> np.ndarray:
     """Synthetic two-line plate, roughly the official proportions (240 x 150)."""
     img = np.full((150, 240, 3), 255, np.uint8)
@@ -83,7 +115,7 @@ def render_plate(upper: str, lower: str) -> np.ndarray:
 @pytest.mark.skipif(os.environ.get("EDGE_PADDLE_TEST") != "1", reason="set EDGE_PADDLE_TEST=1 to run PaddleOCR")
 def test_real_paddle_reads_a_rendered_plate(ocr_cfg):  # pragma: no cover - optional integration
     from app.main import EDGE_ROOT, resolve
-    reader = PaddlePlateReader(ocr_cfg, resolve(ocr_cfg.model_cache_dir, EDGE_ROOT))
+    reader = ProcessPlateReader(ocr_cfg, resolve(ocr_cfg.model_cache_dir, EDGE_ROOT))
     reads = [reader.read(render_plate("34 AB", "1234")) for _ in range(2)]
     res = consensus(reads, True, ocr_cfg.consensus_conf_min, ocr_cfg.char_conf_min, ocr_cfg.min_agreeing_reads)
     assert reads[0].text == "34AB1234", reads[0].raw
