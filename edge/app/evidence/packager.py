@@ -12,6 +12,7 @@ import logging
 import os
 import shutil
 import subprocess
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -77,16 +78,33 @@ def clip_fps(frames: Sequence[BufferedFrame], fallback: float) -> float:
     return fallback
 
 
+def encoder_args(encoder: str, cfg: EvidenceConfig) -> list[str]:
+    """H.264 settings; clip_crf is the constant quality of either encoder."""
+    if encoder == "h264_nvenc":
+        return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", str(cfg.clip_crf), "-b:v", "0"]
+    return ["-c:v", "libx264", "-preset", "veryfast", "-threads", str(cfg.clip_threads), "-crf", str(cfg.clip_crf)]
+
+
 def encode_clip(frames: Sequence[BufferedFrame], path: Path, fps: float, cfg: EvidenceConfig) -> None:
     """H.264 MP4 (yuv420p, +faststart) through ffmpeg; frames of another size are resized."""
     if not frames:
         raise PackageError("no frames for clip.mp4")
+    try:
+        _run_ffmpeg(frames, path, fps, cfg, cfg.clip_encoder)
+    except PackageError as e:
+        if cfg.clip_encoder == "libx264":
+            raise
+        # No NVIDIA encoder, or its sessions / memory are used up: the evidence matters more than the CPU.
+        log.warning("%s failed, encoding %s with libx264: %s", cfg.clip_encoder, path.name, e)
+        _run_ffmpeg(frames, path, fps, cfg, "libx264")
+
+
+def _run_ffmpeg(frames: Sequence[BufferedFrame], path: Path, fps: float, cfg: EvidenceConfig, encoder: str) -> None:
     h, w = frames[0].image.shape[:2]
     cmd = [cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", f"{fps:.3f}", "-i", "-",
-           "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast",
-           "-threads", str(cfg.clip_threads),
-           "-crf", str(cfg.clip_crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
+           "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", *encoder_args(encoder, cfg),
+           "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
     try:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as e:
@@ -132,6 +150,18 @@ def build_manifest(inp: EvidenceInput, files: dict[str, str]) -> dict[str, Any]:
 ClipEncoder = Callable[[Sequence[BufferedFrame], Path, float, EvidenceConfig], None]
 
 
+def _move(src: Path, dst: Path, attempts: int = 20, wait: float = 0.25) -> None:
+    """os.replace, retried: on Windows a virus scanner may hold a fresh file for a moment (WinError 5)."""
+    for i in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == attempts - 1:
+                raise
+            time.sleep(wait)
+
+
 def write_package(inp: EvidenceInput, cfg: EvidenceConfig, work_dir: Path, outbox_dir: Path,
                   fallback_fps: float, encoder: ClipEncoder = encode_clip) -> Path:
     """Write the package and move it into the outbox; returns its outbox directory."""
@@ -151,7 +181,7 @@ def write_package(inp: EvidenceInput, cfg: EvidenceConfig, work_dir: Path, outbo
         manifest = build_manifest(inp, files)
         (tmp / MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         outbox_dir.mkdir(parents=True, exist_ok=True)
-        os.replace(tmp, final)
+        _move(tmp, final)
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
         raise

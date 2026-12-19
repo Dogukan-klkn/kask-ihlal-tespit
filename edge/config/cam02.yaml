@@ -60,7 +60,8 @@ evidence:
   jpeg_quality: 90
   ffmpeg: ffmpeg                  # H.264 encoder for clip.mp4 (on PATH or a full path)
   clip_crf: 23
-  clip_threads: 2                 # encoder threads for clip.mp4; leaves CPU for the detection loop
+  clip_encoder: h264_nvenc        # GPU H.264 encoder; falls back to libx264
+  clip_threads: 2                 # libx264 threads; leaves CPU for the detection loop
 
 uploader:
   timeout_seconds: 30

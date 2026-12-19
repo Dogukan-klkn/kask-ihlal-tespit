@@ -18,7 +18,7 @@ from app.ocr.consensus import READ, PlateResult
 from app.rules.base import RuleResult
 
 CFG = EvidenceConfig(buffer_seconds=4, post_event_seconds=2, output_dir="evidence_tmp/", outbox_dir="outbox/",
-                     rejected_dir="outbox_rejected/", jpeg_quality=90, ffmpeg="ffmpeg", clip_crf=23, clip_threads=2)
+                     rejected_dir="outbox_rejected/", jpeg_quality=90, ffmpeg="ffmpeg", clip_crf=23, clip_encoder="libx264", clip_threads=2)
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
 
 
@@ -140,3 +140,45 @@ def test_labels_and_plate_format():
     assert label_of(Detection("helmet", 0.905, (0, 0, 1, 1))) == "HELMET 90%"
     assert format_plate("34ABC12") == "34 ABC 12" and format_plate("06A12345") == "06 A 12345"
     assert format_plate("X") == "X"
+
+
+def test_gpu_encoder_falls_back_to_libx264(tmp_path, monkeypatch, caplog):
+    import app.evidence.packager as pk
+    used = []
+
+    def fake(frames_, path, fps, cfg, encoder):
+        used.append(encoder)
+        if encoder == "h264_nvenc":
+            raise PackageError("no capable devices found")
+        path.write_bytes(b"ok")
+    monkeypatch.setattr(pk, "_run_ffmpeg", fake)
+    encode_clip(frames(2), tmp_path / "c.mp4", 15.0, CFG.model_copy(update={"clip_encoder": "h264_nvenc"}))
+    assert used == ["h264_nvenc", "libx264"] and (tmp_path / "c.mp4").exists() and "libx264" in caplog.text
+
+
+def test_encoder_args_use_the_configured_quality_and_threads():
+    nv, x = pk_args("h264_nvenc"), pk_args("libx264")
+    assert nv[nv.index("-cq") + 1] == "23" and x[x.index("-crf") + 1] == "23" and x[x.index("-threads") + 1] == "2"
+
+
+def pk_args(encoder):
+    from app.evidence.packager import encoder_args
+    return encoder_args(encoder, CFG)
+
+
+def test_briefly_locked_package_is_moved_on_a_later_attempt(tmp_path, monkeypatch):
+    import app.evidence.packager as pk
+    real, calls = pk.os.replace, []
+
+    def locked_twice(src, dst):
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError(5, "access denied")
+        real(src, dst)
+    monkeypatch.setattr(pk.os, "replace", locked_twice)
+    monkeypatch.setattr(pk.time, "sleep", lambda s: None)
+    out = write_package(evidence(), CFG, tmp_path / "w", tmp_path / "o", 15.0, encoder=fake_encoder)
+    assert len(calls) == 3 and (out / "manifest.json").is_file()
+    monkeypatch.setattr(pk.os, "replace", lambda s, d: (_ for _ in ()).throw(PermissionError(5, "access denied")))
+    with pytest.raises(PermissionError):
+        write_package(evidence(), CFG, tmp_path / "w2", tmp_path / "o2", 15.0, encoder=fake_encoder)

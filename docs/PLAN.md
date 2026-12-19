@@ -226,7 +226,7 @@
 4. Model gerektirmeyen runtime (capture, packager, uploader, heartbeat, stream, main, sahte detektörle E2E) + gerçek FPS ve pencereye sığan kare logu, FPS yetersizse uyarı (karar 58, 64, 66). ✅
 5. OCR worker (`paddleocr` 3.7.0 + `paddlepaddle` 3.3.1 CPU; ASCII model önbelleği, `enable_mkldnn=False`). ✅
 6. `detector.py` (v2). ✅
-7. **F6b** (aşağıda) ✅, sonra iki kameralı uçtan uca entegrasyon.
+7. **F6b** (aşağıda) ✅, sonra iki kameralı uçtan uca entegrasyon ✅ (2026-12-19; karar 88 düzeltmesiyle). Kalan: F9 ile birlikte sessiz makinede performans koşuları.
 
 **Sonradan eklenen kararlar (73, 74, 76; günlükte):**
 - **H — READ kuralı (karar 73):** en az 2 okuma aynı sonucu vermeli ve satır güveni ≥ 0,90; değilse `PENDING`. Eşikler ön değer, F9'da yeniden seçilir. → `consensus` + `ocr.*` config (adım 3'e eklenir).

@@ -110,8 +110,10 @@ cd edge
 
 - Model: `models/yolo26s-helmet6-v2.pt` + `.json` (config `model.detector`; sınıf sırası ve `imgsz` açılışta `.json`'a göre doğrulanır).
 - Canlı görüntü: `http://localhost:8001/stream/CAM-01.mjpg` (CAM-02: 8002). Panelde kameranın `streamUrl` alanına bu adres yazılır.
-- Kanıt paketleri `edge/evidence_tmp/` altında hazırlanır, `edge/outbox/` üzerinden backend'e gönderilir; backend erişilemezse outbox'ta bekler. Reddedilen paketler `edge/outbox_rejected/`'a taşınır. İhlal yokken diske görüntü yazılmaz.
+- Kanıt paketleri `edge/evidence_tmp/` altında hazırlanır, `edge/outbox/` üzerinden backend'e gönderilir; backend erişilemezse outbox'ta bekler. Reddedilen paketler `edge/outbox_rejected/`'a taşınır. Her kamera kendi alt klasörünü kullanır (`outbox/CAM-01`). İhlal yokken diske görüntü yazılmaz.
 - `clip.mp4` için `ffmpeg` PATH'te olmalı (veya `evidence.ffmpeg` tam yol). OCR modelleri ilk açılışta `edge/ocr_cache/`'e iner.
+- **Bellek:** süreç başına ~3 GB ayrılır; iki kamera için en az ~6 GB boş RAM ve sistem diskinde ~15 GB boş yer bırakın (bellek sınırı aşılınca Windows sayfa dosyasını büyütüp diski doldurur).
+- **Ölçüm logu (F9):** `--measure-dir measure/ --run-note "video adı"` ile `edge/measure/` altına kamera başına JSON Lines yazılır (kare süreleri, OCR süreleri, ihlal zaman damgaları; görüntü ve plaka yok). Bildirim anı için `node infra/scripts/listen_violations.mjs <token dosyası> <çıktı.jsonl>`.
 - Pytest geçici dosyaları `edge/.test-tmp/` altına yazılır; gerçek PaddleOCR testi için `EDGE_PADDLE_TEST=1`.
 
 ### 7. ML

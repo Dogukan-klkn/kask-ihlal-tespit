@@ -119,7 +119,9 @@ class EvidenceConfig(_Section):
     jpeg_quality: int = Field(ge=1, le=100)
     ffmpeg: str = Field(min_length=1)         # executable used to encode clip.mp4 (H.264)
     clip_crf: int = Field(ge=0, le=51)
-    clip_threads: int = Field(gt=0)           # encoder threads; must leave CPU for the detection loop
+    # h264_nvenc: NVIDIA encoder, ~8-10x less CPU per clip; falls back to libx264 when it fails.
+    clip_encoder: Literal["h264_nvenc", "libx264"]
+    clip_threads: int = Field(gt=0)           # libx264 threads; must leave CPU for the detection loop
 
 
 class UploaderConfig(_Section):

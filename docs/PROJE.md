@@ -411,6 +411,7 @@ Sistem hiçbir zaman olmayan veya okunamayan bir plakayı tahminle doldurmaz. `p
 
 - Edge servis son `buffer_seconds` (varsayılan 4 sn) karelerini **yalnızca bellekte** tutar (`collections.deque(maxlen=fps*buffer_seconds)`). **Diske hiçbir şey yazılmaz.**
 - İhlal olduğunda tampondaki kareler + ihlal sonrası `post_event_seconds` (varsayılan 2 sn) kare birleştirilerek kısa video (`.mp4`, H.264) oluşturulur.
+- Paketleme sırası bekleyen ihlallerin kareleri yine **yalnızca RAM'de**, JPEG olarak sıkıştırılmış tutulur (1440p ham kare 11 MB, JPEG ~0,7 MB); art arda ihlallerde bellek taşmaz (karar 90).
 
 ### 8.2 Kanıt paketi içeriği
 
@@ -1266,7 +1267,8 @@ evidence:
   jpeg_quality: 90
   ffmpeg: ffmpeg               # clip.mp4 (H.264) kodlayıcısı
   clip_crf: 23
-  clip_threads: 2                 # klip kodlama iş parçacığı
+  clip_encoder: h264_nvenc        # GPU'nun H.264 kodlayıcısı; yoksa kendiliğinden libx264
+  clip_threads: 2                 # libx264 iş parçacığı
 
 uploader:
   timeout_seconds: 30
@@ -1616,6 +1618,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 87 | `decision.*` seçiminde ek şart | Öncelik düşük yanlış alarm (karar 66) | Karar 66 geçerli; **ek olarak kural edge'in gerçek FPS'inde çalışabilmelidir.** Ölçülen düşük FPS'te tetiklenemeyen seçenek kabul edilmez; her seçenek düşük FPS'teki recall'uyla birlikte sunulur | Kullanıcı kararı. Ara ayar (0,45 sn / en az 5 kare) 10 FPS'te 5 karenin 5'ini ister, ~8,9 FPS altında hiç ihlal üretmez [ML] |
 | 88 | Takip yalnızca araçlara uygulanır (hata düzeltmesi) | 6.2: motosiklet, bisiklet ve rider track ID alır; kafalar kare kare bağlanır. Edge kodu ise bütün sınıfları ByteTrack'ten geçirip eşleşmeyen tespitleri atıyordu | ByteTrack'e yalnızca `motorcycle` ve `bicycle` verilir. `rider`, `helmet`, `no_helmet` ve `plate` her karede dedektörden alınıp ilişkilendirmeye girer | Kullanıcı kararı. F9 durak 1: 10 FPS'te 4 HELMET klibinde `no_helmet` kutularının yalnızca %14'ü takipten sonra kalıyordu. Düzeltmeyle recall RideSafe 15 FPS'te %31 → %44, HELMET'te %5 → %38; HELMET yanlış alarmı %1,4 → %6,5 ([f9_system_eval.md](reports/f9_system_eval.md)). `rider` kimliği karar mantığında kullanılmıyordu [ML] |
 | 89 | Türk plakası kaydı | Karar 19: kendi video çekimi yok; F9 planında küçük bir kayıt önerilmişti | Kayıt **yapılmaz**, karar 19 geçerli. Gerçek Türk motosiklet plakasında uçtan uca okumanın ölçülmediği raporda kısıt olarak yazılır | Kullanıcı kararı [ML] |
+| 90 | Edge işletim parametreleri: iki kamera koşusu (18.1) | OCR ve klip kodlama sınırsız iş parçacığı; ortak `outbox/` | `ocr.cpu_threads` 2; `evidence.clip_encoder` `h264_nvenc` (olmazsa kendiliğinden `libx264`), `clip_threads` 2; `outbox/`, `evidence_tmp/`, `outbox_rejected/` altında kamera başına klasör; paket sırası bekleyen klip kareleri RAM'de JPEG olarak tutulur; `runtime.measure_dir` (F9 ölçüm logu, varsayılan kapalı) | İki kameralı koşuda bulundu: ortak outbox'taki paket diğer kameranın anahtarıyla gidip 403 alıyordu, bekleyen ham kareler belleği tüketip süreci düşürdü. Karar mantığını etkilemeyen işletim değerleri, küçük teknik varsayım (karar 78 gibi) [DEV] |
 
 ---
 
