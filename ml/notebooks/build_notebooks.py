@@ -337,19 +337,18 @@ else:
 # ------------------------------------------------------------------ 03
 ocr_cells = [
     ("markdown", r'''
-# 03 — OCR tanıma modeli ince ayarı (Colab, karar 75)
+# 03 — OCR tanıma modeli ince ayarı (Colab, karar 75 ve 83)
 
-PP-OCRv6 small tanıma modeli, edge'in okuduğu biçimdeki **satır görüntüleriyle** ince ayarlanır (karar 72: kırpma → 7.3 iyileştirmesi → sabit bantlar). Veri: RodoSol eğitim bölmesi (motosiklet iki satırı + otomobil tek satırı) ve destek olarak sentetik Türk satırları. TR250 kullanılmaz (bağımsız test).
+PP-OCRv6 small tanıma modeli, edge'in okuduğu biçimdeki **satır görüntüleriyle** ince ayarlanır (karar 72: kırpma → 7.3 iyileştirmesi → sabit bantlar). Son deneme (`RUN = 'v2'`, karar 83): RodoSol motosiklet satırları + sentetik Türk plakaları (iki satırlı ve tek satırlı), 4 epoch. TR250 eğitimde kullanılmaz; model kararı yerelde karar 82 kuralıyla verilir.
 
 **Colab'da GPU çalışma zamanı** ile çalıştırın.
 
-Ön koşul (Drive): `MyDrive/kask_ihlal/datasets/ocr_rec_v1.zip`. Önceden eğitilmiş ağırlık ilk çalıştırmada Drive'a indirilir.
+Ön koşul (Drive, `MyDrive/kask_ihlal/datasets/`): `ocr_rec_v1.zip` ve `ocr_rec_v2_add.zip`. Önceden eğitilmiş ağırlık ilk çalıştırmada Drive'a indirilir.
 
 Kullanım:
-1. Kısa deneme (`TRIAL = True`) 2026-12-18'de yapıldı. Varsayılan ayarlar tam eğitimdir: `TRIAL = False`, `RUN = 'all'`.
+1. Ayarları değiştirmeyin: `TRIAL = False`, `RUN = 'v2'`.
 2. **Tümünü çalıştır.** Oturum koparsa notebook'u yeniden açıp yine Tümünü çalıştırın: eğitim son biten epoch'tan devam eder, bittiyse atlanır.
-3. Otomobil satırlarının katkısı için aynı işi `RUN = 'no_car'` ile tekrarlayın (ayrı klasöre yazar).
-4. Tahmin ve puanlama hücreleri temel model (`base`) ile ince ayarlı modeli aynı test satırlarında karşılaştırır. Sonuçlar `MyDrive/kask_ihlal/reports/ocr_*` altına yazılır.
+3. Tahmin ve puanlama hücreleri temel model (`base`) ile ince ayarlı modeli aynı test satırlarında karşılaştırır. Sonuçlar `MyDrive/kask_ihlal/reports/ocr_*` altına yazılır.
 '''),
     ("code", r'''
 # --- Parameters ---
@@ -357,7 +356,7 @@ REPO_URL = 'https://github.com/Dogukan-klkn/kask-ihlal-tespit.git'
 REPO_REF = 'main'                         # branch, tag or commit
 CONFIG = 'ml/configs/finetune_ocr.yaml'
 TRIAL = False                             # True: small subset, 1 epoch, end to end (done on 2026-12-18)
-RUN = 'all'                               # 'all' or 'no_car' (car-line ablation)
+RUN = 'v2'                                # last fine-tune (decision 83); 'all' / 'no_car' are the earlier runs
 RESUME = True                             # continue a dropped full run from its last finished epoch (new run: no effect)
 '''),
     ("code", COMMON_SETUP),
@@ -399,16 +398,23 @@ def require(path, what):
         raise FileNotFoundError(f'{what} not found on Drive: {path}')
     return path
 
-DATA_ZIP = require(f"{DRIVE}/{cfg['dataset_zip']}", 'OCR dataset zip')
-DATA_NAME = Path(DATA_ZIP).stem
-LOCAL = f'/content/datasets/{DATA_NAME}'
-if not os.path.exists(f'{LOCAL}/stats.json'):
-    os.makedirs('/content/datasets', exist_ok=True)
-    local_zip = f'/content/datasets/{DATA_NAME}.zip'
-    shutil.copy(DATA_ZIP, local_zip)
-    with zipfile.ZipFile(local_zip) as z:
-        z.extractall('/content/datasets')
-    os.remove(local_zip)
+def unpack(rel, what):
+    """Unzip a Drive package to the local disk (once) and return its folder."""
+    src = require(f'{DRIVE}/{rel}', what)
+    folder = f'/content/datasets/{Path(src).stem}'
+    if not os.path.exists(f'{folder}/.unpacked'):
+        os.makedirs('/content/datasets', exist_ok=True)
+        local_zip = f'{folder}.zip'
+        shutil.copy(src, local_zip)
+        with zipfile.ZipFile(local_zip) as z:
+            z.extractall('/content/datasets')
+        os.remove(local_zip)
+        Path(f'{folder}/.unpacked').touch()
+    return folder
+
+ADDON = cfg['runs'][RUN].get('addon', False)
+ADD_DIR = unpack(cfg['addon_zip'], 'OCR add-on zip') if ADDON else None  # first: a missing upload shows at once
+LOCAL = unpack(cfg['dataset_zip'], 'OCR dataset zip')
 
 def run_shown(cmd, cwd=None):
     """Run a command and show its output in the cell (subprocess.run alone does not show it in Colab)."""
@@ -417,7 +423,7 @@ def run_shown(cmd, cwd=None):
         print(line, end='')
     return p.wait()
 
-STATS = json.load(open(f'{LOCAL}/stats.json'))
+STATS = json.load(open(f'{ADD_DIR or LOCAL}/stats.json'))
 print(json.dumps(STATS['counts'], indent=1))
 '''),
     ("code", r'''
@@ -431,7 +437,9 @@ print(PRE, round(os.path.getsize(PRE) / 1e6), 'MB')
     ("code", r'''
 # --- Training config: the official PP-OCRv6 small config with our data and fine-tune values ---
 run = cfg['runs'][RUN]
-tc = cfg['train']
+tc = {**cfg['train'], **{k: run[k] for k in ('epochs', 'eval_every_steps') if k in run}}
+LIST_DIR = ADD_DIR or LOCAL
+DATA_ROOT = '/content/datasets' if ADDON else LOCAL   # add-on lists name the package folder in every path
 RUN_NAME = run['name'] + ('_trial' if TRIAL else '')
 RUN_DIR = f'{DRIVE}/runs/ocr/{RUN_NAME}'
 os.makedirs(RUN_DIR, exist_ok=True)
@@ -442,8 +450,12 @@ def subset(src, dst, n, seed=0):
     Path(dst).write_text('\n'.join(rows) + '\n', encoding='utf-8')
     return dst
 
-train_list = f"{LOCAL}/{run['train_list']}"
-val_list = f'{LOCAL}/val.txt'
+train_list = f"{LIST_DIR}/{run['train_list']}"
+val_list = f"{LIST_DIR}/{run.get('val_list', 'val.txt')}"
+missing = [p for f in (train_list, val_list) for p in (x.split('\t')[0] for x in open(f, encoding='utf-8'))
+           if not os.path.exists(f'{DATA_ROOT}/{p}')]
+if missing:
+    raise FileNotFoundError(f'{len(missing)} listed images are missing, e.g. {missing[0]}')
 if TRIAL:
     train_list = subset(train_list, f'{LOCAL}/trial_train.txt', cfg['trial']['train_lines'])
     val_list = subset(val_list, f'{LOCAL}/trial_val.txt', cfg['trial']['val_lines'])
@@ -462,13 +474,13 @@ if RESUME and not TRIAL and os.path.exists(latest):
     print('resuming from', g['checkpoints'])
 oc['Optimizer']['lr'].update(learning_rate=tc['learning_rate'], warmup_epoch=tc['warmup_epoch'])
 tr = oc['Train']
-tr['dataset']['data_dir'] = LOCAL
+tr['dataset']['data_dir'] = DATA_ROOT
 tr['dataset']['label_file_list'] = [train_list]
 tr['dataset']['transforms'] = [t for t in tr['dataset']['transforms'] if list(t)[0] not in tc['drop_transforms']]
 tr['sampler']['first_bs'] = tc['batch_size']
 tr['loader'].update(batch_size_per_card=tc['batch_size'], num_workers=tc['num_workers'])
 ev = oc['Eval']
-ev['dataset']['data_dir'] = LOCAL
+ev['dataset']['data_dir'] = DATA_ROOT
 ev['dataset']['label_file_list'] = [val_list]
 ev['loader']['num_workers'] = tc['num_workers']
 CFG_PATH = f'{RUN_DIR}/config.yml'
@@ -550,14 +562,14 @@ for tag, pred in (('base', PRED_BASE), ('ft', PRED_FT)):
 '''),
     ("code", r'''
 # --- Timing summary (send these numbers to ML) ---
-full_lines = sum(1 for _ in open(f"{LOCAL}/{run['train_list']}", encoding='utf-8'))
+full_lines = sum(1 for _ in open(f"{LIST_DIR}/{run['train_list']}", encoding='utf-8'))
 timing = {'run': RUN_NAME, 'trial': TRIAL, 'gpu': subprocess.run(['nvidia-smi', '--query-gpu=name', '--format=csv,noheader'],
           capture_output=True, text=True).stdout.strip(), 'train_lines': N_TRAIN, 'epochs': EPOCHS,
           'train_minutes': round(TRAIN_S / 60, 2), 'seconds_per_1000_lines': round(TRAIN_S / (N_TRAIN * EPOCHS) * 1000, 2),
           'repo_commit': REPO_COMMIT}
 if TRIAL:
-    timing['estimate_full_minutes'] = round(TRAIN_S / N_TRAIN * full_lines * cfg['train']['epochs'] / 60)
-    timing['estimate_note'] = (f"{full_lines} lines x {cfg['train']['epochs']} epochs; the trial includes start-up "
+    timing['estimate_full_minutes'] = round(TRAIN_S / N_TRAIN * full_lines * tc['epochs'] / 60)
+    timing['estimate_note'] = (f"{full_lines} lines x {tc['epochs']} epochs; the trial includes start-up "
                                'but no evaluation, so this is a rough estimate')
 json.dump(timing, open(f'{RUN_DIR}/timing.json', 'w'), indent=1)
 print(json.dumps(timing, indent=1))

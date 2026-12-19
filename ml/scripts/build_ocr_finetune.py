@@ -17,6 +17,10 @@ Outputs (finetune.out):
   stats.json                         line counts by source (motorcycle vs car vs synthetic)
 and <out>.zip for Google Drive.
 
+--addon (decision 83, finetune_addon): train_v2.txt = train_no_car.txt of the package above + one-line
+synthetic Turkish plates (in place of the RodoSol cars); val_v2.txt = RodoSol + synthetic two-line and
+one-line lines. Only the new images are stored; paths are relative to the folder that holds both packages.
+
 Run:  ml\\ocr\\.venv\\Scripts\\python ml/scripts/build_ocr_finetune.py --config ml/configs/ocr.yaml
 """
 from __future__ import annotations
@@ -39,7 +43,7 @@ sys.path.insert(0, str(REPO / "ml" / "evaluate"))
 from common import fail, imread, imwrite_jpg, load_config, require_file, resolve  # noqa: E402
 from eval_ocr import band_rects, degrade, padded_box, preprocess  # noqa: E402
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 # ---------- pure helpers (unit tested) ----------
@@ -86,13 +90,76 @@ def line_images(crop, width, blur, jpeg, ev: dict, bands: list):
     return [img[y0:y1, x0:x1] for x0, y0, x1, y1 in band_rects(bands, w, h)]
 
 
+def write_zip(out: Path) -> None:
+    zpath = out.with_suffix(".zip")
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as zf:
+        for p in sorted(out.rglob("*")):
+            if p.is_file():
+                zf.write(p, f"{out.name}/{p.relative_to(out).as_posix()}")
+    print(f"-> {zpath} ({zpath.stat().st_size / 1e6:.0f} MB)")
+
+
+def text_box_image(img, box, ev: dict):
+    """Enhance the whole plate crop (7.3), then cut the text box out of it, as the joint OCR pipeline does."""
+    w = img.shape[1]
+    g = preprocess(img, "enhance", ev["enhance"])
+    k = g.shape[1] / w
+    x0, y0, x1, y1 = (int(round(v * k)) for v in box)
+    return g[y0:y1, x0:x1]
+
+
+def build_addon(cfg: dict, no_zip: bool) -> None:
+    ac, fc, ev = cfg["finetune_addon"], cfg["finetune"], cfg["eval"]
+    root = resolve(cfg["out_root"])
+    out, base = root / ac["out"], root / ac["base"]
+    if (out / "stats.json").exists():
+        fail(f"{out} exists; remove it to rebuild")
+    stats: Counter = Counter()
+
+    def base_list(name: str) -> list[str]:
+        return [f"{base.name}/{x}" for x in (base / name).read_text(encoding="utf-8").splitlines() if x]
+
+    def save(split: str, name: str, img, text: str) -> str:
+        rel = f"{split}/{name}.jpg"
+        imwrite_jpg(out / rel, cap_height(img, int(fc["max_line_height"])), int(fc["jpeg_save"]))
+        return label_line(f"{out.name}/{rel}", text)
+
+    train = base_list("train_no_car.txt")
+    stats["train_from_base"] = len(train)
+    val = random.Random(f"val-v2-{fc['seed']}").sample(base_list("val.txt"), int(ac["rodosol_val_lines"]))
+    stats["val_rodosol"] = len(val)
+    oroot = root / ac["one_line_dir"]
+    for r in csv.DictReader(open(require_file(oroot / "index.csv", "one-line synthetic index"), encoding="utf-8")):
+        img = text_box_image(imread(oroot / r["split"] / f"{r['id']}.jpg"), [int(r[k]) for k in ("x0", "y0", "x1", "y1")], ev)
+        (train if r["split"] == "train" else val).append(save(r["split"], f"one_{r['id']}", img, r["label"]))
+        stats[f"{r['split']}_one_line"] += 1
+    vroot = root / ac["two_line_val_dir"]
+    for r in csv.DictReader(open(require_file(vroot / "index.csv", "two-line val index"), encoding="utf-8")):
+        img = imread(vroot / r["split"] / f"{r['id']}.jpg")
+        for li, (line, text) in enumerate(zip(line_images(img, None, 0, 0, ev, cfg["lines"]["fixed_bands_tr"]), (r["line1"], r["line2"]))):
+            val.append(save("val", f"syn_{r['id']}_l{li}", line, text))
+            stats["val_two_line"] += 1
+    for name, entries in (("train_v2", train), ("val_v2", val)):
+        (out / f"{name}.txt").write_text("\n".join(entries) + "\n", encoding="utf-8")
+        stats[f"list_{name}"] = len(entries)
+    (out / "stats.json").write_text(json.dumps({"script_version": __version__, "addon": ac, "counts": dict(sorted(stats.items()))},
+                                               indent=1), encoding="utf-8")
+    print(json.dumps(dict(sorted(stats.items())), indent=1))
+    if not no_zip:
+        write_zip(out)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", required=True)
     ap.add_argument("--limit", type=int, default=None, help="per source, for a quick check")
     ap.add_argument("--no-zip", action="store_true")
+    ap.add_argument("--addon", action="store_true", help="add-on package of the last fine-tune (finetune_addon)")
     args = ap.parse_args()
     cfg = load_config(args.config)
+    if args.addon:
+        build_addon(cfg, args.no_zip)
+        return
     fc, ev, lc = cfg["finetune"], cfg["eval"], cfg["lines"]
     out = resolve(cfg["out_root"]) / fc["out"]
     if (out / "stats.json").exists():
@@ -195,12 +262,7 @@ def main() -> None:
                                                indent=1), encoding="utf-8")
     print(json.dumps(dict(sorted(stats.items())), indent=1))
     if not args.no_zip:
-        zpath = out.with_suffix(".zip")
-        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as zf:
-            for p in sorted(out.rglob("*")):
-                if p.is_file():
-                    zf.write(p, f"{out.name}/{p.relative_to(out).as_posix()}")
-        print(f"-> {zpath} ({zpath.stat().st_size / 1e6:.0f} MB)")
+        write_zip(out)
 
 
 if __name__ == "__main__":

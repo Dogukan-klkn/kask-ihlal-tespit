@@ -50,3 +50,26 @@ def test_motion_kernel_is_normalised():
     from synth_tr_plates import motion_kernel
     k = motion_kernel(7, 20.0)
     assert k.shape == (7, 7) and abs(float(k.sum()) - 1.0) < 1e-5
+
+
+def test_one_line_layout_matches_the_drawings():
+    from common import load_config
+    from synth_tr_plates import CAR_BORDER, CAR_W, one_line_boxes
+    gaps = load_config("ml/configs/ocr.yaml")["synth"]["one_line"]["gaps"]
+    for fmt in gaps:
+        boxes = one_line_boxes(fmt, gaps)
+        assert "".join(b[0] for b in boxes) == "DD" + "L" * int(fmt[0]) + "D" * int(fmt[2])
+        assert CAR_W - boxes[-1][3] == 12 + CAR_BORDER  # right margin on every drawing
+
+
+def test_text_region_label_and_box():
+    from synth_tr_plates import one_line_boxes, text_region
+    boxes = one_line_boxes("3L3D", {"3L3D": [58, 50]})
+    oc = {"part_prob": 0.5, "margin_left_mm": [2, 50], "margin_mm": [2, 16]}
+    seen = set()
+    for seed in range(60):
+        label, (x0, y0, x1, y1) = text_region("34ABC123", "3L3D", boxes, oc, random.Random(seed))
+        seen.add(label)
+        inside = "".join(c for c, b in zip("34ABC123", boxes) if b[1] >= x0 and b[3] <= x1)
+        assert inside == label and 0 <= y0 < y1 <= 110
+    assert seen == {"34ABC123", "34", "ABC123", "34ABC", "123"}

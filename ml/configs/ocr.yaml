@@ -127,8 +127,28 @@ synth:
   # even for a person; training on unreadable crops with labels would teach the model to guess.
   augment_hard_split:
     train: {width_px: [70, 200], lowres_factor: [1.0, 2.5], blur_sigma: [0.2, 1.4], motion_blur_len: [0.01, 0.05]}
+    val: {width_px: [70, 200], lowres_factor: [1.0, 2.5], blur_sigma: [0.2, 1.4], motion_blur_len: [0.01, 0.05]}
   splits_hard:
     train: {n: 6000, seed: 10}      # fine-tune support data (decision 75): 12,000 lines
+    val: {n: 500, seed: 11}         # training-time check of the last fine-tune (decision 83), in interim/synth_tr_hard_val
+  # One-line car plates (--one-line, decision 83), Ek-5 drawings; damage = augment_hard + its train split + below
+  one_line:
+    out: interim/synth_tr_oneline
+    px_per_mm: 2                   # 1040 px wide, 4x the largest output
+    letter_i_scale: 0.6            # the letter I: same condensation as the other characters
+    gaps: {2L3D: [77, 77], 1L4D: [77, 77], 3L2D: [77, 77], 2L4D: [54, 54], 1L5D: [58, 50], 3L3D: [58, 50]}   # mm
+    tr_band_prob: 0.9
+    qr_prob: 0.4
+    part_prob: 0.25                # text detector finds only one side of a group gap
+    margin_left_mm: [2, 50]        # before the province code: with or without the TR band
+    margin_mm: [2, 16]             # other sides of the text box
+    # milder than the two-line plates: characters are 7% of the plate width here, 12-15% there; unreadable
+    # samples with labels would teach confident guesses
+    augment: {width_px: [90, 260], perspective: 0.04, rotate_deg: 4, blur_sigma: [0.1, 0.9], lowres_prob: 0.5,
+              lowres_factor: [1.0, 1.6], motion_blur_prob: 0.4, motion_blur_len: [0.005, 0.02]}
+    splits:
+      train: {n: 12000, seed: 20}  # replaces the 12,000 RodoSol car lines
+      val: {n: 1000, seed: 21}
   # Multi-frame tracks for the plate consensus simulation (--tracks)
   tracks: {n_plates: 200, widths: [55, 70, 90, 120, 160], frames: 8, width_jitter: 0.2, seed: 2}
 
@@ -150,6 +170,15 @@ consensus_sim:
 
 # OCR recognition fine-tune package (build_ocr_finetune.py, decision 75). Line images are made as the edge
 # reads them: crop -> (size degradation) -> 7.3 enhancement -> fixed bands.
+# Add-on package of the last fine-tune (build_ocr_finetune.py --addon, decision 83): only the new lines; its
+# lists point into both packages, so ocr_rec_v1.zip on Drive is used again.
+finetune_addon:
+  out: processed/ocr_rec_v2_add
+  base: processed/ocr_rec_v1
+  one_line_dir: interim/synth_tr_oneline
+  two_line_val_dir: interim/synth_tr_hard_val
+  rodosol_val_lines: 2000     # of the 4,000 v1 validation lines; + 1,000 two-line + 1,000 one-line synthetic
+
 finetune:
   out: processed/ocr_rec_v1
   seed: 0

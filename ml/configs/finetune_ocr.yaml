@@ -3,6 +3,9 @@
 drive_root: /content/drive/MyDrive/kask_ihlal
 dataset_zip: datasets/ocr_rec_v1.zip          # ml/scripts/build_ocr_finetune.py -> ml/datasets/processed/ocr_rec_v1.zip
 
+# Add-on of the last fine-tune (decision 83); its lists use the images of both packages
+addon_zip: datasets/ocr_rec_v2_add.zip        # ml/scripts/build_ocr_finetune.py --addon
+
 # Same Paddle stack as the edge (paddlepaddle 3.3.1, paddleocr 3.7.0), GPU build on Colab
 paddle_version: "3.3.1"
 paddle_gpu_index: https://www.paddlepaddle.org.cn/packages/stable/cu126/
@@ -14,8 +17,10 @@ model_name: PP-OCRv6_small_rec                # edge engine.rec_model
 pretrained_url: https://paddle-model-ecology.bj.bcebos.com/paddlex/official_pretrained_model/PP-OCRv6_small_rec_pretrained.pdparams
 pretrained: weights/pretrained/PP-OCRv6_small_rec_pretrained.pdparams   # downloaded once to Drive
 
-# Runs: "all" = RodoSol motorcycle + car + synthetic; "no_car" = the car-line ablation
+# Runs. "v2" (decision 83, the last one) = RodoSol motorcycle + synthetic Turkish two-line + one-line, fewer epochs.
+# "all" = RodoSol motorcycle + car + synthetic (rejected on TR250); "no_car" = the car-line ablation, not run.
 runs:
+  v2: {addon: true, train_list: train_v2.txt, val_list: val_v2.txt, name: ocr_rec_v2, epochs: 4, eval_every_steps: 250}
   all: {train_list: train_all.txt, name: ocr_rec_v1_all}
   no_car: {train_list: train_no_car.txt, name: ocr_rec_v1_no_car}
 

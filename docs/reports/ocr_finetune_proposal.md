@@ -1,6 +1,6 @@
 # Öneri: plaka tanıma modelinin ince ayarı (PP-OCRv6 small rec)
 
-Durum: **onaylandı (karar 75); tam eğitim bitti, TR250 kontrolünü geçmedi (2026-12-19); kullanıcı kararı bekleniyor.** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
+Durum: **onaylandı (karar 75); tam eğitim bitti, TR250 kontrolünü geçmedi (2026-12-19); son deneme `ocr_rec_v2` hazır, Colab koşusu bekleniyor (karar 82–83).** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
 
 ## 1. Neden
 
@@ -205,6 +205,23 @@ Zor test plakalarının yaklaşık üçte biri insan gözüyle de okunamıyor. B
 - Bölme rastgele; karar yarısı biraz daha kolay çıktı. Tohum yeniden seçilmedi.
 
 **Kural.** Aday model karar yarısında, orijinal boyutta, edge'deki gibi 7.3 iyileştirmesiyle **bir kez** ölçülür. Geçmesi için **en az 105 doğru READ ve güven ≥ 0,90'da en çok 7 yanlış plaka** gerekir. Küçük genişlikler yalnızca bilgi için verilir. Geçemezse hazır model kalır ve OCR eğitimi dondurulur.
+
+**Veri `ocr_rec_v2`** (`build_ocr_finetune.py --addon`; 95 MB ek paket, `ocr_rec_v1` ile birlikte kullanılır):
+
+| Kaynak | Eğitim satırı | Pay | Doğrulama satırı |
+|---|---|---|---|
+| RodoSol motosiklet (iki satır) | 23.972 | %50 | 2.000 |
+| Sentetik Türk, iki satırlı (v1 ile aynı) | 12.000 | %25 | 1.000 |
+| Sentetik Türk, **tek satırlı** (RodoSol otomobil yerine) | 12.000 | %25 | 1.000 |
+| Toplam | 47.972 | | 4.000 |
+
+- **Tek satırlı düzen resmi çizimlerden** (Md. 33, Ek-5, Ek-5/M): 520 × 110 mm, karakter 36 × 77 mm, 4 cm mavi TR bandı, altı harf/rakam grubu. TR250 görüntülerine bakılarak ayar yapılmadı.
+- **Satır görüntüsü** edge sırasıyla: tüm plaka kırpması → 7.3 iyileştirmesi → metin kutusu. Örneklerin %25'i yalnızca bir grup (ör. yalnızca rakamlar): metin dedektörü plakayı bölebiliyor.
+- **Bozulma iki satırlıdan ılımlı** (genişlik 90–260 px): karakterler plaka genişliğine göre daha küçük; okunamayan örnek modele emin tahmin öğretir.
+- **Eğitim:** 4 epoch (önceki 10), her 250 adımda doğrulama; diğer ayarlar aynı. En iyi ağırlık artık Türk satırlarını da içeren doğrulama kümesine göre seçilir.
+- **Yerel deneme:** notebook'un veri, konfigürasyon ve eğitim adımları küçük örnekle CPU'da hatasız çalıştı.
+
+**Başarı beklentisi belirsiz.** Yeni tek satırlı sentetik örneklerde (300 doğrulama satırı) reddedilen ilk model hazır modelden daha iyi: %96,3 / %89,7 doğru, güven ≥ 0,90 iken 10 / 23 yanlış. Yani ilk model Türk dizilişini okuyabiliyor; TR250'deki gerileme yalnızca Brezilya diziliş ezberiyle açıklanamaz, gerçek görüntü ve yazı tipi farkı da etkili olabilir. Ayrıca sentetikteki iyileşme TR250'deki iyileşmeyi garanti etmiyor.
 
 **Sınırlar.**
 - Hazır modelin ve ilk ince ayarlı modelin sonuçları iki yarı için de bu kuraldan önce görüldü; test yarısı yalnızca yeni model için kapalıdır.
