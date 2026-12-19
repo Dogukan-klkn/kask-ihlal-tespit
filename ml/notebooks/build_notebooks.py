@@ -409,6 +409,14 @@ if not os.path.exists(f'{LOCAL}/stats.json'):
     with zipfile.ZipFile(local_zip) as z:
         z.extractall('/content/datasets')
     os.remove(local_zip)
+
+def run_shown(cmd, cwd=None):
+    """Run a command and show its output in the cell (subprocess.run alone does not show it in Colab)."""
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+    for line in p.stdout:
+        print(line, end='')
+    return p.wait()
+
 STATS = json.load(open(f'{LOCAL}/stats.json'))
 print(json.dumps(STATS['counts'], indent=1))
 '''),
@@ -477,10 +485,10 @@ if done.get('train_lines') == N_TRAIN and done.get('epochs') == EPOCHS:
     print('training already finished, skipped')
 else:
     t0 = time.time()
-    proc = subprocess.run([sys.executable, 'tools/train.py', '-c', CFG_PATH], cwd=PADDLEOCR_DIR)
+    code = run_shown([sys.executable, 'tools/train.py', '-c', CFG_PATH], cwd=PADDLEOCR_DIR)
     TRAIN_S = time.time() - t0
-    if proc.returncode != 0:
-        raise RuntimeError(f'training failed (exit {proc.returncode}); see the log above')
+    if code != 0:
+        raise RuntimeError(f'training failed (exit {code}); see the log above')
     json.dump({'train_lines': N_TRAIN, 'epochs': EPOCHS, 'seconds': TRAIN_S, 'resumed': RESUME}, open(DONE, 'w'))
 print(f'training: {TRAIN_S / 60:.1f} min for {N_TRAIN} lines x {EPOCHS} epoch(s)')
 '''),
@@ -530,8 +538,9 @@ PRED_FT = predict('ft', INFER_DIR)
 # --- Score per plate with the repo's edge code (line join, position correction) ---
 for tag, pred in (('base', PRED_BASE), ('ft', PRED_FT)):
     print(f'===== {tag}')
-    subprocess.run([sys.executable, f'{REPO_DIR}/ml/evaluate/score_line_preds.py', '--lines', lines_csv,
-                    '--preds', pred, '--out', f'{REPORTS}/ocr_{RUN_NAME}_{tag}'], check=True)
+    if run_shown([sys.executable, f'{REPO_DIR}/ml/evaluate/score_line_preds.py', '--lines', lines_csv,
+                  '--preds', pred, '--out', f'{REPORTS}/ocr_{RUN_NAME}_{tag}']) != 0:
+        raise RuntimeError(f'scoring failed for {tag}; see the log above')
 '''),
     ("code", r'''
 # --- Timing summary (send these numbers to ML) ---
@@ -542,8 +551,8 @@ timing = {'run': RUN_NAME, 'trial': TRIAL, 'gpu': subprocess.run(['nvidia-smi', 
           'repo_commit': REPO_COMMIT}
 if TRIAL:
     timing['estimate_full_minutes'] = round(TRAIN_S / N_TRAIN * full_lines * cfg['train']['epochs'] / 60)
-    timing['estimate_note'] = (f"{full_lines} lines x {cfg['train']['epochs']} epochs; the trial includes start-up and "
-                               'one evaluation, so the estimate is on the high side')
+    timing['estimate_note'] = (f"{full_lines} lines x {cfg['train']['epochs']} epochs; the trial includes start-up "
+                               'but no evaluation, so this is a rough estimate')
 json.dump(timing, open(f'{RUN_DIR}/timing.json', 'w'), indent=1)
 print(json.dumps(timing, indent=1))
 '''),
