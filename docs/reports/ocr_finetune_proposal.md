@@ -189,6 +189,28 @@ Zor test plakalarının yaklaşık üçte biri insan gözüyle de okunamıyor. B
 - `ml/evaluate/score_line_preds.py`, plaka düzeyinde ve edge koduyla: Türk satırlarında `read_lines`, RodoSol'de Brezilya düzeltmesi.
 - Çıktısı `simulate_plate_consensus.py` ile uyumlu; READ kuralı (karar 73) ince ayarlı modelle yeniden ölçülebilir.
 
+## 7. Son deneme ve onay kuralı (karar 82–83, 2026-12-19)
+
+**TR250 bölmesi.** Eğitimden önce, sabit tohumla (0): karar yarısı 120, test yarısı 125 plaka. Hazır model, tek kırpma, OCR hattının tamamı, Türk düzeltmeli, iyileştirme yok:
+
+| Genişlik | Karar: n | Doğru READ | READ içinde yanlış | Güven ≥ 0,90 yanlış | Test: n | Doğru READ | READ içinde yanlış | Güven ≥ 0,90 yanlış |
+|---|---|---|---|---|---|---|---|---|
+| **orijinal** | 120 | **%87,5 (105)** | %7,1 (8/113) | **7** | 125 | %82,4 (103) | %8,8 (10/113) | 8 |
+| 120 px | 36 | %88,9 | %3,0 | 1 | 31 | %83,9 | %16,1 | 4 |
+| 90 px | 67 | %82,1 | %14,1 | 6 | 69 | %78,3 | %15,6 | 8 |
+| 70 px | 108 | %65,7 | %22,0 | 9 | 102 | %56,9 | %27,5 | 9 |
+| 55 px | 116 | %22,4 | %43,5 | 3 | 121 | %19,0 | %55,8 | 5 |
+
+- 7.3 iyileştirmesiyle (edge ayarı), orijinal boyut: karar %83,3 (100), güvenli yanlış 5; test %80,0 (100), güvenli yanlış 11.
+- Bölme rastgele; karar yarısı biraz daha kolay çıktı. Tohum yeniden seçilmedi.
+
+**Kural.** Aday model karar yarısında, orijinal boyutta, edge'deki gibi 7.3 iyileştirmesiyle **bir kez** ölçülür. Geçmesi için **en az 105 doğru READ ve güven ≥ 0,90'da en çok 7 yanlış plaka** gerekir. Küçük genişlikler yalnızca bilgi için verilir. Geçemezse hazır model kalır ve OCR eğitimi dondurulur.
+
+**Sınırlar.**
+- Hazır modelin ve ilk ince ayarlı modelin sonuçları iki yarı için de bu kuraldan önce görüldü; test yarısı yalnızca yeni model için kapalıdır.
+- 120 plaka küçük bir örneklem: birkaç plakalık fark şansla oluşabilir. Kriter bir eşik kuralıdır, istatistiksel kanıt değildir.
+- TR250 tek satırlı otomobil plakasıdır; iki satırlı gerçek Türk motosiklet plakası için test seti yok.
+
 ## Ölçümün yeniden üretimi
 
 - **Kod:**

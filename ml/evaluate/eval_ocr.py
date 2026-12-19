@@ -41,7 +41,7 @@ sys.path.insert(0, str(REPO / "edge"))
 
 from common import fail, imread, load_config, require_file, resolve  # noqa: E402
 
-__version__ = "1.6.1"
+__version__ = "1.7.0"
 ORIG = "orig"
 
 
@@ -268,12 +268,25 @@ def rodosol_items(cfg, one_per_plate: bool, limit: int | None, split: str = "tes
                "corners": [tuple(int(v) for v in pt.split(",")) for pt in r["corners"].split()]}
 
 
-def tr250_items(cfg, limit: int | None, shard: tuple[int, int] | None = None):
+def tr250_ids(cfg) -> list[str]:
+    """Plate ids after the label fixes (the 245 scored images)."""
+    tc = cfg["tr_plates_250"]
+    root = resolve(cfg["raw_root"]) / tc["dir"]
+    fixes = list(csv.DictReader(open(resolve(tc["fixes"]), encoding="utf-8")))
+    return [it["id"] for it in apply_tr_fixes(sorted(p.stem for p in (root / "images_with_texts").iterdir()), fixes)]
+
+
+def tr250_items(cfg, limit: int | None, shard: tuple[int, int] | None = None, half: str = "all"):
     tc = cfg["tr_plates_250"]
     root = resolve(cfg["raw_root"]) / tc["dir"]
     imgs = {p.stem: p for p in (root / "images_with_texts").iterdir()}
     fixes = list(csv.DictReader(open(resolve(tc["fixes"]), encoding="utf-8")))
     items = apply_tr_fixes(sorted(imgs), fixes)
+    if half != "all":  # decision 82: the test half stays closed until the final report
+        from gate_tr250 import split_halves
+        gc = cfg["tr250_gate"]
+        keep = split_halves([it["id"] for it in items], int(gc["seed"]), int(gc["n_decision"]))[half]
+        items = [it for it in items if it["id"] in keep]
     for it in shard_rows(items[:limit] if limit else items, shard):
         im = imread(imgs[it["id"]])
         h, w = im.shape[:2]
@@ -357,6 +370,8 @@ def main() -> None:
     ap.add_argument("--sets", nargs="+", default=["rodosol", "tr250"], choices=["rodosol", "tr250", "synth"])
     ap.add_argument("--synth-split", default="test", help="split of the synthetic set (tune / test)")
     ap.add_argument("--synth-out", default=None, help="override synth.out (e.g. interim/synth_tr_hard)")
+    ap.add_argument("--tr250-half", default="decision", choices=["decision", "test", "all"],
+                    help="TR250 half (decision 82); test/all only for the final report or to repeat older runs")
     ap.add_argument("--one-per-plate", action="store_true", help="RodoSol: one image per plate text")
     ap.add_argument("--no-sweep", action="store_true", help="only the original crop size")
     ap.add_argument("--widths", nargs="+", type=int, default=None, help="override eval.widths")
@@ -460,7 +475,7 @@ def main() -> None:
         for name in args.sets:
             items = (rodosol_items(cfg, args.one_per_plate, args.limit, args.rodosol_split, args.sample, int(ev["seed"]), shard)
                      if name == "rodosol" else synth_items(cfg, args.synth_split, args.limit, shard) if name == "synth"
-                     else tr250_items(cfg, args.limit, shard))
+                     else tr250_items(cfg, args.limit, shard, args.tr250_half))
             for it in items:
                 h, w = it["image"].shape[:2]
                 x0, y0, x1, y1 = padded_box(*it["box"], float(ev["crop_pad"]), w, h)

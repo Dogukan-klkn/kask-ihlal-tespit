@@ -12,6 +12,15 @@ tr_plates_250:
   fixes: ml/configs/tr_plates_250_fixes.csv
   audit: ml/configs/tr_plates_250_audit.csv
 
+# TR250 split and approval gate of the last OCR fine-tune (gate_tr250.py, decisions 82-83). Fixed before training.
+tr250_gate:
+  seed: 0
+  n_decision: 120          # decision half; the other 125 plates are the test half (final report only)
+  conf_min: 0.90           # confident wrong reads are counted from this line confidence (decision 73)
+  fingerprint: 3b893be320b090cf
+  base_prep: none          # stock model at its best setting: 105/120 correct, 7 confident wrong (the thresholds)
+  candidate_prep: enhance  # fine-tuned model as the edge feeds it (7.3); the only setting tried
+
 # OCR engine as planned for the edge (PROJE.md 7, edge/config/cam01.yaml -> ocr). Runs on CPU in ml/ocr/.venv.
 engine:
   det_model: PP-OCRv6_small_det
