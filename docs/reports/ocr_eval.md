@@ -1,6 +1,6 @@
 # F8 — OCR değerlendirmesi ve plaka okuma gereksinimleri
 
-Tarih: 2026-12-17. Hazırlayan: ML. Durum: **F8 raporu (ön sürüm)**; OCR ince ayarı denendi ve donduruldu, hazır model kalıyor (karar 84).
+Tarih: 2026-12-17. Hazırlayan: ML. Durum: **F8 onaylandı (2026-12-19)**; OCR ince ayarı denendi ve donduruldu, hazır model kalıyor (karar 84; 13. bölüm).
 İlgili kararlar: 67–71 (PROJE 22). İlgili öneri: [ocr_finetune_proposal.md](ocr_finetune_proposal.md).
 
 ## 1. Özet
@@ -256,7 +256,7 @@ CPU (8 çekirdek), kırpma başına:
 | 1+3) 2 okuma + karakter ≥ 0,90 | ~6 | ~323 |
 | 1+3) 2 okuma + uzlaşma ≥ 0,90 + karakter ≥ 0,95 | ~1 | ~484 |
 
-Bu değerler iki satırlı Brezilya plakasında, hazır OCR ile ölçüldü. İnce ayarlı model ve Türk plakasıyla F9'da yeniden ölçülmeli.
+Bu değerler iki satırlı Brezilya plakasında, hazır OCR ile ölçüldü. Eşikler F9'da hazır modelle yeniden ölçülecek; gerçek iki satırlı Türk plakası verisi yok.
 
 **Not (öneri).** En sıkı kuralda bile yanlış plaka sıfır değil. PROJE'de manuel inceleme yalnızca UNREADABLE/NO_PLATE için zorunlu (FR-14). READ ihlallerde de ceza öncesi plakanın kırpmayla insan tarafından onaylanması ayrı bir karar olarak değerlendirilebilir. Seçenek 1 için edge'de yeni bir durum (`PENDING`) veya UNREADABLE'a eşleme gerekir (DEV/kullanıcı kararı).
 
@@ -269,12 +269,40 @@ Bu değerler iki satırlı Brezilya plakasında, hazır OCR ile ölçüldü. İn
 - **TR bandının motosiklet plakasındaki yeri resmi kaynakta belirlenemedi.**
 - **RideSafe dashcam'dir**; hedef kamera senaryosunu temsil etmez.
 
-## 12. Karar bekleyenler
+## 12. Kararların durumu
 
-1. **OCR ince ayarı: kapandı (karar 84).** İki deneme de TR250 kontrolünü geçemedi; hazır model kalıyor. [Ayrıntı](ocr_finetune_proposal.md), 7. bölüm.
-2. **READ kuralı: ön değer seçildi (karar 73, 74).** En az 2 aynı okuma ve güven ≥ 0,90; her ihlal görevli onayından geçer. Eşikler F9'da **hazır modelle** yeniden ölçülür.
-3. READ ihlallerde de ceza öncesi insan onayı zorunlu olsun mu?
-4. Edge `PLATE_RE` harf setinin resmi sete daraltılması (Q, W, X çıkarılır; DEV'e öneri).
+1. **OCR ince ayarı:** kapandı, hazır model kalıyor (karar 84; 13. bölüm).
+2. **READ kuralı:** ön değer en az 2 aynı okuma ve güven ≥ 0,90 (karar 73). Eşikler F9'da hazır modelle yeniden ölçülür.
+3. **İnsan onayı:** READ dahil her ihlal görevli onayından geçer (karar 74).
+4. **Harf seti:** resmi Türk seti, Q, W, X yok (karar 76).
+
+## 13. Bulgu: ince ayar gerçek Türk plakalarına neden genellenemedi?
+
+**Kısaca:** tanıma modeli iki kez ince ayarlandı. İkisi de eğitim verisine benzeyen testlerde çok iyileşti, gerçek Türk plakalarında ise hazır modelin gerisinde kaldı ve yanlışlarını daha yüksek güvenle yaptı. Hazır model kaldı, OCR eğitimi donduruldu (karar 84).
+
+| Test (tek görüntü, orijinal boyut) | Eğitime yakınlığı | Hazır | 1. model | 2. model |
+|---|---|---|---|---|
+| RodoSol motosiklet, doğru READ (n 4.000) | aynı kameralar, farklı plakalar | %73,8 | **%99,3** | **%98,8** |
+| Sentetik iki satırlı Türk, doğru READ (n 1.000) | aynı üreteç | %67,0 | %79,9 | %80,2 |
+| **Gerçek Türk (TR250)**, doğru READ, 245 plaka | bağımsız | **%84,9** | %76,3 | – |
+| **Gerçek Türk (TR250)**, doğru READ, karar yarısı 120 plaka | bağımsız | **%87,5** | – | %84,2 |
+
+TR250 satırlarında hazır model ve 1. model iyileştirmesiz, 2. model 7.3 iyileştirmesiyle ölçüldü (1. model iyileştirmeyle %80,0).
+
+**1. Benzer testlerdeki kazanç genelleme kanıtı değildi.** RodoSol'ün eğitim ve test görüntüleri aynı kameralardan, sentetiklerinki aynı üreteçten geliyor. Plakalar farklı olsa da ışık, açı, yazı tipi ve bozulma aynı. Yalnızca bu testlere bakılsaydı model onaylanırdı.
+
+**2. Gerçek Türk plakasında kayıp var.** 1. modelde fark belirgin: 30 plaka kaybedildi, 9 kazanıldı (p = 0,001). 2. modelde fark küçük ve şansla da oluşabilir (9 kayıp, 5 kazanç; p = 0,42), ama önceden konan onay kriterini geçemedi. Küçültülmüş kırpmalarda 2. model daha çok doğru okudu (90 px'te 55 → 58, 55 px'te 26 → 42 plaka); ancak bu kazanç güvenli yanlışların artışıyla birlikte geldi.
+
+**3. Asıl tehlike: yüksek güvenli yanlışlar.** Güven ≥ 0,90 iken yanlış plaka sayısı 1. modelde 15'ten 30'a (245 plaka), 2. modelde 7'den 12'ye (120 plaka) çıktı. 2. modelin 12 yanlışının **tamamı** bu eşiğin üstünde. 55 px'te sayı 3'ten 16'ya yükseldi. READ kuralı güvene dayandığı için bu yanlışlar elenemez ve görevliye "OCR önerisi" olarak gider.
+
+**4. Nedeni kesin bilinmiyor.**
+- *İlk varsayım:* model Brezilya dizilişini (önce harf, sonra rakam) ezberledi. 2. denemede Brezilya otomobil satırları çıkarılıp tek satırlı Türk plakası eklendi; kriter yine geçilemedi.
+- *Karşı kanıt:* 1. model de sentetik tek satırlı Türk plakasını hazır modelden iyi okuyordu (300 satır: %96,3 / %89,7). Yani Türk dizilişini okuyabiliyordu.
+- *Kalan en olası açıklama (sınanmadı):* gerçek ve eğitim görüntüleri arasındaki fark (yazı tipi, kamera, ışık, kir, sıkıştırma). Model dar bir görüntü dünyasına uyum sağlarken hazır modelin genel becerisinin bir kısmını yitirmiş olabilir.
+
+**5. Gereken: gerçek Türk motosiklet plakası verisi.** Elimizde iki satırlı gerçek Türk plakası hiç yok; TR250 tek satırlı otomobil plakası. Bu yüzden hem eğitim eksik kaldı hem de asıl hedef ölçülemiyor. Yeni bir deneme ancak farklı kameralardan, rızaya ve KVKK'ya uygun toplanmış, etiketli gerçek Türk motosiklet plakalarıyla anlamlı olur. Verinin bir bölümü başka yer ve kameralardan test için ayrılmalı; sentetik veri yalnızca destek olmalı.
+
+**Çıkarılan ders:** model onayı eğitim verisine benzeyen testle değil, bağımsız gerçek veriyle ve önceden yazılmış bir kuralla verilmeli. Ayrıntılı tablolar: [ocr_finetune_proposal.md](ocr_finetune_proposal.md) 6. ve 7. bölüm.
 
 ## Yeniden üretim
 

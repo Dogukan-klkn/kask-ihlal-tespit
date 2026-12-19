@@ -20,8 +20,8 @@
 | M1 v1 model analizi | ML | ✅ | v1 ve v1.1 raporları |
 | F6 Edge runtime + uçtan uca (+ F6b inceleme akışı) | DEV | 🔄 F6b bitti; iki kameralı entegrasyon kaldı | Model gerektirmeyen kısımlar önce; uçtan uca test onaylı model ister |
 | F7 Veri v2 + model v2 | ML + DEV | ✅ | v2 ana model (karar 64–65); `edge/config` v2, `imgsz` 1280 (DEV, 2026-12-17) |
-| F8 Plaka / OCR verisi ve ölçümü | ML | 🔄 ölçümler bitti, hazır OCR modeli kalıyor; kullanıcının faz onayı bekleniyor | [reports/ocr_eval.md](reports/ocr_eval.md), karar 67–76, 82–84 |
-| F9 Sistem değerlendirmesi | ML (ölçüm) + DEV (çalıştırma altyapısı) | bekliyor | F6 + F7 (+ F8) sonrası |
+| F8 Plaka / OCR verisi ve ölçümü | ML | ✅ onaylandı (2026-12-19); hazır OCR modeli, OCR eğitimi donduruldu | [reports/ocr_eval.md](reports/ocr_eval.md), karar 67–76, 82–84 |
+| F9 Sistem değerlendirmesi | ML (ölçüm) + DEV (çalıştırma altyapısı) | 🔄 ölçüm planı kullanıcı onayı bekliyor | [reports/f9_measurement_plan.md](reports/f9_measurement_plan.md); doğruluk ölçümleri F6'yı beklemez, FPS / gecikme bekler |
 | F10 Opsiyonel | ikisi | bekliyor | — |
 
 ---
