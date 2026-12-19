@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evaluate"))
 
-from eval_system import box_at, link, parse_helmet_label, rates, score_source, totals, union_box  # noqa: E402
+from eval_system import box_at, drop_repeats, link, parse_helmet_label, rates, score_source, totals, union_box  # noqa: E402
 from replay_edge import sample_frames  # noqa: E402
 
 CFG = {"match": {"iou_min": 0.5, "lookback_seconds": 1.0, "min_visible_frames": 5, "near_head_px": 32, "near_box_px": 200}}
@@ -98,3 +98,40 @@ def test_tracking_modes_on_a_fast_small_head():
     assert heads == {"edge": 0, "keep_all": 7, "vehicles": 7}
     assert len({d[3] for fr in out["vehicles"] for d in fr["d"] if d[0] == "motorcycle"}) == 1
     assert out["vehicles"][5]["d"][0][2] == frames[5]["d"][0][2]   # the detector's own box
+
+
+def track(x0: float, f0: int, n: int, h: float = 100) -> dict:
+    return {f0 + i: {"t": (f0 + i) / 10, "box": (x0 + 10 * i, 0, x0 + 10 * i + 80, h)} for i in range(n)}
+
+
+def test_drop_repeats_merges_a_continued_track_only():
+    tracks = {1: track(0, 0, 10), 2: track(110, 11, 10), 3: track(600, 11, 10), 4: track(110, 11, 10, h=40), 5: track(110, 60, 10)}
+    ev = [{"track": t, "t": 9.0} for t in (1, 2, 3, 4, 5)]
+    # 2 continues 1; 3 is elsewhere; 4 has another size; 5 starts 5 s later
+    assert [e["track"] for e in drop_repeats(ev, tracks, 1.0, 0.5, 0.6)] == [1, 3, 4, 5]
+    assert len(drop_repeats(ev, tracks, 0.1, 0.5, 0.6)) == 5
+
+
+def test_surplus_heads_are_attributed():
+    from analyze_events import merge_heads, mode, surplus_causes
+    own = {"frames": [1], "boxes": [(0, 0, 100, 300)]}
+    other = {"frames": [1], "boxes": [(200, 0, 300, 300)]}
+    a = ("no_helmet", 0.9, (20, 10, 60, 50))
+    twice = ("helmet", 0.6, (22, 10, 62, 50))
+    neighbour = ("no_helmet", 0.8, (230, 10, 270, 50))
+    assert merge_heads([twice, a], 0.5) == [a]
+    c = surplus_causes([a, twice, neighbour], 1, own, [other], 1, 0.5)
+    assert c["same head twice"] == 1 and c["neighbour"] == 1 and sum(c.values()) == 2
+    assert mode([1, 1, 2, 2, 1]) == 1 and mode([1, 2]) == 2
+
+
+def test_repeat_variants_side_by_side_and_chain():
+    two = {1: track(0, 0, 10), 2: {f: {**fr, "box": tuple(v + 60 * (i % 2 == 0) for i, v in enumerate(fr["box"]))} for f, fr in track(0, 0, 10).items()}}
+    ev = [{"track": 1, "t": 0.5}, {"track": 2, "t": 0.6}]
+    assert len(drop_repeats(ev, two, 1.0, 1.0, 0.6, "near")) == 1   # the plain rule merges two motorcycles riding side by side
+    assert len(drop_repeats(ev, two, 1.0, 1.0, 0.6, "apart")) == 2
+    # 1 -> 2 -> 3 with a violation on 1 and 3 only: the gap from 1 to 3 is too long, the chain is not
+    three = {1: track(0, 0, 10), 2: track(110, 11, 15), 3: track(270, 27, 10)}
+    ev = [{"track": 1, "t": 0.5}, {"track": 3, "t": 3.0}]
+    assert len(drop_repeats(ev, three, 1.0, 0.5, 0.6, "apart")) == 2
+    assert len(drop_repeats(ev, three, 1.0, 0.5, 0.6, "chain")) == 1

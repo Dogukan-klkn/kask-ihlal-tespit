@@ -1,6 +1,6 @@
 # F9 — Sistem değerlendirmesi: sonuçlar
 
-Hazırlayan: ML. Plan: [f9_measurement_plan.md](f9_measurement_plan.md). Durum: **durak 1** (A0 + A1–A2, temel ölçüm), 2026-12-19.
+Hazırlayan: ML. Plan: [f9_measurement_plan.md](f9_measurement_plan.md). Durum: durak 1 onaylandı; **durak 2** (A3–A5, bölüm 8) karar bekliyor, 2026-12-19.
 Bütün sayılar **ayar seçimi bölmesindendir**; test bölmeleri çalıştırılmadı.
 
 ## 1. Durak 1 özeti
@@ -93,3 +93,100 @@ Araç takibinin kopması da önemli bir kayıp. 10 FPS'te 5 karelik pencere 5 ka
 
 - **Takip biçimi:** `vehicles` onaylandı (karar 88), uygulama DEV'de. Bundan sonraki ölçümler bu biçimle yapılır.
 - **Türk plakası kaydı:** yapılmayacak (karar 89).
+
+## 8. Durak 2: karar kuralı, tekrar ve kişi sayısı
+
+Hepsi `vehicles` takip biçimiyle (karar 88) ve ayar seçimi bölmesinde. Test bölmeleri çalıştırılmadı. Kural yazımı: pencere (sn) / oran / en az kare / ortalama güven.
+
+### 8.1 Özet
+
+- **Ara ayardaki yanlış alarmın ana kaldıracı ortalama güven eşiği.** 0,60 → 0,70 yanlış alarmı RideSafe 15 FPS'te %7–8'den %1'e indiriyor, recall'dan ~6 puan alıyor.
+- **`min_frames` 5 → 3 kuralı düşük FPS'te çalışır yapıyor.** 8,3 FPS'te recall %0 → %35.
+- **Önerilen kural: 0,45 / 0,5 / 3 / 0,70.**
+- Tekrar önleme kuralı tekrarların yaklaşık dörtte birini siliyor; kalanlar uzun kopmalardan geliyor.
+- Kişi sayısındaki fazlalığın ana nedeni **aynı kafanın iki kez sayılması**; ikinci neden yan motorun kafası.
+
+### 8.2 Kural seçenekleri (A3)
+
+51 ayar, 7 koşulda denendi (`sweep_rules.py`). Öne çıkanlar, yanlış alarm / recall (%):
+
+| Kural | RideSafe 15 | RideSafe 10 | RideSafe 8,3 | RideSafe 6,25 | HELMET 10 |
+|---|---|---|---|---|---|
+| Ara ayar 0,45 / 0,7 / 5 / 0,60 | 7,4 / 43,6 | 3,9 / 37,2 | **0 / 0** | **0 / 0** | 6,5 / 38,1 |
+| Tek kare, güven 0,70 | 9,8 / 45,5 | 9,3 / 42,3 | 7,8 / 39,7 | 7,4 / 35,9 | 19,6 / 53,7 |
+| **A: 0,45 / 0,5 / 3 / 0,70** | **1,0 / 37,2** | **1,5 / 35,9** | **1,5 / 35,3** | 1,5 / 31,4 | **4,0 / 31,0** |
+| B: 1,0 / 0,7 / 3 / 0,70 | 0,5 / 32,1 | 0,5 / 30,1 | 1,0 / 28,8 | 1,0 / 26,9 | 2,6 / 26,8 |
+| C: 1,4 / 0,7 / 5 / 0,70 | 0,5 / 28,8 | 0,5 / 28,2 | 1,0 / 28,2 | 1,0 / 25,0 | 1,4 / 19,5 |
+| D: 1,0 / 0,7 / 3 / 0,60 | 3,4 / 39,1 | 2,5 / 36,5 | 1,5 / 35,3 | 2,0 / 32,7 | 10,2 / 45,7 |
+
+%95 aralıklar ve düşük FPS davranışı:
+
+| Kural | RideSafe 10 yanlış alarm | RideSafe 10 recall | HELMET yanlış alarm | HELMET recall | 8 FPS'te pencereye sığan / gereken kare | Altında hiç tetiklenmez |
+|---|---|---|---|---|---|---|
+| Ara ayar | 0,5–8,9 | 22,7–55,4 | 5,3–8,0 | 33,0–43,5 | 4 / 5 ❌ | ~8,9 FPS |
+| A | 0–3,6 | 20,8–55,4 | 3,0–5,2 | 26,2–35,9 | 4 / 3 ✅ | ~4,4 FPS |
+| B | 0–1,5 | 17,3–46,0 | 1,8–3,5 | 22,6–31,1 | 8 / 6 ✅ | ~2 FPS |
+| C | 0–1,5 | 16,5–42,3 | 0,9–2,1 | 15,8–23,4 | 12 / 9 ✅ | ~2,9 FPS |
+| D | 0,5–4,6 | 21,0–56,7 | 8,7–11,9 | 41,1–50,7 | 8 / 6 ✅ | ~2 FPS |
+
+- **Neden A?** Ara ayarın çalışabildiği her koşulda yanlış alarmı ondan daha düşük ve 8–10 FPS'te çalışıyor. B ve C yanlış alarmı biraz daha düşürüyor ama recall bedeli var. RideSafe'te A ile B arasındaki yanlış alarm farkı 1–2 motosiklet; ayrım yalnızca HELMET'te ölçülebiliyor.
+- **Pencere süresi ikincil.** 0,45 → 1,4 sn, güven 0,70'te RideSafe yanlış alarmını %1,0'dan %0,5'e, recall'u %37'den %31'e indiriyor (oran 0,5 / en az 3).
+- **0,80 fazla sıkı:** yanlış alarm ~0 ama recall HELMET'te en çok %5,5, RideSafe'te en çok %15,4.
+- **Zaman penceresinin yararı:** aynı 0,70 güven eşiğinde tek kare kuralı, A'ya göre yanlış alarmı RideSafe 15 FPS'te ~10 kat, HELMET'te ~5 kat artırıyor.
+- **HELMET 5 FPS'te** bütün pencereli kurallarda recall ≤ %10. Araç kutusu iki kare arasında fazla kaydığı için takip kopuyor; bunu kural ayarı çözmüyor. Yandan geçişte 10 FPS'in altı riskli. HELMET 10 FPS kaynaklı olduğundan 8–9 FPS orada ölçülemedi.
+
+### 8.3 Tekrarlı ihlal
+
+**Denenen kural:** yeni ihlalin izi, ihlal üretmiş daha eski bir izin devamı gibi duruyorsa kayıt açılmaz. "Devam" şartı: kopma ≤ 1 sn, kutu merkezleri arası ≤ 1,0 kutu yüksekliği, yükseklik oranı ≥ 0,7 ve **iki iz aynı anda ayrı kutular olarak görünmemiş olmalı**.
+
+| Kural A ile | Tekrar: kapalı → açık | Doğru ihlal: kapalı → açık | Yanlış alarm: kapalı → açık |
+|---|---|---|---|
+| RideSafe 15 | 11 → 8 | 58 → 58 | 2 → 2 |
+| RideSafe 10 | 12 → 9 | 56 → 56 | 3 → 3 |
+| RideSafe 8,3 | 10 → 8 | 55 → 55 | 3 → 3 |
+| HELMET 10 | 9 → 7 | 170 → 168 | 59 → 58 |
+
+- **"Aynı anda görünmeme" şartı gerekli.** O olmadan kural yan yana giden farklı motosikletleri de birleştiriyor: aynı değerlerle RideSafe 15'te 58 doğru ihlalin 3'ü, HELMET'te 170'in 5'i siliniyordu.
+- **Neden hepsi silinmiyor?** Ara ayarla RideSafe 15'teki 13 tekrar tek tek incelendi; 7'sinde kopma 5 sn'den uzun. Çoğu iki motosikletten geliyor: kamera aracı onları uzun süre izliyor. Sabit kamerada bu durum daha seyrek beklenir, ama ölçülmedi. Bu tekrarları silmek için süreyi uzatmak farklı motosikletleri birleştirme riskini artırır.
+- Ara kimlikleri de izleyen daha karmaşık zincir yöntemi daha iyi çıkmadı (RideSafe 15: 9, HELMET: 7).
+- Kalan tekrarları görevli onay ekranında ayıklayabilir (karar 74).
+
+### 8.4 Kişi sayısı neden fazla?
+
+HELMET, kural A, doğru yakalanan 170 ihlal: 63'ü doğru, **94'ü fazla**, 13'ü eksik. Fazla sayılan 158 kafanın nedeni:
+
+| Neden | Fazla kafa | Görüldüğü ihlal (94'ten) |
+|---|---|---|
+| **Aynı kafa iki kez** (üst üste iki kutu, IoU ≥ 0,5) | 73 (%46) | 63 |
+| **Yan motorun kafası** | 46 (%29) | 30 |
+| Kafa hem kendi hem komşu kutusunun içinde, ayrılamıyor | 19 (%12) | 14 |
+| Yalnızca kendi kutusunda (yanlış tespit veya etiket eksiği) | 16 (%10) | 14 |
+| Hiçbir etiketli kutuda değil | 4 (%3) | 4 |
+
+Sayı, kuralın karelerin **en büyüğünü** almasıyla büyüyor: tek karedeki hata bütün sonucu belirliyor. 94 ihlalin 41'inde pencerede en sık görülen değer (mod) doğruydu.
+
+Sayım yöntemleri, toplam kişi sayısının doğruluğu (kural A):
+
+| Yöntem | HELMET (170) | RideSafe 15 (58) | RideSafe 10 (56) |
+|---|---|---|---|
+| Bugünkü: en büyük | %37 | %71 | %75 |
+| Mod | %56 | %78 | %80 |
+| En büyük + üst üste kafa kutuları birleştirilir | %56 | %90 | %86 |
+| **Mod + birleştirme** | **%65** | **%88** | **%88** |
+
+- Modun bedeli: RideSafe 15'te eksik sayım 2'den 5'e çıkıyor (yolcu sürücüyü gizlediğinde). Fazla sayım ise 15'ten 2'ye iniyor.
+- Kasksız sayısı (bugün de mod) birleştirmeyle HELMET'te %56 → %61.
+- **Birleştirme yalnızca sayımda kullanılmalı.** Karardan önce uygulanınca HELMET'te kural A'nın yanlış alarmı 59 → 65 oluyor; yararı görülmedi.
+- Yan motorun kafası geometriyle tam çözülmüyor. RideSafe referansı, motosiklete etiketle bağlı sürücü/yolcu sayısıdır.
+
+### 8.5 Örtüşme eşiği ve park halindeki motosikletler (A4, A5)
+
+- **`rider_motor_overlap_min`:** 0,05 / 0,15 / 0,30 için gerçek dedektör çıktısıyla kafa → motosiklet doğruluğu %96,9 / %96,8 / %96,8 (8.719 kafa). Recall farkı en çok 0,6 puan, yanlış alarm farkı en çok 1 puan ve yönü tutarsız. **0,30 kalabilir.** Doğruluk, hem kafanın hem motosikletin tespit edildiği durumlar içindir.
+- **Duran motosikletler:** 77 HELMET klibinde en az 3 sn izlenip neredeyse hiç hareket etmeyen 12 iz var. Ara ayarla 2'si yanlış ihlal üretti, kural A ile hiçbiri. İkisi de etiketli, sürücülü motosikletlerdi; sürücüsüz park halinde ihlal görülmedi. Örnek çok küçük: sorun olmadığını kanıtlamaz, ek kural için de gerekçe vermez.
+
+### 8.6 Karar bekleyen
+
+1. **Yeni ara kural:** A (0,45 / 0,5 / 3 / 0,70). Nihai seçim yine gerçek FPS ölçümünden sonra (karar 58).
+2. **Tekrar önleme:** 8.3'teki kural, değerler konfigürasyonda.
+3. **Kişi sayısı:** mod + üst üste kafa kutularının birleştirilmesi, yalnızca sayımda. PROJE 6.6'daki "en büyük" tanımını değiştirir.
+4. **`rider_motor_overlap_min`:** 0,30 kalır.

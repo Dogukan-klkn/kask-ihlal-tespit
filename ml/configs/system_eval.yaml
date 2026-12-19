@@ -29,3 +29,25 @@ match:
   near_box_px: 200                # HELMET near subset: largest motorcycle + riders box height (1080p); no head boxes there
 
 bootstrap: {n: 2000, seed: 0}     # resampled by clip / video
+
+# Stop 2 (A3-A5). Grids fixed before the runs; selection on the tune splits only.
+rules:
+  conditions:                     # (cached split, processing FPS)
+    - [ridesafe_tune, 15]
+    - [ridesafe_tune, 12.5]
+    - [ridesafe_tune, 10]
+    - [ridesafe_tune, 8.3]
+    - [ridesafe_tune, 6.25]
+    - [helmet_tune, 10]
+    - [helmet_tune, 5]
+  window_seconds: [0.45, 0.6, 1.0, 1.4]
+  min_positive_ratio: [0.5, 0.7]
+  min_frames: [3, 5]
+  no_helmet_mean_conf_min: [0.60, 0.70, 0.80]
+overlap: [0.05, 0.15, 0.30]
+repeats:
+  gap_seconds: [0.5, 1.0, 2.0]
+  distance: [0.5, 1.0, 1.5]       # centre distance / mean vehicle box height
+  size_ratio: [0.5, 0.7]          # smaller / larger vehicle box height
+parked: {max_move: 0.25, min_seconds: 3.0}   # centre range / box height over the whole track
+head_same_iou: 0.5                # two head boxes of one vehicle above this overlap = one head

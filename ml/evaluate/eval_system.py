@@ -1,7 +1,7 @@
 """System-level evaluation of the edge decision chain on recorded video (PROJE.md 15.2, PLAN F9).
 
 Input: raw detections cached by replay_edge.py. The frames of the processing rate are tracked (tracking.py;
-mode "edge" = the edge's present behaviour) and go through the edge's own
+mode "vehicles" = decision 88) and go through the edge's own
 CameraPipeline (association, track state, helmet rule, one violation per track); images are not needed for
 decisions, so a blank frame stands in. Each violation is linked to a labelled motorcycle and scored.
 
@@ -18,7 +18,7 @@ precision = correct violations / all violations. A second violation for the same
 (also in precision's denominator as neither correct nor false: reported separately). Violations on
 unlabelled objects count as false and are listed for review. 95% intervals: bootstrap by clip / video.
 
-Run:  edge\\.venv\\Scripts\\python ml/evaluate/eval_system.py --config ml/configs/system_eval.yaml --run helmet_tune --fps 10 --tracking edge
+Run:  edge\\.venv\\Scripts\\python ml/evaluate/eval_system.py --config ml/configs/system_eval.yaml --run helmet_tune --fps 10 --tracking vehicles
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ for p in ("ml/scripts", "ml/evaluate", "edge"):
 
 from common import fail, load_config, read_json, resolve  # noqa: E402
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 LABEL_RE = re.compile(r"(D|P\d)(NoHelmet|Helmet)")
 
 
@@ -170,38 +170,118 @@ def ridesafe_units(cfg: dict, video: str) -> list[dict]:
 
 # ---------- edge chain ----------
 
-def run_chain(cache: dict, ecfg) -> tuple[list[dict], dict[int, dict[int, dict]]]:
-    """Violations of one clip, and per system track and frame: vehicle box, union box, helmet / no_helmet heads."""
+def prepare(cache: dict, ecfg) -> dict:
+    """Association of every frame (rule independent): the edge's groups, and per system track and frame the
+    vehicle box, union box and heads."""
+    from app.association import Detection, associate
+    groups, tracks = [], defaultdict(dict)
+    for fr in cache["frames"]:
+        # plates are left out: they do not affect the decision and their crops would be cut from a blank frame
+        g = associate([Detection(c, s, tuple(b), tid) for c, s, b, tid in fr["d"] if c != "plate"], ecfg.association)
+        groups.append(g)
+        for tid, v in g.items():
+            tracks[tid][fr["f"]] = {
+                "t": fr["t"], "cls": v.vehicle.cls, "box": v.vehicle.box,
+                "union": union_box([v.vehicle.box] + [d.box for d in v.riders + v.heads]),
+                "heads": [(h.cls, h.conf, h.box) for h in v.heads],
+                "no": max((h.conf for h in v.heads if h.cls == "no_helmet"), default=0.0),
+                "yes": max((h.conf for h in v.heads if h.cls == "helmet"), default=0.0)}
+    return {"groups": groups, "tracks": tracks}
+
+
+def decide(cache: dict, prep: dict, ecfg) -> list[dict]:
+    """Violations from the edge's CameraPipeline and HelmetRule; the prepared association replaces its own call."""
     import logging
 
+    import app.pipeline as pl
     import numpy as np
-    from app.association import Detection
     from app.capture import Frame
-    from app.pipeline import CameraPipeline
     from app.rules.helmet_rule import HelmetRule
     logging.getLogger("app").setLevel(logging.ERROR)
     blank = np.zeros((cache["size"][1], cache["size"][0], 3), np.uint8)
-    pipe = CameraPipeline(ecfg, [HelmetRule(ecfg.decision)])
+    pipe = pl.CameraPipeline(ecfg, [HelmetRule(ecfg.decision)])
     t0, jobs = datetime(2026, 1, 1, tzinfo=timezone.utc), []
-    tracks: dict[int, dict[int, dict]] = defaultdict(dict)
-    for k, fr in enumerate(cache["frames"]):
-        # plates are left out: they do not affect the decision and their crops would be cut from a blank frame
-        dets = [Detection(c, s, tuple(b), tid) for c, s, b, tid in fr["d"] if c != "plate"]
-        jobs += pipe.process(Frame(k, fr["t"], t0 + timedelta(seconds=fr["t"]), blank), dets)
-        for tid, g in pipe.last_groups.items():
-            tracks[tid][fr["f"]] = {
-                "t": fr["t"], "cls": g.vehicle.cls, "box": g.vehicle.box,
-                "union": union_box([g.vehicle.box] + [d.box for d in g.riders + g.heads]),
-                "no": max((h.conf for h in g.heads if h.cls == "no_helmet"), default=0.0),
-                "yes": max((h.conf for h in g.heads if h.cls == "helmet"), default=0.0)}
-    jobs += pipe.flush()
+    original, it = pl.associate, iter(prep["groups"])
+    pl.associate = lambda dets, cfg: next(it)
+    try:
+        for k, fr in enumerate(cache["frames"]):
+            jobs += pipe.process(Frame(k, fr["t"], t0 + timedelta(seconds=fr["t"]), blank), [])
+    finally:
+        pl.associate = original
     events = []
-    for j in jobs:
+    for j in jobs + pipe.flush():
         r = j.event.result
         events.append({"track": r.track_id, "t": r.timestamp, "f": cache["frames"][r.frame_idx]["f"],
                        "riders": r.details["rider_count"], "violators": r.details["violator_count"],
                        "mean_conf": r.details["decision"]["mean_conf"]})
-    return sorted(events, key=lambda e: e["t"]), tracks
+    return sorted(events, key=lambda e: e["t"])
+
+
+def drop_repeats(events: list[dict], tracks: dict, gap_seconds: float, distance: float, size_ratio: float,
+                 method: str = "apart") -> list[dict]:
+    """One violation per motorcycle across track id changes (measured in F9, not in the edge yet).
+
+    near    a violation is dropped when an earlier kept one belongs to a track that this track seems to continue
+            (see continues)
+    apart   near, and the two tracks must not be visible at the same time as two separate boxes
+    chain   apart, but ids are followed through every track in between, also those without a violation
+    """
+    if method == "chain":
+        root = chain_ids(tracks, gap_seconds, distance, size_ratio)
+        kept, seen = [], set()
+        for e in events:
+            if root[e["track"]] not in seen:
+                seen.add(root[e["track"]])
+                kept.append(e)
+        return kept
+    kept = []
+    for e in events:
+        def seen(tid):  # only what the live system knows at the moment of the decision
+            return {f: fr for f, fr in tracks[tid].items() if fr["t"] <= e["t"]}
+        b = seen(e["track"])
+        if not any(k["track"] == e["track"] or (continues(a := seen(k["track"]), b, gap_seconds, distance, size_ratio)
+                                                and (method == "near" or not side_by_side(a, b))) for k in kept):
+            kept.append(e)
+    return kept
+
+
+def side_by_side(a: dict, b: dict, same_iou: float = 0.5) -> bool:
+    """True when both tracks have a box in the same frame and the boxes are different objects."""
+    return any(iou(a[f]["box"], b[f]["box"]) < same_iou for f in a.keys() & b.keys())
+
+
+def closeness(a: dict, b: dict) -> tuple[float, float, float]:
+    """From the earlier track's last box before the later one starts, to the later one's first box:
+    (seconds between, centre distance / mean box height, height ratio)."""
+    if min(a) > min(b):
+        a, b = b, a
+    f0 = min(b)
+    prev = a[max(f for f in a if f <= f0)]
+    p, q = prev["box"], b[f0]["box"]
+    hp, hq = p[3] - p[1], q[3] - q[1]
+    d = (((p[0] + p[2] - q[0] - q[2]) / 2) ** 2 + ((p[1] + p[3] - q[1] - q[3]) / 2) ** 2) ** 0.5
+    return b[f0]["t"] - prev["t"], d / ((hp + hq) / 2), min(hp, hq) / max(hp, hq)
+
+
+def continues(a: dict, b: dict, gap_seconds: float, distance: float, size_ratio: float) -> bool:
+    gap, d, r = closeness(a, b)
+    return gap <= gap_seconds + 1e-9 and d <= distance and r >= size_ratio
+
+
+def chain_ids(tracks: dict, gap_seconds: float, distance: float, size_ratio: float) -> dict[int, int]:
+    """Track id -> id of the motorcycle's first track; each new track continues at most one ended track."""
+    root, taken = {}, set()
+    for tid in sorted(tracks, key=lambda t: min(tracks[t])):
+        start = min(tracks[tid])
+        ended = [(closeness(tracks[o], tracks[tid])[1], o) for o in root if o not in taken and max(tracks[o]) < start
+                 and continues(tracks[o], tracks[tid], gap_seconds, distance, size_ratio)]
+        if ended:
+            o = min(ended)[1]
+            taken.add(o)
+            root[tid] = root[o]
+        else:
+            root[tid] = tid
+    return root
 
 
 def miss_reason(u: dict, tracks: dict, key: str, mc: dict, max_gap: int) -> str:
@@ -220,11 +300,15 @@ def miss_reason(u: dict, tracks: dict, key: str, mc: dict, max_gap: int) -> str:
     return "no_helmet seen, rule not met"
 
 
-def score_source(cache: dict, units: list[dict], ecfg, cfg: dict) -> tuple[dict, list[dict]]:
+def score_source(cache: dict, units: list[dict], ecfg, cfg: dict, prep: dict | None = None,
+                 events: list[dict] | None = None, reasons_too: bool = True) -> tuple[dict, list[dict]]:
     mc = cfg["match"]
     helmet = cache["set"] == "helmet"
     key, gap = ("union", 3) if helmet else ("box", 10)
-    events, tracks = run_chain(cache, ecfg)
+    prep = prep or prepare(cache, ecfg)
+    tracks = prep["tracks"]
+    if events is None:
+        events = decide(cache, prep, ecfg)
     hit: dict[int, dict] = {}
     rows, dup, fa_unl, fa_unknown = [], 0, 0, 0
     for e in events:
@@ -242,9 +326,11 @@ def score_source(cache: dict, units: list[dict], ecfg, cfg: dict) -> tuple[dict,
                      "box": [round(v) for v in fs[max(fs)]]})
     out = {}
     played = [fr["f"] for fr in cache["frames"]]
-    visible = [sum(box_at(u, f, gap) is not None for f in played) >= mc["min_visible_frames"] for u in units]
+    if "visible" not in prep:
+        prep["visible"] = [sum(box_at(u, f, gap) is not None for f in played) >= mc["min_visible_frames"] for u in units]
+    visible = prep["visible"]
     reasons = Counter()
-    for k, u in enumerate(units):
+    for k, u in enumerate(units if reasons_too else []):
         if u["gt"] == "positive" and visible[k] and k not in hit:
             reasons[miss_reason(u, tracks, key, mc, gap)] += 1
     for name, keep in (("all", [True] * len(units)), ("visible", visible), ("near", [v and u["near"] for v, u in zip(visible, units)])):
@@ -269,7 +355,7 @@ def edge_config(cfg: dict, fps: float, decision: dict | None = None, association
         "association": e.association.model_copy(update=association or {})})
 
 
-def load_run(cfg: dict, run: str, fps: float, tracking: str = "edge", overrides: dict | None = None) -> list[tuple[dict, list[dict]]]:
+def load_run(cfg: dict, run: str, fps: float, tracking: str = "vehicles", overrides: dict | None = None) -> list[tuple[dict, list[dict]]]:
     """Cached clips / videos of one split at a processing rate, tracked, with their labelled motorcycles."""
     from replay_edge import sample_frames
     from tracking import track_frames
@@ -306,7 +392,7 @@ def main() -> None:
     ap.add_argument("--config", required=True)
     ap.add_argument("--run", required=True, nargs="+", help="folder(s) written by replay_edge.py, under `out`")
     ap.add_argument("--fps", type=float, required=True, nargs="+")
-    ap.add_argument("--tracking", default=["edge"], nargs="+", choices=["edge", "keep_all", "vehicles"])
+    ap.add_argument("--tracking", default=["vehicles"], nargs="+", choices=["edge", "keep_all", "vehicles"])
     args = ap.parse_args()
     cfg = load_config(args.config)
     for run, fps, mode in product(args.run, args.fps, args.tracking):
