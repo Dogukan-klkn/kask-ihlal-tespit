@@ -1,6 +1,6 @@
 # Öneri: plaka tanıma modelinin ince ayarı (PP-OCRv6 small rec)
 
-Durum: **onaylandı (karar 75); veri paketi ve Colab notebook'u hazır, kısa deneme koşusu bekleniyor.** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
+Durum: **onaylandı (karar 75); kısa deneme koşusu başarılı, tam eğitim bekleniyor.** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
 
 ## 1. Neden
 
@@ -125,12 +125,28 @@ Zor test plakalarının yaklaşık üçte biri insan gözüyle de okunamıyor. B
 
 **Eğitim:**
 - **Konfigürasyon:** PaddleOCR v3.7.0 resmi `configs/rec/PP-OCRv6/PP-OCRv6_small_rec.yml`; resmi önceden eğitilmiş ağırlık `PP-OCRv6_small_rec_pretrained.pdparams`.
-- **Değişiklikler:** öğrenme oranı 0,0002, ısınma 1 epoch (ilk değer). `RecConAug` çıkarıldı: rastgele satırları yan yana ekliyor, plaka satırları tek tek okunuyor.
+- **Değişiklikler:** öğrenme oranı 0,0002, ısınma 1 epoch, 10 epoch (ilk değerler). `RecConAug` çıkarıldı: rastgele satırları yan yana ekliyor, plaka satırları tek tek okunuyor.
 - **Sürüm:** paddlepaddle-gpu 3.3.1 (edge ile aynı sürüm).
 - **Notebook:** `ml/notebooks/03_finetune_ocr.ipynb`, konfigürasyon `ml/configs/finetune_ocr.yaml`.
 - **Önce deneme modu (`TRIAL = True`):** 6.400 satır × 1 epoch, dışa aktarma, 300 test plakasında temel ve ince ayarlı model karşılaştırması, ardından tam eğitim süresi tahmini.
 
 **Yerel doğrulama (CPU, 192 satır, 12 adım):** eğitim, doğrulama, dışa aktarma ve dışa aktarılan modelin `TextRecognition(model_dir=...)` ile yüklenmesi hatasız çalıştı. Doğruluk sonucu anlamlı değil (adım sayısı çok az).
+
+**Colab deneme koşusu (2026-12-18, T4, 6.400 satır × 1 epoch).** Aynı test satırları, plaka düzeyi. RodoSol 200 test görüntüsü, sentetik 100 plaka; küçük örneklem.
+
+| Set, genişlik | n | Doğru READ: temel → ince ayarlı | READ içinde yanlış plaka: temel → ince ayarlı |
+|---|---|---|---|
+| RodoSol, orijinal | 200 | %80,5 → **%95,0** | %12,0 → **%3,1** |
+| RodoSol, 90 px | 166 | %79,5 → %92,2 | %14,3 → %6,1 |
+| RodoSol, 70 px | 196 | %76,0 → %90,8 | %17,2 → %7,3 |
+| RodoSol, 55 px | 198 | %66,2 → %83,8 | %27,6 → %11,7 |
+| RodoSol, tümü | 764 | %75,4 → %90,5 | %17,8 → %7,0 |
+| Sentetik Türk (zor), tümü | 406 | %69,7 → %76,1 | %11,0 → %10,2 |
+
+- Kazanç RodoSol'de büyük, sentetik Türk satırlarında küçük. Sentetikte yanlış plaka oranı pratikte değişmedi (tüm plakaların %8,6'sı, iki modelde de).
+- RodoSol eğitim ve test görüntüleri aynı kamera ortamından gelir (plaka çakışması yok). Kazancın bir kısmı bu ortama özgü olabilir; bağımsız kontrol TR250'dir ve tam eğitimden sonra yapılacak.
+- **Süre:** adım başına ~1,2 s, ~80 satır/s; veri okuma darboğaz değil. Tam veride epoch ~10 dk, 10 epoch ~1 sa 45 dk + doğrulama ve test.
+- **Doğrulama doğruluğu ilk adımlarda yanıltıcı:** yerel küçük denemede %0'a düştü; nedeni BatchNorm ortalamalarının henüz oturmaması (ağırlıklar sabitken ortalamalar tazelenince yükseldi). Notebook, en iyi doğrulama doğruluğu %50'nin altındaysa durur.
 
 **Puanlama:**
 - `ml/evaluate/score_line_preds.py`, plaka düzeyinde ve edge koduyla: Türk satırlarında `read_lines`, RodoSol'de Brezilya düzeltmesi.

@@ -20,7 +20,8 @@ runs:
   no_car: {train_list: train_no_car.txt, name: ocr_rec_v1_no_car}
 
 train:
-  epochs: 20                  # initial
+  epochs: 10                  # trial: 1 epoch on 6,400 lines already took RodoSol test 75% -> 90%; ~10 min per epoch on a T4
+  min_val_acc: 0.5            # the notebook stops before export if the best validation line accuracy is below this
   learning_rate: 0.0002       # initial: below the from-scratch 0.0005 because training starts from the pretrained model
   warmup_epoch: 1
   batch_size: 128             # official value (T4 16 GB)

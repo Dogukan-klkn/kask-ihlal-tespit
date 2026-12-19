@@ -346,8 +346,8 @@ PP-OCRv6 small tanıma modeli, edge'in okuduğu biçimdeki **satır görüntüle
 Ön koşul (Drive): `MyDrive/kask_ihlal/datasets/ocr_rec_v1.zip`. Önceden eğitilmiş ağırlık ilk çalıştırmada Drive'a indirilir.
 
 Kullanım:
-1. **Önce `TRIAL = True`** (varsayılan): 6.400 satırla 1 epoch, dışa aktarma, küçük test tahmini ve puanlama. Son hücre süreyi ve tam eğitim için tahmini süreyi yazar. Bu süreyi ML'ye iletin.
-2. Sonra `TRIAL = False`, `RUN = 'all'` ile tam eğitim. Oturum koparsa `RESUME = True` yapıp Tümünü çalıştırın.
+1. Kısa deneme (`TRIAL = True`) 2026-12-18'de yapıldı. Varsayılan ayarlar tam eğitimdir: `TRIAL = False`, `RUN = 'all'`.
+2. **Tümünü çalıştır.** Oturum koparsa notebook'u yeniden açıp yine Tümünü çalıştırın: eğitim son biten epoch'tan devam eder, bittiyse atlanır.
 3. Otomobil satırlarının katkısı için aynı işi `RUN = 'no_car'` ile tekrarlayın (ayrı klasöre yazar).
 4. Tahmin ve puanlama hücreleri temel model (`base`) ile ince ayarlı modeli aynı test satırlarında karşılaştırır. Sonuçlar `MyDrive/kask_ihlal/reports/ocr_*` altına yazılır.
 '''),
@@ -356,9 +356,9 @@ Kullanım:
 REPO_URL = 'https://github.com/Dogukan-klkn/kask-ihlal-tespit.git'
 REPO_REF = 'main'                         # branch, tag or commit
 CONFIG = 'ml/configs/finetune_ocr.yaml'
-TRIAL = True                              # time measurement on a small subset, end to end
+TRIAL = False                             # True: small subset, 1 epoch, end to end (done on 2026-12-18)
 RUN = 'all'                               # 'all' or 'no_car' (car-line ablation)
-RESUME = False                            # continue a dropped full run from its latest checkpoint
+RESUME = True                             # continue a dropped full run from its last finished epoch (new run: no effect)
 '''),
     ("code", COMMON_SETUP),
     ("code", CLONE),
@@ -452,12 +452,12 @@ EPOCHS = 1 if TRIAL else tc['epochs']
 
 oc = yaml.safe_load(open(f"{PADDLEOCR_DIR}/{cfg['base_config']}"))
 g = oc['Global']
-g.update(use_gpu=True, distributed=False, epoch_num=EPOCHS, save_model_dir=RUN_DIR, save_epoch_step=1,
+g.update(use_gpu=True, distributed=False, epoch_num=EPOCHS, save_model_dir=RUN_DIR, save_epoch_step=1000,  # latest + best only (360 MB each)
          print_batch_step=10 if TRIAL else 50, eval_batch_step=[0, tc['eval_every_steps']],
          pretrained_model=PRE[:-len('.pdparams')], checkpoints=None, use_visualdl=False,
          save_res_path=f'{RUN_DIR}/predicts.txt')
 latest = f'{RUN_DIR}/latest.pdparams'
-if RESUME and os.path.exists(latest):
+if RESUME and not TRIAL and os.path.exists(latest):
     g['checkpoints'] = latest[:-len('.pdparams')]
     print('resuming from', g['checkpoints'])
 oc['Optimizer']['lr'].update(learning_rate=tc['learning_rate'], warmup_epoch=tc['warmup_epoch'])
@@ -489,7 +489,13 @@ else:
     TRAIN_S = time.time() - t0
     if code != 0:
         raise RuntimeError(f'training failed (exit {code}); see the log above')
-    json.dump({'train_lines': N_TRAIN, 'epochs': EPOCHS, 'seconds': TRAIN_S, 'resumed': RESUME}, open(DONE, 'w'))
+    json.dump({'train_lines': N_TRAIN, 'epochs': EPOCHS, 'seconds': TRAIN_S, 'resumed': bool(g['checkpoints'])}, open(DONE, 'w'))
+if not TRIAL:  # the trial is shorter than one evaluation interval
+    import re
+    accs = re.findall(r'best metric, acc: ([0-9.]+)', open(f'{RUN_DIR}/train.log', encoding='utf-8', errors='replace').read())
+    print('best validation line accuracy:', accs[-1] if accs else None)
+    if not accs or float(accs[-1]) < tc['min_val_acc']:
+        raise RuntimeError('validation accuracy is too low; do not use this model, send train.log to ML')
 print(f'training: {TRAIN_S / 60:.1f} min for {N_TRAIN} lines x {EPOCHS} epoch(s)')
 '''),
     ("code", r'''
