@@ -1,6 +1,6 @@
 # Öneri: plaka tanıma modelinin ince ayarı (PP-OCRv6 small rec)
 
-Durum: **onaylandı (karar 75); kısa deneme koşusu başarılı, tam eğitim bekleniyor.** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
+Durum: **onaylandı (karar 75); tam eğitim bitti (2026-12-19), TR250 kontrolü bekleniyor.** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
 
 ## 1. Neden
 
@@ -147,6 +147,26 @@ Zor test plakalarının yaklaşık üçte biri insan gözüyle de okunamıyor. B
 - RodoSol eğitim ve test görüntüleri aynı kamera ortamından gelir (plaka çakışması yok). Kazancın bir kısmı bu ortama özgü olabilir; bağımsız kontrol TR250'dir ve tam eğitimden sonra yapılacak.
 - **Süre:** adım başına ~1,2 s, ~80 satır/s; veri okuma darboğaz değil. Tam veride epoch ~10 dk, 10 epoch ~1 sa 45 dk + doğrulama ve test.
 - **Doğrulama doğruluğu ilk adımlarda yanıltıcı:** yerel küçük denemede %0'a düştü; nedeni BatchNorm ortalamalarının henüz oturmaması (ağırlıklar sabitken ortalamalar tazelenince yükseldi). Notebook, en iyi doğrulama doğruluğu %50'nin altındaysa durur.
+
+**Colab tam eğitim (2026-12-19, T4, 47.972 satır × 10 epoch, 103 dk; `ocr_rec_v1_all`, commit e53bcea).** Testin tamamı, tek görüntü, oylama ve güven eşiği yok:
+
+| Set, genişlik | n | Doğru READ: temel → ince ayarlı | READ içinde yanlış plaka: temel → ince ayarlı |
+|---|---|---|---|
+| RodoSol, orijinal | 4.000 | %73,8 → **%99,3** | %17,8 → **%0,7** |
+| RodoSol, 120 px | 173 | %65,3 → %97,7 | %27,6 → %1,2 |
+| RodoSol, 90 px | 3.565 | %69,5 → %98,9 | %23,1 → %1,1 |
+| RodoSol, 70 px | 3.961 | %64,6 → %98,3 | %27,1 → %1,5 |
+| RodoSol, 55 px | 3.997 | %51,4 → %96,1 | %38,5 → %3,6 |
+| RodoSol, tümü | 15.696 | %64,7 → %98,1 | %26,5 → %1,7 |
+| Sentetik Türk (zor), orijinal | 1.000 | %67,0 → %79,9 | %12,1 → %12,6 |
+| Sentetik, 120 px | 506 | %89,1 → %96,3 | %6,6 → %3,2 |
+| Sentetik, 90 px | 700 | %80,6 → %94,0 | %10,5 → %5,1 |
+| Sentetik, 70 px | 829 | %69,6 → %89,7 | %15,0 → %8,0 |
+| Sentetik, 55 px | 917 | %54,3 → %81,4 | %19,7 → %13,7 |
+| Sentetik, tümü | 3.952 | %69,8 → %86,9 | %13,0 → %9,2 |
+
+- **Model artık neredeyse her plakaya READ diyor** (RodoSol %99,8; sentetik %95,7). Sentetik orijinal boyutta yanlış oranı düşmedi (%12,1 → %12,6): temel modelin biçimden elenen okumalarının bir kısmı artık biçime uyan yanlış okuma. READ kuralının güven eşikleri bu yüzden yeni modelle yeniden ölçülmeli.
+- **Bu sonuç Türk plakası başarısı değildir.** RodoSol eğitim ve testi aynı kamera ortamından, sentetik eğitim ve testi aynı üreteçten gelir. TR250 kontrolü bekliyor; model ondan önce onaylanmaz.
 
 **Puanlama:**
 - `ml/evaluate/score_line_preds.py`, plaka düzeyinde ve edge koduyla: Türk satırlarında `read_lines`, RodoSol'de Brezilya düzeltmesi.
