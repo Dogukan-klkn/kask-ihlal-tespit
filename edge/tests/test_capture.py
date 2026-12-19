@@ -38,13 +38,13 @@ class Opener:
         self.calls = []
 
     def __call__(self, source, stall):
-        self.calls.append((source, stall, time.monotonic()))
+        self.calls.append((source, stall, time.perf_counter()))
         return self.readers.pop(0) if self.readers else FakeReader([], opened=False)
 
 
 def wait_for(cond, timeout=2.0):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
+    end = time.perf_counter() + timeout
+    while time.perf_counter() < end:
         if cond():
             return True
         time.sleep(0.005)

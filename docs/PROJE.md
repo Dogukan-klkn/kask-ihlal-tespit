@@ -212,13 +212,13 @@ Tek bir YOLO modeli **6 sınıf** ile eğitilir:
 ### 6.2 Tespit ve takip
 
 ```python
-results = model.track(frame, tracker="bytetrack.yaml", persist=True,
-                      conf=0.25, imgsz=960, half=True)
+boxes = model.predict(frame, conf=0.25, imgsz=1280, quantize=16)[0].boxes  # FP16
+ids = tracker.update(boxes[motorcycle | bicycle])                          # ByteTrack, yalnızca araçlar
 ```
 
-- `motorcycle`, `bicycle` ve `rider` track ID alır. Karar birimi **araç track'idir**.
-- Kafa kutuları kare kare araca bağlanır (kafalar sık sık birbirini kapattığı için kişi bazlı takip güvenilir değildir).
-- Dizüstü GPU'da (4 GB) `imgsz=960` ile FPS yetersiz kalırsa `imgsz=640` veya ONNX/TensorRT FP16 dışa aktarımı kullanılır.
+- Yalnızca `motorcycle` ve `bicycle` ByteTrack'e verilir ve track ID alır (karar 88). Karar birimi **araç track'idir**; araç kutusu takipçinin tahmini değil, dedektörün kutusudur. Takibi henüz kurulmamış araç o karede ilişkilendirmeye girmez.
+- `rider`, `helmet`, `no_helmet` ve `plate` her karede dedektörden olduğu gibi (track ID'siz) alınır ve kare kare araca bağlanır (kafalar sık sık birbirini kapattığı için kişi bazlı takip güvenilir değildir; takipten geçirmek küçük ve hızlı kafaların çoğunu eliyordu).
+- Dizüstü GPU'da (4 GB) `imgsz=1280` ile FPS yetersiz kalırsa `imgsz=640` veya ONNX/TensorRT FP16 dışa aktarımı kullanılır.
 
 ### 6.3 Hiyerarşik ilişkilendirme
 
@@ -226,7 +226,7 @@ Her karede şu bağlar kurulur:
 
 ```
 Motorcycle #5
- ├── Rider #17, Rider #18           (rider kutusu motor kutusuyla örtüşür)
+ ├── Rider, Rider                   (rider kutusu motor kutusuyla örtüşür)
  ├── Kafalar: [helmet 0.91], [no_helmet 0.88]
  └── Plate kutusu                    (motor kutusunun içinde)
 ```
@@ -1109,7 +1109,7 @@ metrics = model.val(data=f'{LOCAL}/data.yaml', split='test',
 |---|---|
 | FR-01 | Sistem RTSP kaynağından (veya video dosyasından) kare okuyabilmelidir |
 | FR-02 | Sistem her karede `motorcycle`, `bicycle`, `rider`, `helmet`, `no_helmet`, `plate` nesnelerini tespit etmelidir |
-| FR-03 | Sistem motosiklet, bisiklet ve rider nesnelerini kareler arasında takip etmeli ve track ID atamalıdır |
+| FR-03 | Sistem motosiklet ve bisikletleri kareler arasında takip etmeli ve track ID atamalıdır; rider, kafa ve plaka her karede araca bağlanır (karar 88) |
 | FR-04 | Sistem kafaları, rider'ları ve plakayı ilgili araca tekil olarak bağlamalıdır |
 | FR-05 | Sistem aracın türünü track boyunca çoğunluk oylamasıyla belirlemelidir |
 | FR-06 | Sistem bisikletler için ihlal üretmemelidir |
