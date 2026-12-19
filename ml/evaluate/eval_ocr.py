@@ -41,7 +41,7 @@ sys.path.insert(0, str(REPO / "edge"))
 
 from common import fail, imread, load_config, require_file, resolve  # noqa: E402
 
-__version__ = "1.6.0"
+__version__ = "1.6.1"
 ORIG = "orig"
 
 
@@ -333,9 +333,10 @@ def make_line_models(ec: dict, lc: dict):
 def make_engine(ec: dict):
     set_cache(ec)
     from paddleocr import PaddleOCR
+    rk = {"text_recognition_model_dir": short_path(resolve(ec["rec_model_dir"]))} if ec.get("rec_model_dir") else {}
     return PaddleOCR(text_detection_model_name=ec["det_model"], text_recognition_model_name=ec["rec_model"],
                      use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False,
-                     **_common(ec))
+                     **_common(ec), **rk)
 
 
 def ocr_boxes(engine, crop):

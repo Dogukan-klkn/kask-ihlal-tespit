@@ -1,6 +1,6 @@
 # Öneri: plaka tanıma modelinin ince ayarı (PP-OCRv6 small rec)
 
-Durum: **onaylandı (karar 75); tam eğitim bitti (2026-12-19), TR250 kontrolü bekleniyor.** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
+Durum: **onaylandı (karar 75); tam eğitim bitti, TR250 kontrolünü geçmedi (2026-12-19); kullanıcı kararı bekleniyor.** Uygulama: 6. bölüm. Tarih: 2026-12-17. Hazırlayan: ML. İlgili: PLAN F8, karar 65 (dedektör eğitimi donduruldu; bu öneri yalnızca OCR tanıma modeli içindir), karar 70.
 
 ## 1. Neden
 
@@ -167,6 +167,23 @@ Zor test plakalarının yaklaşık üçte biri insan gözüyle de okunamıyor. B
 
 - **Model artık neredeyse her plakaya READ diyor** (RodoSol %99,8; sentetik %95,7). Sentetik orijinal boyutta yanlış oranı düşmedi (%12,1 → %12,6): temel modelin biçimden elenen okumalarının bir kısmı artık biçime uyan yanlış okuma. READ kuralının güven eşikleri bu yüzden yeni modelle yeniden ölçülmeli.
 - **Bu sonuç Türk plakası başarısı değildir.** RodoSol eğitim ve testi aynı kamera ortamından, sentetik eğitim ve testi aynı üreteçten gelir. TR250 kontrolü bekliyor; model ondan önce onaylanmaz.
+
+**TR250 kontrolü (2026-12-19, CPU, gerçek Türk plakaları): model GEÇMEDİ.** Tek kırpma, Türk düzeltmeli, OCR hattının tamamı, iyileştirme yok (temel modelin en iyi ayarı):
+
+| Genişlik | n | Doğru READ: temel → ince ayarlı | READ içinde yanlış plaka: temel → ince ayarlı |
+|---|---|---|---|
+| orijinal | 245 | **%84,9 → %76,3** | **%8,0 → %15,0** |
+| 120 px | 67 | %86,6 → %80,6 | %9,4 → %14,3 |
+| 90 px | 136 | %80,1 → %69,1 | %14,8 → %19,0 |
+| 70 px | 210 | %61,4 → %52,9 | %24,6 → %27,0 |
+| 55 px | 237 | %20,7 → %23,2 | %50,0 → %44,4 |
+
+- Orijinal boyutta 30 plaka kaybedildi, 9 kazanıldı (McNemar p = 0.001).
+- 7.3 iyileştirmesi ile (eğitimdeki gibi) ince ayarlı model %80,0; yanlış %14,0. Yine temel modelin %84,9 / %8,0 sonucunun altında.
+- **Güven puanı daha az ayırt edici:** orijinal boyutta satır güveni ≥ 0,90 iken yanlış plaka 15/215 → 30/216.
+- **İki satıra benzetilmiş okuma (tanısal):** aynı plakalar rakam grubundan önce ikiye kesilip parça parça okundu (kesim yeri gerçek metinden kestirildi, kusurlu; yalnızca iki modeli kıyaslamak için). Doğru READ orijinalde %64,9 → %61,6 (p = 0.23, fark kanıtlanmadı), 90 px %64,0 → %67,6, 70 px %47,1 → %53,3, 55 px %14,8 → %29,5. Güven ≥ 0,90 iken yanlış plaka orijinalde 7/124 → 23/169. Yani küçük boyutta kazanç var, ama yanlış okumalar daha yüksek güvenle geliyor.
+- **Olası neden (sınanmadı):** eğitimdeki tüm 7 karakterli tek satırlar Brezilya otomobil plakası (önce harf, sonra rakam); tek satırlı Türk plakası hiç yok. En sık yeni hatalar harf/rakam karışması (0→O, B→8, D→0).
+- **Ölçüm hatası düzeltildi:** `eval_ocr.py` 1.6.0 `joint` modunda `--rec-model-dir` yok sayılıyordu (1.6.1'de düzeltildi; yukarıdaki sayılar düzeltilmiş koşudan).
 
 **Puanlama:**
 - `ml/evaluate/score_line_preds.py`, plaka düzeyinde ve edge koduyla: Türk satırlarında `read_lines`, RodoSol'de Brezilya düzeltmesi.
