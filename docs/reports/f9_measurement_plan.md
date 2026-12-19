@@ -1,6 +1,6 @@
 # F9 — Sistem değerlendirmesi: ölçüm planı
 
-Tarih: 2026-12-19. Hazırlayan: ML. Durum: **taslak, kullanıcı onayı bekliyor.** İlgili: PROJE 15.2–15.4, PLAN F9, karar 57, 58, 65, 66, 73, 84.
+Tarih: 2026-12-19. Hazırlayan: ML. Durum: **onaylandı (karar 85–87).** İlgili: PROJE 15.2–15.4, PLAN F9, karar 57, 58, 65, 66, 73, 84–87.
 
 ## 1. Özet
 
@@ -41,7 +41,7 @@ Tarih: 2026-12-19. Hazırlayan: ML. Durum: **taslak, kullanıcı onayı bekliyor
 
 ## 4. Ortak tanımlar
 
-- **Eşleştirme:** sistemin araç izi, karelerin çoğunda en çok örtüştüğü etiketli motosiklete bağlanır (IoU ≥ 0,5). Eşik ölçümden önce konfigürasyona yazılır.
+- **Eşleştirme:** bir ihlal, karardan önceki 1 sn içinde sistem izinin karelerin çoğunda örtüştüğü etiketli motosiklete bağlanır (IoU ≥ 0,5). HELMET etiketi motoru ve üstündekileri birlikte çerçevelediği için orada sistemin araç + sürücü kutularının birleşimi kullanılır. Değerler `ml/configs/system_eval.yaml` içinde.
 - **Gerçek ihlal:** HELMET'te etikette en az bir `NoHelmet`. RideSafe'te kafanın motosiklet bağı etiketli olmadığı için geometriyle kurulan referans kullanılır (`eval_association.py` referans B); bu bağın kendisi de hata içerir.
 - **Recall:** ihlalli motosikletlerin kaçına ihlal üretildi. **Yanlış alarm oranı:** ihlalsiz motosikletlerin kaçına ihlal üretildi. **Precision:** üretilen ihlallerin kaçı doğru.
 - **Tekrarlı ihlal ayrı sayılır:** takip kimliği değişirse aynı motosiklete iki ihlal yazılabilir. Önceki simülasyonlar bunu göremiyordu.
@@ -57,7 +57,8 @@ Tarih: 2026-12-19. Hazırlayan: ML. Durum: **taslak, kullanıcı onayı bekliyor
 
 **A3. Karar kuralı seçenekleri.**
 - Kurallar: tek kare; pencere 0,45 / 0,6 / 1,0 / 1,4 sn; oran 0,5 / 0,7; en az 3 / 5 kare; ortalama güven 0,60 / 0,70 / 0,80.
-- Kare hızları: RideSafe 15, 12,5, 10 ve 8,3 FPS; HELMET 10 FPS.
+- Kare hızları: RideSafe 15, 12,5, 10, 8,3 ve 6,25 FPS; HELMET 10 ve 5 FPS.
+- **Düşük FPS şartı (karar 87):** bir seçenek ancak B1'de ölçülen düşük FPS'te (en düşük %5) pencereye `min_frames`'ten fazla kare sığıyorsa aday olur. Her seçenek için hangi FPS'in altında hiç tetiklenmediği ve düşük FPS'teki recall'u tabloda verilir. İncelenecek yollar: daha uzun pencere ve daha az en az kare; ikisinin yanlış alarma etkisi ayrı gösterilir.
 - Sunum: önce yanlış alarm, sonra recall (karar 66). Aynı yanlış alarmda en yüksek recall veren 3–4 seçenek.
 - **Şimdiden bilinen sorun:** 10 FPS'te 0,45 sn'lik pencereye en çok 5 kare sığıyor ve `min_frames` 5. Yani ara ayar 10 FPS'te 5 karenin 5'inin de pozitif olmasını ister; ~8,9 FPS'in altında hiç tetiklenmez. HELMET'in temel sonucu bu yüzden düşük recall gösterebilir.
 
@@ -95,8 +96,8 @@ GPU işi laptop'ta, paylaşılan GPU satırına yazılarak yapılır. Bir tam ge
 
 ## 8. Senden beklenen kararlar
 
-1. **HELMET bölmesi:** 77 klip ayar, 30 klip aynı bölgeden test, 33 klip hiç görülmemiş bölgeden test. *Öneri: evet.*
-2. **Küçük gerçek Türk kaydı:** izinli 5–10 motosikletin sabit kamera önünden, arkadan görünecek şekilde **kasklı** geçişi. Amaç plaka okuma; kasksız sürüş istenmez. Gerçek iki satırlı Türk plakasında tek kanıt bu olur. Küçük örneklem yalnızca gösterim niteliğindedir; plakalar kişisel veri olduğundan açık rıza gerekir, görüntüler repoya konmaz. *Öneri: mümkünse evet; A ölçümleri beklemez.*
+1. ✅ Kabul edildi (karar 86). **HELMET bölmesi:** 77 klip ayar, 30 klip aynı bölgeden test, 33 klip hiç görülmemiş bölgeden test. *Öneri: evet.*
+2. ⏳ Netleşmedi; değişmedikçe karar 19 (kendi video çekimi yok) geçerli. **Küçük gerçek Türk kaydı:** izinli 5–10 motosikletin sabit kamera önünden, arkadan görünecek şekilde **kasklı** geçişi. Amaç plaka okuma; kasksız sürüş istenmez. Gerçek iki satırlı Türk plakasında tek kanıt bu olur. Küçük örneklem yalnızca gösterim niteliğindedir; plakalar kişisel veri olduğundan açık rıza gerekir, görüntüler repoya konmaz. *Öneri: mümkünse evet; A ölçümleri beklemez.*
 
 ## 9. Sınırlar
 
