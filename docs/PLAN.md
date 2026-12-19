@@ -34,7 +34,7 @@
 | ✅ **F4** | DEV | Backend ihlal akışı | Hayır | Ingest, Violations, Evidence, Search, Stats, Realtime, Retention |
 | ✅ **F5** | DEV | Frontend dashboard | Hayır | Tüm sayfalar, Socket.IO bildirimleri; backend + frontend Compose'a eklendi |
 | **M1** | ML | v1 model analizi | v1 run çıktıları (Drive) | Boyuta göre recall, karışıklık matrisi, eğitim eğrisi özeti; v2 ayar önerileri; v1 ağırlığının laptop'a indirilmesi |
-| **F6** (+ F6b) | DEV | Edge çalışma zamanı + uçtan uca entegrasyon; F6b: insan onaylı inceleme akışı | Sahte detektör; uçtan uca test için **onaylı model**¹ | Capture, detector, OCR worker, packager, uploader + outbox, MJPEG, heartbeat |
+| ✅ **F6** (+ F6b) | DEV | Edge çalışma zamanı + uçtan uca entegrasyon; F6b: insan onaylı inceleme akışı | Sahte detektör; uçtan uca test için **onaylı model**¹ | Capture, detector, OCR worker, packager, uploader + outbox, MJPEG, heartbeat |
 | **F7** | ML (veri, eğitim) + DEV (edge config) | Veri v2 + ana model (v2) | **v1 modeli (K1)** | RideSafe videoset1+2 (10 dk korumalı bölme), COCO bisikletleri, `helmet6_v2` (karar 59–63); kullanıcı v2'yi Colab'da eğitir; DEV `edge/config`'i v2'ye çevirir |
 | **F8** | ML | Plaka / OCR verisi ve değerlendirmesi | Ham veri | RodoSol dönüşümü, sentetik TR plaka, `eval_ocr.py` |
 | **F9** | ML (ölçüm, rapor) + DEV (çalıştırma, performans altyapısı) | Sistem seviyesi değerlendirme ve performans | **v2 modeli** + F6 | HELMET dönüşümü, `eval_system.py`, ablasyon, FPS/gecikme |
@@ -226,7 +226,7 @@
 4. Model gerektirmeyen runtime (capture, packager, uploader, heartbeat, stream, main, sahte detektörle E2E) + gerçek FPS ve pencereye sığan kare logu, FPS yetersizse uyarı (karar 58, 64, 66). ✅
 5. OCR worker (`paddleocr` 3.7.0 + `paddlepaddle` 3.3.1 CPU; ASCII model önbelleği, `enable_mkldnn=False`). ✅
 6. `detector.py` (v2). ✅
-7. **F6b** (aşağıda) ✅, sonra iki kameralı uçtan uca entegrasyon ✅ (2026-12-19; karar 88 düzeltmesiyle). Kalan: F9 ile birlikte sessiz makinede performans koşuları.
+7. **F6b** (aşağıda) ✅, sonra iki kameralı uçtan uca entegrasyon ✅ (2026-12-19; karar 88 düzeltmesiyle). **F6 kullanıcı tarafından onaylandı (2026-12-19).** Performans koşuları F9'da (B1, B2).
 
 **Sonradan eklenen kararlar (73, 74, 76; günlükte):**
 - **H — READ kuralı (karar 73):** en az 2 okuma aynı sonucu vermeli ve satır güveni ≥ 0,90; değilse `PENDING`. Eşikler ön değer, F9'da yeniden seçilir. → `consensus` + `ocr.*` config (adım 3'e eklenir).
@@ -286,6 +286,8 @@
 - **`rider_motor_overlap_min` seçimi:** gerçek dedektör çıktısıyla 0.05 / 0.15 / 0.30 karşılaştırılır (kafa → motor doğruluğu ve ihlal P/R), son değer kullanıcıyla birlikte seçilir. Etiket kutularıyla yapılan ilk ölçüm: [docs/reports/association_eval_ridesafe_val.md](reports/association_eval_ridesafe_val.md) (0.30'da %92,3, 0.05'te %93,7).
 - **`decision.*` seçimi (karar 66):** seçenekler edge'in gerçek FPS'inde ölçülür ve **önce yanlış alarm, sonra recall** açısından sunulur (masum birine ceza kesilmesi kaçan ihlalden daha kötü); değeri kullanıcı seçer. F9 bir model eksiği gösterirse hedefli v3 o zaman değerlendirilir (karar 65).
 - **Park halindeki motosikletler:** hareketsiz motosikletlerde sahte ihlal oranı ölçülür. Yanında duran yayaların kafaları veya kafa düzeyindeki yedek kuralla (karar 45) atanan kafalar ihlal üretiyor mu? Sorun çıkarsa çözüm seçenekleri (örn. "hareket eden track" şartı) kullanıcıya sunulur; kendiliğinden kural eklenmez.
+
+**F9 bitince toplu temizlik (DEV, kullanıcı kararı 2026-12-19):** geliştirme veritabanındaki deneme ihlalleri ve kanıt dosyaları (`backend/storage/`), `edge/outbox_rejected/` içindeki deneme paketleri, `edge/outbox/` ve `edge/evidence_tmp/` içindeki yarım paketler. **F9 bitmeden silinmez**; temizlikten önce kullanıcıya listesi gösterilir.
 
 **Kabul kriterleri:** 15.2 ve 15.4 tabloları `reports/`'a yazılır; NFR-01 ölçülür.
 

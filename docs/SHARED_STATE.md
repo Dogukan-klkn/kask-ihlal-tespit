@@ -18,7 +18,7 @@
 | F4 Backend ihlal akışı | DEV | ✅ | Ingest (hash, idempotency, dosya güvenliği), kanıt sunumu, arama, istatistik, Socket.IO, retention, en az yetkili DB kullanıcısı |
 | F5 Frontend | DEV | ✅ | Tüm sayfalar, rol bazlı menü, toast; backend + frontend Docker imajları; dört servis Compose ile ayağa kalkıyor |
 | M1 v1 model analizi | ML | ✅ | v1 ve v1.1 raporları |
-| F6 Edge runtime + uçtan uca (+ F6b inceleme akışı) | DEV | 🔄 7 adım bitti; kullanıcı onayı bekliyor | Model gerektirmeyen kısımlar önce; uçtan uca test onaylı model ister |
+| F6 Edge runtime + uçtan uca (+ F6b inceleme akışı) | DEV | ✅ Onaylandı (2026-12-19) | Model gerektirmeyen kısımlar önce; uçtan uca test onaylı model ister |
 | F7 Veri v2 + model v2 | ML + DEV | ✅ | v2 ana model (karar 64–65); `edge/config` v2, `imgsz` 1280 (DEV, 2026-12-17) |
 | F8 Plaka / OCR verisi ve ölçümü | ML | ✅ onaylandı (2026-12-19); hazır OCR modeli, OCR eğitimi donduruldu | [reports/ocr_eval.md](reports/ocr_eval.md), karar 67–76, 82–84 |
 | F9 Sistem değerlendirmesi | ML (ölçüm) + DEV (çalıştırma altyapısı) | 🔄 plan onaylandı (karar 85–87); durak 1 onaylandı (karar 88, 89); **durak 2 bitti, kullanıcı kararı bekliyor** ([reports/f9_system_eval.md](reports/f9_system_eval.md) bölüm 8) | [reports/f9_measurement_plan.md](reports/f9_measurement_plan.md); FPS, gecikme ve nihai `decision.*` seçimi F6'yı bekliyor |
@@ -143,7 +143,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| – | boş | – |
+| DEV | F9 B1/B2 resmî performans koşuları (3 × 10 dk). **Lütfen bu sırada CPU/GPU/disk yoran iş çalıştırma** | 2026-12-19 23:05 |
 
 ---
 
