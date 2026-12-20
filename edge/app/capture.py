@@ -25,12 +25,23 @@ class Frame:
     mono: float         # time.monotonic() at capture: used for decision windows and clips
     wall: datetime      # local time with offset: used for occurred_at and hourly counts
     image: Any          # BGR numpy array
+    # Stream time of the frame (ms since the reader opened the stream; restarts at 0 on reconnect).
+    stream_ms: float | None = None
 
 
 class VideoReader(Protocol):
     def isOpened(self) -> bool: ...  # noqa: N802 (OpenCV API)
     def read(self) -> tuple[bool, Any]: ...
     def release(self) -> None: ...
+
+
+def stream_position(reader: Any) -> float | None:
+    get = getattr(reader, "get", None)
+    if get is None:
+        return None
+    import cv2
+
+    return round(float(get(cv2.CAP_PROP_POS_MSEC)), 1)
 
 
 def open_rtsp(source: str, stall_seconds: float) -> VideoReader:
@@ -100,7 +111,7 @@ class LatestFrameCapture:
                     if not ok or image is None:
                         break
                     got_frame = True
-                    self._publish(image)
+                    self._publish(image, stream_position(reader))
             finally:
                 reader.release()
                 self.connected = False
@@ -112,8 +123,8 @@ class LatestFrameCapture:
                 if not got_frame:
                     delay = min(delay * 2, self.cfg.reconnect_max_seconds)
 
-    def _publish(self, image: Any) -> None:
-        frame = Frame(self._next_idx, self._mono(), self._wall(), image)
+    def _publish(self, image: Any, stream_ms: float | None = None) -> None:
+        frame = Frame(self._next_idx, self._mono(), self._wall(), image, stream_ms)
         self._next_idx += 1
         with self._cond:
             self._latest = frame

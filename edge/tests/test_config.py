@@ -16,14 +16,18 @@ def test_shipped_configs_load(name, cam_id):
     cfg = load_config(CONFIG_DIR / name, env=ENV)
     assert cfg.camera.id == cam_id
     assert cfg.camera.api_key.startswith("test-key-")
-    # 18.1 values, including the parameters added by decisions 38, 43 and 44.
-    assert cfg.decision.window_seconds == 0.45 and cfg.decision.min_positive_ratio == 0.70
-    assert cfg.decision.min_frames == 5
+    # 18.1 values, including the parameters added by decisions 38, 43 and 44; final rule: decisions 91-95.
+    assert cfg.decision.window_seconds == 0.45 and cfg.decision.min_positive_ratio == 0.50
+    assert cfg.decision.min_frames == 3
+    assert cfg.decision.head_merge_iou == 0.5                                           # decision 93
+    assert (cfg.decision.repeat_gap_seconds, cfg.decision.repeat_distance, cfg.decision.repeat_size_ratio,
+            cfg.decision.repeat_same_iou) == (1.0, 1.0, 0.7, 0.5)                      # decision 92
+    assert cfg.association.rider_motor_overlap_min == 0.30                              # decision 95
     assert cfg.model.detector.endswith("yolo26s-helmet6-v2.pt") and cfg.model.imgsz == 1280
     assert cfg.decision.head_count_conf == 0.25
-    assert cfg.decision.no_helmet_mean_conf_min == 0.60
+    assert cfg.decision.no_helmet_mean_conf_min == 0.70
     assert cfg.association.head_rider_top_ratio == 0.50
-    assert cfg.ocr.char_conf_min == 0.90 and cfg.ocr.consensus_conf_min == 0.70   # decision 73
+    assert cfg.ocr.char_conf_min == 0.95 and cfg.ocr.consensus_conf_min == 0.70   # decisions 73, 94
     assert cfg.ocr.min_agreeing_reads == 2
     assert cfg.ocr.read_mode == "lines" and cfg.ocr.line_bands == [(0.0, 0.56), (0.44, 0.96)]  # decision 72
     assert cfg.ocr.line_overlap_min == 0.70                                             # decision 70

@@ -70,6 +70,13 @@ class DecisionConfig(_Section):
     no_helmet_mean_conf_min: float = Conf
     # Above 0.5 so that motorcycle and bicycle can never both win the vote.
     vehicle_class_ratio: float = Field(gt=0.5, le=1.0)
+    # Person counts (decision 93): head boxes overlapping by IoU >= this are one head (counting only).
+    head_merge_iou: float = Ratio
+    # Repeat suppression (decision 92, app/repeats.py).
+    repeat_gap_seconds: float = Field(ge=0)
+    repeat_distance: float = Field(ge=0)      # centre distance / mean vehicle box height
+    repeat_size_ratio: float = Ratio          # smaller / larger vehicle box height
+    repeat_same_iou: float = Ratio            # same-frame boxes below this IoU are two vehicles
 
 
 class EnhanceConfig(_Section):

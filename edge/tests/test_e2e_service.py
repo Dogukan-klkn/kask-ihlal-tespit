@@ -149,6 +149,7 @@ def test_measurement_log_follows_a_violation_and_holds_no_plate_or_key(cfg, tmp_
     assert len({r["event_id"] for r in chain}) == 1
     assert [r["wall"] for r in chain] == sorted(r["wall"] for r in chain)
     event, _, done, _ = chain
+    assert "stream_ms" in frames[0] and "stream_ms" in event
     assert event["track_id"] == 1 and event["vehicle_box"] == [0.0, 300.0, 100.0, 450.0] and event["violator_count"] == 1
     assert done["plate_status"] == "READ" and len(done["ocr_ms"]) == done["crops"] > 0
 

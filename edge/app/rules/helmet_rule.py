@@ -6,22 +6,44 @@ window_seconds (the window does not have to be full),
     counted with conf >= head_count_conf,
   * the mean no_helmet confidence over those frames is >= no_helmet_mean_conf_min,
   * the whole-track class vote says motorcycle (bicycles and undecided tracks never violate).
-Produced once per track.
+Produced once per track. Person counts (decision 93): head boxes overlapping by IoU >=
+head_merge_iou are merged per frame (the most confident box and its label stay); riders = mode
+over the window, violators = mode of merged no_helmet heads over the positive frames, at least 1;
+ties go to the larger count; riders >= violators. The decision itself uses the unmerged heads.
 """
 from __future__ import annotations
 
 import math
 from collections import Counter
 
+from ..association import Detection
 from ..config import DecisionConfig
+from ..repeats import iou
 from ..track_state import TIME_EPS, FrameObservation, TrackState, frames_fitting_window
 from .base import FrameContext, RuleResult, ViolationRule
 
 
-def violator_count(positive: list[FrameObservation]) -> int:
-    """Mode of no_helmet counts over the positive frames; ties go to the larger count."""
-    counts = Counter(o.no_helmet_count for o in positive)
+def mode(values: list[int]) -> int:
+    """Most frequent value; ties go to the larger one."""
+    counts = Counter(values)
     return max(counts, key=lambda c: (counts[c], c))
+
+
+def merge_heads(heads: tuple[Detection, ...], same_iou: float) -> list[Detection]:
+    """Overlapping head boxes are one head: the most confident box and its label stay."""
+    out: list[Detection] = []
+    for h in sorted(heads, key=lambda h: -h.conf):
+        if all(iou(h.box, k.box) < same_iou for k in out):
+            out.append(h)
+    return out
+
+
+def person_counts(window: list[FrameObservation], same_iou: float) -> tuple[int, int]:
+    """(rider_count, violator_count) of a violation (decision 93)."""
+    merged = [merge_heads(o.heads, same_iou) for o in window]
+    violators = max(1, mode([sum(h.cls == "no_helmet" for h in m)
+                             for m, o in zip(merged, window) if o.no_helmet_count >= 1]))
+    return max(violators, mode([len(m) for m in merged])), violators
 
 
 def required_positive_frames(cfg: DecisionConfig, n: int) -> int:
@@ -63,6 +85,7 @@ class HelmetRule(ViolationRule):
         track_state.emitted.add(self.violation_type)
         # Evidence frame: the positive frame with the clearest no_helmet head (latest on ties).
         evidence = max(positive, key=lambda o: (o.no_helmet_max_conf, o.frame_idx))
+        riders, violators = person_counts(window, self.cfg.head_merge_iou)
         return RuleResult(
             violation_type=self.violation_type,
             camera_id=frame_ctx.camera_id,
@@ -73,9 +96,8 @@ class HelmetRule(ViolationRule):
             details={
                 "vehicle_class": vehicle_class,
                 "vehicle_class_ratio": round(track_state.class_ratio(vehicle_class), 4),
-                # Max over the window: from behind a passenger can hide the driver's head (6.6).
-                "rider_count": max(o.rider_count for o in window),
-                "violator_count": violator_count(positive),
+                "rider_count": riders,
+                "violator_count": violators,
                 "heads": [
                     {"label": h.cls, "conf": round(h.conf, 4),
                      "bbox": [round(v) for v in h.box], "position": None}

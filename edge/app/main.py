@@ -30,6 +30,7 @@ from .finalize import EventFinalizer, PlateReader
 from .heartbeat import MAX_BUCKETS, Heartbeat
 from .measure import MeasureLog
 from .pipeline import CameraPipeline, PendingEvent
+from .rules.base import RuleResult
 from .rules.helmet_rule import HelmetRule
 from .stream import FrameHub, MjpegServer
 
@@ -86,8 +87,10 @@ class CameraService:
         # The config is logged without the camera's API key.
         self.measure.write("run", camera=cfg.camera.id, model=model_info,
                            config=cfg.model_dump(mode="json", exclude={"camera": {"api_key"}}), **(run_info or {}))
+        on = self.measure.enabled
         self.pipeline = CameraPipeline(cfg, [HelmetRule(cfg.decision)], self.counts,
-                                       on_event=self._log_event if self.measure.enabled else None)
+                                       on_event=self._log_event if on else None,
+                                       on_repeat=self._log_repeat if on else None)
         self.finalizer = EventFinalizer(cfg, reader, model_info, resolve(ev.output_dir, edge_root) / cam, self.outbox,
                                         on_plate=self.pipeline.plate_texts.__setitem__, encoder=encoder,
                                         measure=self.measure)
@@ -110,6 +113,7 @@ class CameraService:
         for job in jobs:
             self.finalizer.submit(job)
         self.measure.write("frame", idx=frame.idx, captured_wall=round(frame.wall.timestamp(), 4),
+                           stream_ms=frame.stream_ms,
                            track_ms=round((t1 - t0) * 1000, 1), process_ms=round((t2 - t1) * 1000, 1),
                            detections=len(detections))
         self.hub.offer(lambda: self.pipeline.overlay(frame.image))
@@ -118,9 +122,15 @@ class CameraService:
     def _log_event(self, ev: PendingEvent, frame: Frame, group: VehicleGroup) -> None:
         r = ev.result
         self.measure.write("event", event_id=ev.event_id, frame_idx=frame.idx,
-                           captured_wall=round(frame.wall.timestamp(), 4), evidence_frame_idx=r.evidence_frame_idx,
+                           captured_wall=round(frame.wall.timestamp(), 4), stream_ms=frame.stream_ms,
+                           evidence_frame_idx=r.evidence_frame_idx,
                            track_id=r.track_id, vehicle_box=[round(v, 1) for v in group.vehicle.box],
                            rider_count=r.details["rider_count"], violator_count=r.details["violator_count"])
+
+    def _log_repeat(self, r: RuleResult, frame: Frame, group: VehicleGroup, earlier: int) -> None:
+        self.measure.write("repeat", frame_idx=frame.idx, captured_wall=round(frame.wall.timestamp(), 4),
+                           stream_ms=frame.stream_ms, track_id=r.track_id, repeat_of=earlier,
+                           vehicle_box=[round(v, 1) for v in group.vehicle.box])
 
     def start(self) -> None:
         self.finalizer.start()

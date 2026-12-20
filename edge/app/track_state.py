@@ -64,9 +64,16 @@ class TrackState:
     plate_frames: int = 0  # frames in which a plate box was associated (NO_PLATE vs UNREADABLE)
     emitted: set[str] = field(default_factory=set)  # violation types already produced
     window: deque[FrameObservation] = field(init=False)
+    # Every vehicle box of the track: frame index -> (timestamp, box); repeat suppression (decision 92).
+    boxes: dict[int, tuple[float, tuple[float, float, float, float]]] = field(init=False)
 
     def __post_init__(self) -> None:
         self.window = deque()
+        self.boxes = {}
+
+    @property
+    def first_timestamp(self) -> float:
+        return next(iter(self.boxes.values()))[0] if self.boxes else self.last_timestamp
 
     @property
     def frames_seen(self) -> int:
@@ -77,6 +84,7 @@ class TrackState:
         while not in_window(obs.timestamp, self.window[0].timestamp, self.window_seconds):
             self.window.popleft()
         self.class_votes[obs.vehicle.cls] += 1
+        self.boxes[obs.frame_idx] = (obs.timestamp, obs.vehicle.box)
         self.last_frame = obs.frame_idx
         self.last_timestamp = obs.timestamp
         if obs.plates:

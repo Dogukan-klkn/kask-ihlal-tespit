@@ -3,8 +3,9 @@
 For every processed frame: association -> track states -> violation rules; plate crops are
 kept per track; frames live only in the RAM ring buffer. A violation opens a pending event
 (original + annotated image, pre-event frames); the event is handed to the finalizer once
-post_event_seconds of further frames are collected (6.7). Closed tracks feed the hourly
-counts. Nothing touches the disk here.
+post_event_seconds of further frames are collected (6.7). A violation whose track continues
+a track with a recorded violation is dropped before any event, clip or OCR (decision 92).
+Closed tracks feed the hourly counts. Nothing touches the disk here.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from .counts import HourlyCounts
 from .evidence.annotate import Overlay, draw, format_plate
 from .evidence.ring_buffer import BufferedFrame, EventClip, FrameRingBuffer
 from .ocr.crops import CropKeeper, PlateCrop
+from .repeats import RepeatFilter
 from .rules.base import FrameContext, RuleResult, ViolationRule
 from .rules.helmet_rule import window_can_fire
 from .track_state import FrameObservation, TrackRegistry, TrackState, frames_fitting_window
@@ -88,12 +90,16 @@ def find_observation(state: TrackState, frame_idx: int) -> FrameObservation | No
 class CameraPipeline:
     def __init__(self, cfg: EdgeConfig, rules: Sequence[ViolationRule], counts: HourlyCounts | None = None,
                  new_event_id: Callable[[], str] = lambda: str(uuid.uuid4()),
-                 on_event: Callable[[PendingEvent, Frame, VehicleGroup], None] | None = None) -> None:
+                 on_event: Callable[[PendingEvent, Frame, VehicleGroup], None] | None = None,
+                 on_repeat: Callable[[RuleResult, Frame, VehicleGroup, int], None] | None = None) -> None:
         self.cfg = cfg
         self.rules = list(rules)
         self.counts = counts
         self.new_event_id = new_event_id
         self.on_event = on_event  # measurement log (event, decision frame, vehicle group)
+        self.on_repeat = on_repeat  # measurement log (dropped result, frame, group, track it repeats)
+        self.repeats = RepeatFilter(cfg.decision)
+        self.repeats_dropped = 0
         self.registry = TrackRegistry(cfg.decision.window_seconds, cfg.decision.head_count_conf)
         self.ring = FrameRingBuffer(cfg.camera.target_fps, cfg.evidence.buffer_seconds)
         self.crops: dict[int, CropKeeper] = {}
@@ -127,12 +133,25 @@ class CameraPipeline:
             for rule in self.rules:
                 result = rule.update(state, ctx)
                 if result is not None:
-                    self._open_event(result, state, frame)
+                    self._decide(result, state, frame)
 
         jobs = self._complete_events()
         self._close_lost_tracks(frame.mono)
         self._report_rate(frame.mono)
         return jobs
+
+    def _decide(self, result: RuleResult, state: TrackState, frame: Frame) -> None:
+        earlier = self.repeats.repeat_of(state)
+        if earlier is None:
+            self.repeats.keep(state)
+            self._open_event(result, state, frame)
+            return
+        # The rule has marked the track as emitted, so it will not produce a violation again.
+        self.repeats_dropped += 1
+        if self.on_repeat is not None:
+            self.on_repeat(result, frame, self.last_groups[state.track_id], earlier.track_id)
+        log.info("camera %s: %s violation on track %d dropped, repeat of track %d", self.cfg.camera.id,
+                 result.violation_type, result.track_id, earlier.track_id)
 
     def _open_event(self, result: RuleResult, state: TrackState, frame: Frame) -> None:
         buffered = self.ring.get(result.evidence_frame_idx)
@@ -186,6 +205,7 @@ class CameraPipeline:
             self.crops.pop(tid, None)
             self.first_seen.pop(tid, None)
             self.plate_texts.pop(tid, None)
+        self.repeats.prune(self.registry.tracks.values())
 
     def _count(self, state: TrackState) -> None:
         if self.counts is None or state.frames_seen < self.cfg.decision.min_frames:

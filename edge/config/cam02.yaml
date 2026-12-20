@@ -22,12 +22,17 @@ association:
   head_rider_top_ratio: 0.50      # head centre must lie in this top share of the rider box (6.3 rule 2)
 
 decision:
-  window_seconds: 0.45            # seconds; interim value, final choice in F9 (decisions 57, 66)
-  min_positive_ratio: 0.70        # positive frames >= max(min_frames, ceil(ratio * frames in window))
-  min_frames: 5                   # never decide on fewer positive frames than this
+  window_seconds: 0.45            # seconds (decisions 57, 91)
+  min_positive_ratio: 0.50        # positive frames >= max(min_frames, ceil(ratio * frames in window))
+  min_frames: 3                   # never decide on fewer positive frames than this
   head_count_conf: 0.25           # head counting threshold (rider_count, no_helmet_count); default = det_conf
-  no_helmet_mean_conf_min: 0.60   # mean no_helmet confidence over the positive frames
+  no_helmet_mean_conf_min: 0.70   # mean no_helmet confidence over the positive frames
   vehicle_class_ratio: 0.70
+  head_merge_iou: 0.5             # person counts: head boxes overlapping this much are one head (decision 93)
+  repeat_gap_seconds: 1.0         # repeat suppression (decision 92): max gap between the two tracks
+  repeat_distance: 1.0            # max centre distance / mean vehicle box height
+  repeat_size_ratio: 0.7          # min smaller / larger vehicle box height
+  repeat_same_iou: 0.5            # boxes in one frame below this IoU are two vehicles
 
 ocr:
   device: cpu
@@ -48,7 +53,7 @@ ocr:
     sharpen_sigma: 1.0
   best_n_crops: 8
   consensus_conf_min: 0.70
-  char_conf_min: 0.90             # every winning character's OCR confidence (in practice the line confidence) (decision 73)
+  char_conf_min: 0.95             # every winning character's OCR confidence (in practice the line confidence) (decision 94)
   min_agreeing_reads: 2           # reads that give the consensus text on their own (decision 73)
 
 evidence:

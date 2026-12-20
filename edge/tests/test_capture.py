@@ -2,7 +2,7 @@
 import threading
 import time
 
-from app.capture import LatestFrameCapture
+from app.capture import LatestFrameCapture, stream_position
 from app.config import CameraConfig
 
 CFG = CameraConfig(id="CAM-T", source="rtsp://test", backend_url="http://x", api_key="k", target_fps=15,
@@ -49,6 +49,27 @@ def wait_for(cond, timeout=2.0):
             return True
         time.sleep(0.005)
     return False
+
+
+class TimedReader(FakeReader):
+    def get(self, prop):
+        import cv2
+        assert prop == cv2.CAP_PROP_POS_MSEC
+        return 1234.56
+
+
+def test_stream_position_from_the_reader():
+    assert stream_position(TimedReader([])) == 1234.6
+    assert stream_position(FakeReader([])) is None      # readers without get()
+    hold = threading.Event()
+    cap = LatestFrameCapture(CFG, opener=Opener([TimedReader(["a"], hold=hold)]))
+    cap.start()
+    try:
+        assert wait_for(lambda: cap.latest(-1, 0.01) is not None)
+        assert cap.latest(-1, 0.1).stream_ms == 1234.6
+    finally:
+        hold.set()
+        cap.stop(1)
 
 
 def test_frames_are_numbered_across_reconnects_and_latest_wins():

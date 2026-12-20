@@ -46,12 +46,25 @@ def test_three_riders(pipeline):
     assert res[0].details["rider_count"] == 3 and res[0].details["violator_count"] == 2
 
 
-def test_passenger_hiding_driver_rider_count_is_window_max(pipeline):
-    """From behind the passenger can hide the driver's head in some frames (6.6)."""
+def test_rider_count_is_the_window_mode(pipeline):
+    """Decision 93: the most frequent head count in the window, not the maximum (6.6)."""
     both = moto(1, heads=(("helmet", 0.9), ("no_helmet", 0.9)))
     hidden = moto(1, heads=(("no_helmet", 0.9),))
-    res = pipeline.run([hidden, both, hidden, hidden, hidden])
+    res = pipeline.run([hidden, both, hidden])
+    assert res[0].details["rider_count"] == 1 and res[0].details["violator_count"] == 1
+    p2 = type(pipeline)(pipeline.cfg)
+    res = p2.run([both, hidden, both])
     assert res[0].details["rider_count"] == 2 and res[0].details["violator_count"] == 1
+
+
+def test_duplicate_head_boxes_are_one_person(pipeline):
+    """Two boxes on the same head (IoU >= head_merge_iou) count once; the confident label stays."""
+    from app.association import Detection
+    frame = moto(1, heads=(("no_helmet", 0.9),)) + [Detection("helmet", 0.5, (36, 186, 66, 216))]
+    res = pipeline.run([frame] * 3)
+    assert res[0].details["rider_count"] == 1 and res[0].details["violator_count"] == 1
+    # The decision itself still sees the unmerged heads.
+    assert pipeline.registry.get(1).window[-1].rider_count == 2
 
 
 def test_bicycle_without_helmet_no_violation(pipeline):
@@ -75,8 +88,13 @@ def test_unreadable_plate(pipeline):
 
 def test_readable_plate(pipeline):
     pipeline.run([moto(1)] * FRAMES)
-    # Decision 73: two reads agree on the result and every winning character is >= 0.90.
+    # Decisions 73, 94: two reads agree on the result and every winning character is >= 0.95.
+    plate = ocr(pipeline, 1, [("34ABC12", 0.97), ("34ARC12", 0.93), ("34ABC12", 0.98)])
+    assert plate.status == READ and plate.text == "34ABC12"
+    # 0.90-level reads were enough before decision 94, not any more.
     plate = ocr(pipeline, 1, [("34ABC12", 0.95), ("34ARC12", 0.91), ("34ABC12", 0.93)])
+    assert plate.status == UNREADABLE
+    plate = ocr(pipeline, 1, [("34ABC12", 0.97), ("34ARC12", 0.93), ("34ABC12", 0.98)])
     assert plate.status == READ and plate.text == "34ABC12"
     # A single clear read is not enough any more.
     plate = ocr(pipeline, 1, [("34ABC12", 0.99), ("3?A", 0.4)])

@@ -57,16 +57,16 @@ def run(p, seq, start=0):
 
 def test_violation_waits_for_post_event_frames_then_yields_one_job(cfg):
     p = make(cfg)
-    assert run(p, [moto(1)] * 5) == []             # decision on frame 4
+    assert run(p, [moto(1)] * 3) == []             # decision on frame 2
     assert len(p.pending) == 1 and p.events_opened == 1
     post = round(cfg.evidence.post_event_seconds * FPS)   # 30 frames
-    assert run(p, [moto(1)] * (post - 1), start=5) == []
-    jobs = run(p, [moto(1)], start=4 + post)
+    assert run(p, [moto(1)] * (post - 1), start=3) == []
+    jobs = run(p, [moto(1)], start=2 + post)
     assert len(jobs) == 1 and p.pending == []
     job = jobs[0]
     assert job.event.event_id == "00000000-0000-4000-8000-000000000001"
-    assert [f.frame_idx for f in job.clip_frames] == list(range(0, 5 + post))
-    assert job.event.occurred_at == T0 + timedelta(seconds=4 / FPS)
+    assert [f.frame_idx for f in job.clip_frames] == list(range(0, 3 + post))
+    assert job.event.occurred_at == T0 + timedelta(seconds=2 / FPS)
     assert job.plate_seen and 1 <= len(job.crops) <= cfg.ocr.best_n_crops
     assert job.event.annotated.shape == job.event.original.shape
     assert not np.array_equal(job.event.annotated, job.event.original)  # boxes were drawn
@@ -143,9 +143,9 @@ def test_low_fps_warns_that_the_rule_cannot_trigger(cfg, caplog):
     cfg.runtime.fps_log_seconds = 1.0
     p = make(cfg)
     with caplog.at_level(logging.INFO):
-        for i in range(12):                              # 5 FPS for 2.2 s
-            p.process(frame(i, fps=5.0), [])
-    assert "cannot trigger" in caplog.text and "3 frames fit" in caplog.text
+        for i in range(12):                              # 4 FPS for 2.75 s
+            p.process(frame(i, fps=4.0), [])
+    assert "cannot trigger" in caplog.text and "2 frames fit" in caplog.text
     caplog.clear()
     p2 = make(cfg)
     with caplog.at_level(logging.INFO):
