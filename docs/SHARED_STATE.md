@@ -145,7 +145,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| – | boş | – |
+| ML | F9 durak 3: `imgsz` 640 / 960 dedektör koşuları; CPU'da OCR (2 işlem) | 2026-12-20 |
 
 ---
 
