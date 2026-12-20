@@ -22,8 +22,8 @@ from itertools import product
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from eval_system import (bootstrap, box_at, decide, drop_repeats, edge_config, iou, load_config, load_run, prepare,  # noqa: E402
-                         rates, read_json, resolve, score_source, totals)
+from eval_system import (bootstrap, box_at, decide, drop_repeats, edge_config, iou, load_config, load_run, merge_heads, mode,  # noqa: E402
+                         prepare, rates, read_json, resolve, score_source, totals)
 
 __version__ = "1.0.0"
 HEADS = ("helmet", "no_helmet")
@@ -36,25 +36,10 @@ RULES = {  # settings compared in the report
 }
 
 
-def merge_heads(heads: list, same_iou: float, conf=lambda h: h[1], box=lambda h: h[2]) -> list:
-    """Overlapping head boxes are one head: the most confident box (and its label) stays."""
-    out: list = []
-    for h in sorted(heads, key=lambda h: -conf(h)):
-        if all(iou(box(h), box(k)) < same_iou for k in out):
-            out.append(h)
-    return out
-
-
 def with_merged_heads(cache: dict, same_iou: float) -> dict:
     frames = [{**fr, "d": [d for d in fr["d"] if d[0] not in HEADS] + merge_heads([d for d in fr["d"] if d[0] in HEADS], same_iou)}
               for fr in cache["frames"]]
     return {**cache, "frames": frames}
-
-
-def mode(v: list[int]) -> int:
-    """Most frequent value, ties to the larger one (as the edge does for violator_count)."""
-    c = Counter(v)
-    return max(c, key=lambda k: (c[k], k))
 
 
 def where_is(head: tuple, unit: dict, others: list[dict], f: int) -> str:

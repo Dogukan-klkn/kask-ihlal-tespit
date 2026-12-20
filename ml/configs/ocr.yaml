@@ -168,6 +168,7 @@ consensus_sim:
     agree2_char0.90:     {conf_min: 0.70, char_min: 0.90, agree: 2}
     agree2_conf0.90_char0.95: {conf_min: 0.90, char_min: 0.95, agree: 2}
   # F9 A6 grid (fixed before the run): number of agreeing reads x line confidence; chosen on RodoSol val
+  f9_final: {agree2_char0.95: {conf_min: 0.70, char_min: 0.95, agree: 2}}   # decision 94, RodoSol test once
   f9_policies:
     agree1_char0.85: {conf_min: 0.70, char_min: 0.85, agree: 1}
     agree1_char0.90: {conf_min: 0.70, char_min: 0.90, agree: 1}

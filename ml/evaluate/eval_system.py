@@ -43,7 +43,7 @@ for p in ("ml/scripts", "ml/evaluate", "edge"):
 
 from common import fail, load_config, read_json, resolve  # noqa: E402
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 LABEL_RE = re.compile(r"(D|P\d)(NoHelmet|Helmet)")
 
 
@@ -282,6 +282,30 @@ def chain_ids(tracks: dict, gap_seconds: float, distance: float, size_ratio: flo
         else:
             root[tid] = tid
     return root
+
+
+def merge_heads(heads: list, same_iou: float) -> list:
+    """Overlapping head boxes (cls, conf, box) are one head: the most confident box and its label stay."""
+    out: list = []
+    for h in sorted(heads, key=lambda h: -h[1]):
+        if all(iou(h[2], k[2]) < same_iou for k in out):
+            out.append(h)
+    return out
+
+
+def mode(v: list[int]) -> int:
+    """Most frequent value, ties to the larger one."""
+    c = Counter(v)
+    return max(c, key=lambda k: (c[k], k))
+
+
+def final_counts(track: dict, t: float, window_seconds: float, same_iou: float) -> tuple[int, int]:
+    """(rider_count, violator_count) of a violation decided at t (decision 93): head boxes merged per frame, riders =
+    mode over the window, violators = mode over the frames with a no_helmet box; the decision itself is unchanged."""
+    win = [fr for fr in track.values() if 0 <= t - fr["t"] < window_seconds - 1e-9]
+    merged = [merge_heads(fr["heads"], same_iou) for fr in win]
+    violators = max(1, mode([sum(h[0] == "no_helmet" for h in m) for m, fr in zip(merged, win) if fr["no"] > 0]))
+    return max(violators, mode([len(m) for m in merged])), violators
 
 
 def miss_reason(u: dict, tracks: dict, key: str, mc: dict, max_gap: int) -> str:

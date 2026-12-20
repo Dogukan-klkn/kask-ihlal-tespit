@@ -113,7 +113,8 @@ def test_drop_repeats_merges_a_continued_track_only():
 
 
 def test_surplus_heads_are_attributed():
-    from analyze_events import merge_heads, mode, surplus_causes
+    from analyze_events import surplus_causes
+    from eval_system import merge_heads, mode
     own = {"frames": [1], "boxes": [(0, 0, 100, 300)]}
     other = {"frames": [1], "boxes": [(200, 0, 300, 300)]}
     a = ("no_helmet", 0.9, (20, 10, 60, 50))
@@ -135,3 +136,14 @@ def test_repeat_variants_side_by_side_and_chain():
     ev = [{"track": 1, "t": 0.5}, {"track": 3, "t": 3.0}]
     assert len(drop_repeats(ev, three, 1.0, 0.5, 0.6, "apart")) == 2
     assert len(drop_repeats(ev, three, 1.0, 0.5, 0.6, "chain")) == 1
+
+
+def test_final_counts_merge_heads_and_use_the_mode():
+    from eval_system import final_counts
+    a, b = (0, 0, 10, 10), (30, 0, 40, 10)
+    two_boxes = [("no_helmet", 0.9, a), ("helmet", 0.5, (1, 0, 11, 10))]
+    fr = {i: {"t": i / 10, "heads": two_boxes, "no": 0.9} for i in range(4)}
+    fr[1]["heads"] = two_boxes + [("no_helmet", 0.8, b)]      # a neighbour's head in one frame only
+    assert final_counts(fr, 0.3, 0.45, 0.5) == (1, 1)
+    # a no_helmet box hidden under a surer helmet box still leaves at least one violator
+    assert final_counts({0: {"t": 0, "heads": [("helmet", 0.9, a), ("no_helmet", 0.7, a)], "no": 0.7}}, 0, 0.45, 0.5) == (1, 1)

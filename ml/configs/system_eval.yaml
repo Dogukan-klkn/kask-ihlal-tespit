@@ -51,3 +51,17 @@ repeats:
   size_ratio: [0.5, 0.7]          # smaller / larger vehicle box height
 parked: {max_move: 0.25, min_seconds: 3.0}   # centre range / box height over the whole track
 head_same_iou: 0.5                # two head boxes of one vehicle above this overlap = one head
+
+# Final settings (decisions 91-95), fixed before the test splits were run. Used once by final_eval.py.
+final:
+  decision: {window_seconds: 0.45, min_positive_ratio: 0.5, min_frames: 3, no_helmet_mean_conf_min: 0.70}
+  association: {rider_motor_overlap_min: 0.30}
+  repeats: {gap_seconds: 1.0, distance: 1.0, size_ratio: 0.7}
+  head_merge_iou: 0.5
+  runs:                           # every rate uses the same settings; measured live rates are 9.7-13.1 FPS
+    - [helmet_test_same, 10]
+    - [helmet_test_new, 10]
+    - [ridesafe_test, 15]
+    - [ridesafe_test, 12.5]
+    - [ridesafe_test, 10]
+    - [ridesafe_test, 8.3]
