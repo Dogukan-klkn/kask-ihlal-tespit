@@ -259,18 +259,19 @@ Pencere = track'in son window_seconds saniyede görüldüğü kareler (t_şimdi 
 n = penceredeki kare sayısı
 Eğer:
   - pencerede no_helmet_count_t >= 1 olan kare sayısı >= max(min_frames, ⌈min_positive_ratio · n⌉)   VE
-  - bu karelerdeki no_helmet güven ortalaması >= no_helmet_mean_conf_min (0.60)   VE
+  - bu karelerdeki no_helmet güven ortalaması >= no_helmet_mean_conf_min (0.70)   VE
   - aracın sınıf oylaması = motorcycle
 ise → HELMET_VIOLATION (bu track için bir kez)
 ```
 
 - Pencere **saniye** cinsindendir (karar 57): kural kare hızından (`target_fps`, işleme hızı, düşen kareler) bağımsızdır. Pencerenin dolması beklenmez; `min_frames` tek kareden karar verilmesini önler.
-- Ara değerler (v2 ölçümüne kadar) eski W = 7 / K = 5 kuralının 15 FPS'teki karşılığıdır: `window_seconds` 0.45 (7 kare), `min_positive_ratio` 0.70 (⌈0.70 · 7⌉ = 5), `min_frames` 5. Nihai değerler v2 modeliyle val bölmesinde ölçülüp kullanıcı tarafından seçilir.
+- **Nihai değerler (karar 91):** `window_seconds` 0.45, `min_positive_ratio` 0.50, `min_frames` 3, `no_helmet_mean_conf_min` 0.70. 15 FPS'te pencereye 7 kare sığar ve ⌈0.50 · 7⌉ = 4 pozitif kare gerekir; kural ~4,4 FPS'e kadar tetiklenebilir. (Ara değerler 0.70 / 5 / 0.60 idi; ~8,9 FPS'in altında hiç tetiklenmiyordu.)
 - Ortalama, her pozitif karedeki en yüksek `no_helmet` güveni üzerinden alınır.
 
 - Sayım eşiği (`head_count_conf`) ile ortalama eşiği (`no_helmet_mean_conf_min`) **ayrı parametrelerdir**. Sayım da 0.60 ile yapılsaydı ortalama koşulu her zaman sağlanır ve anlamsızlaşırdı.
 
 - **Tek ihlal kuralı:** Her track ID için ihlal **yalnızca bir kez** üretilir.
+- **Tekrar önleme (karar 92):** Takip bir motosiklete kısa bir kopmadan sonra yeni ID verebilir. Yeni ihlalin izi, ihlali kaydedilmiş bir izin devamıysa kayıt açılmaz (olay, klip, OCR yok) ve o iz bir daha ihlal üretmez. Devam sayılması için, sonra başlayan izin ilk kutusu ile önce başlayanın o ana kadarki son kutusu arasında: süre ≤ `repeat_gap_seconds` (1.0), merkez uzaklığı / ortalama kutu yüksekliği ≤ `repeat_distance` (1.0), küçük / büyük kutu yüksekliği ≥ `repeat_size_ratio` (0.7); ayrıca iki iz hiçbir karede IoU < `repeat_same_iou` (0.5) olan ayrı kutular olarak görünmemiş olmalı (görünmüşse yan yana iki araçtır). Yalnızca karar anına kadarki kareler kullanılır.
 - Kare kaçırma (araya araç girmesi, bulanıklık) tolerans dahilindedir.
 - Dokümanlarda ve sunumda "yanlış alarmı sıfıra indirmek" değil, **"yanlış alarmı en aza indirmek"** ifadesi kullanılır ve bu ölçülerek raporlanır (bkz. 15).
 
@@ -278,8 +279,9 @@ ise → HELMET_VIOLATION (bu track için bir kez)
 
 - Yeni sınıf gerekmez; kafa düzeyinde sınıflar bunu doğal olarak destekler.
 - Soru "sürücü kasksız mı?" değil, **"bu motora ait kafalardan herhangi biri kasksız mı, kaç tanesi?"** sorusudur.
-- **Kişi sayısı** = penceredeki `rider_count_t` değerlerinin **maksimumu** (arkadan bakınca yolcu sürücünün kafasını kapatabilir).
-- **Kasksız sayısı** = penceredeki `no_helmet_count_t` değerlerinin **modu**.
+- **Kafa birleştirme (karar 93):** sayımdan önce her karede IoU ≥ `head_merge_iou` (0.5) olan kafa kutuları tek kafa sayılır; güveni yüksek kutu ve etiketi kalır. Birleştirme **yalnızca sayımda** kullanılır; ihlal kararı (pozitif kare, güven ortalaması) birleştirilmemiş kutularla verilir.
+- **Kişi sayısı** = penceredeki birleştirilmiş kafa sayılarının **modu** (karar 93; eşitlikte büyük olan). Eskiden maksimumdu; fazla sayımın çoğu aynı kafanın iki kutusu ve yan motorun kafasıydı.
+- **Kasksız sayısı** = pozitif karelerdeki birleştirilmiş `no_helmet` sayısının **modu**, en az 1. Kişi sayısı kasksız sayısından küçük olamaz.
 - Sürücü görünmese bile, net görünen kasksız bir yolcu ihlal için yeterlidir.
 - **Pozisyon tahmini (opsiyonel):** Kafaların konumuna göre "sürücü / yolcu" etiketi tahmin edilebilir; ihlal kararını etkilemez.
 
@@ -376,8 +378,8 @@ Satır satır okumada (7.3a) bölgeler satırlardan bilinir. Tüm kırpma modund
 3. Her pozisyon için aday karakterlerin güvenleri toplanır; en yüksek toplamlı karakter kazanır.
 4. Sonuç regex ile tekrar doğrulanır.
 5. Uzlaşma güveni = pozisyonlardaki kazanan oy oranlarının ortalaması (oy oranı = kazanan karakterin güven toplamı / o pozisyondaki tüm güvenlerin toplamı).
-6. Uzlaşma güveni yalnızca okumaların birbirine uyumunu ölçer. Bu yüzden ayrıca her pozisyonda kazanan karakterin OCR güveni (onu okuyan karelerdeki güvenlerinin ortalaması) `char_conf_min` (ön değer **0.90**, karar 73; PaddleOCR satır başına güven verdiği için pratikte satır güveni) veya üstü olmalıdır.
-7. Uzlaşma sonucunu **kendi düzeltilmiş okumasıyla aynen veren** okuma sayısı en az `min_agreeing_reads` (ön değer **2**, karar 73) olmalıdır; her kareden tek okuma sayılır. Tek kareden okunan veya farklı okumaların parçalarından oluşan bir plaka böylece `READ` sayılmaz. Eşikler F9'da yeniden seçilir.
+6. Uzlaşma güveni yalnızca okumaların birbirine uyumunu ölçer. Bu yüzden ayrıca her pozisyonda kazanan karakterin OCR güveni (onu okuyan karelerdeki güvenlerinin ortalaması) `char_conf_min` (**0.95**, karar 94; PaddleOCR satır başına güven verdiği için pratikte satır güveni) veya üstü olmalıdır.
+7. Uzlaşma sonucunu **kendi düzeltilmiş okumasıyla aynen veren** okuma sayısı en az `min_agreeing_reads` (**2**, karar 73, 94) olmalıdır; her kareden tek okuma sayılır. Tek kareden okunan veya farklı okumaların parçalarından oluşan bir plaka böylece `READ` sayılmaz. Gerçek Türk motosiklet plakasında ölçüm yapılamadığı için temkinli eşik seçildi (karar 94).
 
 ```
 Kare 1: 34ABC12  (0.91)
@@ -388,7 +390,7 @@ Diğer 6 karakter: oy oranı 1.00
 Sonuç : 34ABC12  (uzlaşma güveni: (6 × 1.00 + 0.74) / 7 ≈ 0.96)
 ```
 
-(Örnekte basitlik için her karakterin güveni okumanın güvenine eşit alınmıştır; gerçekte OCR'ın karakter bazlı güvenleri kullanılır.) Örnek yalnızca uzlaşma güvenini gösterir: karar 73 eşikleriyle bu plaka `READ` olmaz, çünkü örneğin ilk karakterin kazanan güveni (0.91 + 0.62 + 0.88) / 3 ≈ 0.80 < 0.90 (aynı karakteri okuyan zayıf bir kare ortalamayı düşürür).
+(Örnekte basitlik için her karakterin güveni okumanın güvenine eşit alınmıştır; gerçekte OCR'ın karakter bazlı güvenleri kullanılır.) Örnek yalnızca uzlaşma güvenini gösterir: karar 94 eşikleriyle bu plaka `READ` olmaz, çünkü örneğin ilk karakterin kazanan güveni (0.91 + 0.62 + 0.88) / 3 ≈ 0.80 < 0.95 (aynı karakteri okuyan zayıf bir kare ortalamayı düşürür).
 
 | `plate_status` | Anlamı | Davranış |
 |---|---|---|
@@ -1229,12 +1231,17 @@ association:
   head_rider_top_ratio: 0.50   # kafa merkezi rider kutusunun üstten bu oranlık kısmında olmalı (6.3)
 
 decision:
-  window_seconds: 0.45      # pencere süresi (sn); ara değer, v2 ile seçilecek (karar 57)
-  min_positive_ratio: 0.70  # penceredeki pozitif kare oranı alt sınırı
-  min_frames: 5             # pozitif kare sayısı alt sınırı
+  window_seconds: 0.45      # pencere süresi (sn) (karar 57, 91)
+  min_positive_ratio: 0.50  # penceredeki pozitif kare oranı alt sınırı
+  min_frames: 3             # pozitif kare sayısı alt sınırı
   head_count_conf: 0.25           # kafa sayımı eşiği (rider_count, no_helmet_count); varsayılan = det_conf
-  no_helmet_mean_conf_min: 0.60   # pozitif karelerdeki no_helmet güven ortalaması alt sınırı
+  no_helmet_mean_conf_min: 0.70   # pozitif karelerdeki no_helmet güven ortalaması alt sınırı
   vehicle_class_ratio: 0.70
+  head_merge_iou: 0.5             # kişi sayımında bu kadar çakışan kafa kutuları tek kafa (6.6, karar 93)
+  repeat_gap_seconds: 1.0         # tekrar önleme (6.5, karar 92): iki iz arası en fazla süre
+  repeat_distance: 1.0            # merkez uzaklığı / ortalama araç kutusu yüksekliği üst sınırı
+  repeat_size_ratio: 0.7          # küçük / büyük araç kutusu yüksekliği alt sınırı
+  repeat_same_iou: 0.5            # aynı karede bundan az çakışan kutular iki ayrı araç
 
 ocr:
   device: cpu
@@ -1255,8 +1262,8 @@ ocr:
     sharpen_sigma: 1.0
   best_n_crops: 8
   consensus_conf_min: 0.70
-  char_conf_min: 0.90          # READ için kazanan her karakterin OCR güveni alt sınırı (7.6, karar 73; ön değer)
-  min_agreeing_reads: 2        # sonucu aynen veren okuma sayısı alt sınırı (7.6, karar 73; ön değer)
+  char_conf_min: 0.95          # READ için kazanan her karakterin OCR güveni alt sınırı (7.6, karar 94)
+  min_agreeing_reads: 2        # sonucu aynen veren okuma sayısı alt sınırı (7.6, karar 73, 94)
 
 evidence:
   buffer_seconds: 4
@@ -1513,7 +1520,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | Etiket geometrisi farklılıkları | Karışık kutu boyutları | Görsel kontrol + 13.5 dönüşümü |
 | Video karelerinden veri sızıntısı | Gerçekte olduğundan iyi metrikler | Video/klip bazlı bölme |
 | Yolcu ve kasksız örnek azlığı | Düşük recall | Augmentation, örnekleme ağırlığı; raporda kısıt |
-| Arkadan bakışta yolcu sürücüyü kapatır | Kişi sayısı eksik hesaplanabilir | Pencerede maksimum; görünen kasksız kişi yeterli |
+| Arkadan bakışta yolcu sürücüyü kapatır | Kişi sayısı eksik hesaplanabilir | Penceredeki mod (karar 93); görünen kasksız kişi yeterli |
 | Küçük ve iki satırlı plaka | OCR başarısı düşebilir | En iyi kare seçimi, iyileştirme, format kuralları, uzlaşma, `UNREADABLE` durumu |
 | Colab oturum süresi sınırlı / kesilebilir | Eğitim yarıda kalır | Çıktılar Drive'a, `save_period`, `resume=True` |
 | Colab GPU türü garanti değil | Eğitim süresi değişir | `batch=-1`; gerekirse `imgsz=640` veya `yolo26n` |
