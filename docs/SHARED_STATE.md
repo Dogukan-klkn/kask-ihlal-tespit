@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-21 · **Güncelleyen:** ML (F9 nihai rapor, B3 doğrulaması)
+**Son güncelleme:** 2026-12-21 · **Güncelleyen:** ML (F9 onaylandı, ML_SUMMARY)
 
 ---
 
@@ -21,7 +21,7 @@
 | F6 Edge runtime + uçtan uca (+ F6b inceleme akışı) | DEV | ✅ Onaylandı (2026-12-19) | Model gerektirmeyen kısımlar önce; uçtan uca test onaylı model ister |
 | F7 Veri v2 + model v2 | ML + DEV | ✅ | v2 ana model (karar 64–65); `edge/config` v2, `imgsz` 1280 (DEV, 2026-12-17) |
 | F8 Plaka / OCR verisi ve ölçümü | ML | ✅ onaylandı (2026-12-19); hazır OCR modeli, OCR eğitimi donduruldu | [reports/ocr_eval.md](reports/ocr_eval.md), karar 67–76, 82–84 |
-| F9 Sistem değerlendirmesi | ML (ölçüm) + DEV (çalıştırma altyapısı) | 🟡 ölçümler bitti, **nihai rapor yazıldı, kullanıcı onayı bekleniyor**: [reports/f9_final.md](reports/f9_final.md). Karar 85–95; test bölmeleri bir kez çalıştırıldı; B3'te canlı/dosya uyumu %97,6 | Ayrıntı: [reports/f9_system_eval.md](reports/f9_system_eval.md); hız/gecikme: [reports/f9_performance.md](reports/f9_performance.md) |
+| F9 Sistem değerlendirmesi | ML (ölçüm) + DEV (çalıştırma altyapısı) | ✅ **kullanıcı onayladı (2026-12-21)**: [reports/f9_final.md](reports/f9_final.md); ML özeti: [reports/ML_SUMMARY.md](reports/ML_SUMMARY.md). DEV, PLAN F9 temizliğini kullanıcıya listeyle sunabilir. Karar 85–95; test bölmeleri bir kez çalıştırıldı; B3'te canlı/dosya uyumu %97,6 | Ayrıntı: [reports/f9_system_eval.md](reports/f9_system_eval.md); hız/gecikme: [reports/f9_performance.md](reports/f9_performance.md) |
 | F10 Opsiyonel | ikisi | bekliyor | — |
 
 ---
