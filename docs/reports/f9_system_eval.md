@@ -1,6 +1,6 @@
 # F9 — Sistem değerlendirmesi: sonuçlar
 
-Hazırlayan: ML. Plan: [f9_measurement_plan.md](f9_measurement_plan.md). Durum: durak 1 onaylandı; durak 2 ve 3 onaylandı (karar 91–95); **test bölmeleri seçilen ayarla bir kez çalıştırıldı (bölüm 10)**, 2026-12-20. Canlı hat doğrulaması (B3) DEV uygulamasını bekliyor.
+Hazırlayan: ML. Plan: [f9_measurement_plan.md](f9_measurement_plan.md). Durum: durak 1 onaylandı; durak 2 ve 3 onaylandı (karar 91–95); **test bölmeleri seçilen ayarla bir kez çalıştırıldı (bölüm 10)**, 2026-12-20. **Nihai rapor ve B3 doğrulaması: [f9_final.md](f9_final.md)** (2026-12-21).
 Bölüm 2–9'daki sayılar **ayar seçimi bölmesindendir**; test sonuçları yalnızca bölüm 10'dadır.
 
 ## 1. Durak 1 özeti
@@ -334,4 +334,4 @@ DEV, karar 91–95'i henüz uygulamadı. Karşılaştırma aracı (`ml/evaluate/
 
 Uyum = 2 × ortak / (canlı + dosya). Canlı hat, aynı videonun iki döngüsünde bile kendisiyle yalnızca %67–72 uyuşuyor; işlenen kareler her döngüde biraz farklı. Dosya ise canlıyla %85 uyuşuyor. İhlal sayısı farkı %1–6. CAM-01'de yalnızca 10 ihlal var, o satırlardan sonuç çıkarılmaz. Her ihlal aynı 60 saniyenin döngüsünden geldiği için satırlar bağımsız örnek değildir.
 
-**Bu, nihai doğrulama değildir**; yeni ayarla B3 koşusu yapılınca tekrarlanacak.
+Nihai ayarla B3 doğrulaması: [f9_final.md](f9_final.md) bölüm 4 (%97,6 uyum).

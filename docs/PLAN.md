@@ -289,7 +289,7 @@
 
 **F9 bitince toplu temizlik (DEV, kullanıcı kararı 2026-12-19):** geliştirme veritabanındaki deneme ihlalleri ve kanıt dosyaları (`backend/storage/`), `edge/outbox_rejected/` içindeki deneme paketleri, `edge/outbox/` ve `edge/evidence_tmp/` içindeki yarım paketler. **F9 bitmeden silinmez**; temizlikten önce kullanıcıya listesi gösterilir.
 
-**Kabul kriterleri:** 15.2 ve 15.4 tabloları `reports/`'a yazılır; NFR-01 ölçülür.
+**Kabul kriterleri:** 15.2 ve 15.4 tabloları `reports/`'a yazılır; NFR-01 ölçülür. → Nihai rapor: [reports/f9_final.md](reports/f9_final.md) (ML, 2026-12-21; kullanıcı onayı bekleniyor).
 
 **Karşılanan:** FR-39, NFR-01, NFR-02 (ölçüm)
 

@@ -43,7 +43,7 @@ for p in ("ml/scripts", "ml/evaluate", "edge"):
 
 from common import fail, load_config, read_json, resolve  # noqa: E402
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"
 LABEL_RE = re.compile(r"(D|P\d)(NoHelmet|Helmet)")
 
 
@@ -189,8 +189,12 @@ def prepare(cache: dict, ecfg) -> dict:
     return {"groups": groups, "tracks": tracks}
 
 
-def decide(cache: dict, prep: dict, ecfg) -> list[dict]:
-    """Violations from the edge's CameraPipeline and HelmetRule; the prepared association replaces its own call."""
+def decide(cache: dict, prep: dict, ecfg, repeats: bool = False) -> list[dict]:
+    """Violations from the edge's CameraPipeline and HelmetRule; the prepared association replaces its own call.
+
+    Since edge c662733 the pipeline drops repeats itself (decision 92). repeats=False switches that off, so the
+    rule-only measurements of stops 1-3 stay reproducible; repeats=True is the live behaviour. Never combine
+    repeats=True with drop_repeats: that would apply the rule twice."""
     import logging
 
     import app.pipeline as pl
@@ -200,6 +204,8 @@ def decide(cache: dict, prep: dict, ecfg) -> list[dict]:
     logging.getLogger("app").setLevel(logging.ERROR)
     blank = np.zeros((cache["size"][1], cache["size"][0], 3), np.uint8)
     pipe = pl.CameraPipeline(ecfg, [HelmetRule(ecfg.decision)])
+    if not repeats:
+        pipe.repeats.repeat_of = lambda state: None
     t0, jobs = datetime(2026, 1, 1, tzinfo=timezone.utc), []
     original, it = pl.associate, iter(prep["groups"])
     pl.associate = lambda dets, cfg: next(it)
@@ -219,7 +225,7 @@ def decide(cache: dict, prep: dict, ecfg) -> list[dict]:
 
 def drop_repeats(events: list[dict], tracks: dict, gap_seconds: float, distance: float, size_ratio: float,
                  method: str = "apart") -> list[dict]:
-    """One violation per motorcycle across track id changes (measured in F9, not in the edge yet).
+    """One violation per motorcycle across track id changes (F9 measurement; the edge has its own copy since c662733).
 
     near    a violation is dropped when an earlier kept one belongs to a track that this track seems to continue
             (see continues)

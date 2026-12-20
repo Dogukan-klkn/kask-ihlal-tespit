@@ -166,3 +166,25 @@ def test_video_position_is_found_from_detection_counts():
     counts = [video[int(t * 10 + 23.5 + 1e-9) % 50] for t in times]
     offset, diff = find_offset(times, counts, video, 10.0)
     assert diff == 0 and abs(offset - 2.35) < 0.06
+
+
+def test_offline_decide_switches_the_edge_repeat_rule_on_and_off():
+    # one motorcycle whose track id changes after a short loss: two violations without the rule, one with it
+    pytest.importorskip("pydantic")
+    from types import SimpleNamespace
+    from eval_system import decide, edge_config, load_config, prepare
+    cfg = load_config("ml/configs/system_eval.yaml")
+    ecfg = edge_config(cfg, 10, {"window_seconds": 0.45, "min_positive_ratio": 0.5, "min_frames": 3, "no_helmet_mean_conf_min": 0.7})
+    frames = []
+    for k in range(30):
+        tid = 1 if k < 12 else 2
+        if k in (12, 13):
+            continue
+        x = 100 + 5 * k
+        frames.append({"f": k, "t": k / 10, "d": [["motorcycle", 0.9, [x, 300, x + 120, 420], tid],
+                                                   ["rider", 0.9, [x + 10, 200, x + 110, 400], None],
+                                                   ["no_helmet", 0.9, [x + 40, 200, x + 80, 240], None]]})
+    cache = {"size": [1280, 720], "frames": frames}
+    prep = prepare(cache, ecfg)
+    assert len(decide(cache, prep, ecfg)) == 2
+    assert len(decide(cache, prep, ecfg, repeats=True)) == 1

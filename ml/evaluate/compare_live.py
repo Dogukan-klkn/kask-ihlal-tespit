@@ -3,11 +3,15 @@
 Live side: the edge's measurement log (edge/app/measure.py) of a camera fed with a looped video.
 File side: the detector runs once on that video; the frames the live system processed are picked by their
 capture times, looped the same way, and go through tracking, association and the rule with the configuration
-stored in the log. So rate and frame drops are the live ones; stream compression and timing jitter are not.
+stored in the log; the repeat rule runs inside the edge's pipeline when that configuration has it (decision 92),
+and only there. So rate and frame drops are the live ones; stream compression and timing jitter are not.
+When the log has the stream time of each frame (stream_ms, edge c662733), the video frame comes from it and only
+a whole-frame offset is searched; older logs map capture times to the video.
 
 The position of the video at the start of the log is not recorded. It is found from the
 number of detections per frame, which the log has: every offset within one loop is tried in steps of an eighth of a
-frame and the one with the smallest mean difference is kept. Events play no part in it. Two events agree when they are at most
+frame (a whole frame with stream_ms) and the one with the smallest mean difference is kept. With --pub-start the
+start of the publisher gives a second estimate, printed for comparison. Events play no part in it. Two events agree when they are at most
 --tolerance seconds apart and their vehicle boxes overlap (IoU >= match.iou_min); each is used once.
 As a reference the live run is also compared with itself shifted by one loop: two passes of the same video already
 differ, and the file cannot be expected to agree better than that.
@@ -26,9 +30,9 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from eval_system import decide, drop_repeats, edge_config, iou, load_config, prepare, resolve  # noqa: E402
+from eval_system import decide, edge_config, iou, load_config, prepare, resolve  # noqa: E402
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 # ---------- pure helpers (unit tested) ----------
@@ -65,8 +69,8 @@ def find_offset(times: list[float], counts: list[int], video_counts: list[int], 
 
 # ---------- data ----------
 
-def read_log(path: Path, warmup: float) -> tuple[dict, list[float], list[int], list[dict]]:
-    run, frames, counts, events = None, [], [], []
+def read_log(path: Path, warmup: float) -> tuple[dict, list[float], list[int], list[dict], list, int]:
+    run, frames, counts, events, stream, repeats = None, [], [], [], [], 0
     for line in path.open(encoding="utf-8"):
         r = json.loads(line)
         if r["type"] == "run":
@@ -74,10 +78,14 @@ def read_log(path: Path, warmup: float) -> tuple[dict, list[float], list[int], l
         elif r["type"] == "frame":
             frames.append(r["captured_wall"])
             counts.append(r["detections"])
+            stream.append(r.get("stream_ms"))
+        elif r["type"] == "repeat":
+            repeats += 1
         elif r["type"] == "event":
             events.append({"t": r["captured_wall"], "box": r["vehicle_box"], "riders": r["rider_count"], "violators": r["violator_count"]})
     t0 = frames[0]
-    return run, [f - t0 for f in frames], counts, [{**e, "t": e["t"] - t0} for e in events if e["t"] - t0 >= warmup]
+    run = {**run, "t0": t0}
+    return run, [f - t0 for f in frames], counts, [{**e, "t": e["t"] - t0} for e in events if e["t"] - t0 >= warmup], stream, repeats
 
 
 def video_detections(cfg: dict, video: Path) -> dict:
@@ -104,15 +112,12 @@ def video_detections(cfg: dict, video: Path) -> dict:
         return json.load(g)
 
 
-def file_events(cfg: dict, raw: dict, times: list[float], offset: float, ecfg, repeats: dict | None) -> list[dict]:
+def file_events(raw: dict, times: list[float], index: list[int], ecfg, repeats: bool) -> list[dict]:
     from tracking import track_frames
-    dur, n = len(raw["frames"]) / raw["fps"], len(raw["frames"])
-    frames = [{"f": k, "t": t, "d": raw["frames"][source_index(t, offset, dur, n)]} for k, t in enumerate(times)]
+    frames = [{"f": k, "t": t, "d": raw["frames"][i]} for k, (t, i) in enumerate(zip(times, index))]
     cache = {"size": raw["size"], "frames": track_frames(frames, raw["size"], raw["names"], "vehicles")}
     prep = prepare(cache, ecfg)
-    ev = decide(cache, prep, ecfg)
-    if repeats:
-        ev = drop_repeats(ev, prep["tracks"], repeats["gap_seconds"], repeats["distance"], repeats["size_ratio"])
+    ev = decide(cache, prep, ecfg, repeats=repeats)
     return [{"t": e["t"], "box": prep["tracks"][e["track"]][e["f"]]["box"]} for e in ev]
 
 
@@ -123,26 +128,41 @@ def main() -> None:
     ap.add_argument("--video", required=True)
     ap.add_argument("--tolerance", type=float, default=0.5)
     ap.add_argument("--warmup", type=float, default=30.0)
-    ap.add_argument("--repeats", action="store_true", help="the live run had the repeat rule (decision 92)")
+    ap.add_argument("--pub-start", help="file with the publisher start (epoch seconds), for a second offset estimate")
+    ap.add_argument("--keyframe", type=float, default=1.0, help="keyframe interval of the stream in seconds")
     args = ap.parse_args()
     cfg = load_config(args.config)
-    run, times, counts, live = read_log(resolve(args.log), args.warmup)
+    run, times, counts, live, stream, dropped = read_log(resolve(args.log), args.warmup)
     raw = video_detections(cfg, resolve(args.video))
     dur = len(raw["frames"]) / raw["fps"]
     lc, m = run["config"], float(cfg["match"]["iou_min"])
-    ecfg = edge_config(cfg, lc["camera"]["target_fps"], {k: v for k, v in lc["decision"].items() if not k.startswith(("repeat", "head_merge"))},
-                       lc["association"])
-    rep = cfg["final"]["repeats"] if args.repeats else None
+    keys = set(type(edge_config(cfg, 15).decision).model_fields)
+    rep = "repeat_gap_seconds" in lc["decision"]
+    ecfg = edge_config(cfg, lc["camera"]["target_fps"], {k: v for k, v in lc["decision"].items() if k in keys}, lc["association"])
+    n, fps = len(raw["frames"]), raw["fps"]
+    vcounts = [len(x) for x in raw["frames"]]
 
     k0 = next(i for i, t in enumerate(times) if t >= args.warmup)
-    offset, count_diff = find_offset(times[k0:], counts[k0:], [len(x) for x in raw["frames"]], raw["fps"])
-    file = [e for e in file_events(cfg, raw, times, offset, ecfg, rep) if e["t"] >= args.warmup]
+    by_stream = all(s is not None for s in stream)
+    if by_stream:  # a whole-frame offset on the stream time
+        pos = [s / 1000 for s in stream]
+        offset, count_diff = find_offset(pos[k0:], counts[k0:], vcounts, fps, parts=1)
+        index = [int(round((p + offset) * fps)) % n for p in pos]
+    else:
+        offset, count_diff = find_offset(times[k0:], counts[k0:], vcounts, fps)
+        index = [source_index(t, offset, dur, n) for t in times]
+    expected = None
+    if args.pub_start and by_stream:
+        joined = run["t0"] - float(resolve(args.pub_start).read_text().strip())
+        expected = round((round(joined / args.keyframe) * args.keyframe) % dur, 2)
+    file = [e for e in file_events(raw, times, index, ecfg, rep) if e["t"] >= args.warmup]
     both = pair_events(live, file, args.tolerance, m)
     span = times[-1]
     a = [e for e in live if e["t"] < span - dur]
     b = [e for e in live if e["t"] >= args.warmup + dur]
     self_pairs = pair_events(b, a, args.tolerance, m, shift=dur)
-    res = {"script_version": __version__, "log": args.log, "video": args.video, "offset": round(offset, 2), "count_diff": round(count_diff, 3),
+    res = {"script_version": __version__, "log": args.log, "video": args.video, "repeat_rule": rep, "live_repeats_dropped": dropped, "by_stream_time": by_stream, "offset": round(offset % dur, 2),
+           "offset_from_publisher": expected, "count_diff": round(count_diff, 3),
            "live": len(live), "file": len(file), "both": both, "live_found_in_file": round(both / max(1, len(live)), 4), "file_found_live": round(both / max(1, len(file)), 4),
            "live_vs_previous_loop": round(2 * self_pairs / max(1, len(a) + len(b)), 4), "agreement": round(2 * both / max(1, len(live) + len(file)), 4)}
     print(json.dumps(res, indent=1))
