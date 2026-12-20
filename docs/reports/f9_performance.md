@@ -72,3 +72,30 @@ Bedeli: kamera başına ~0,9 GB ayrılmış bellek kullanan bir süreç daha.
 - Her koşu bir kez yapıldı; koşular arası değişkenlik ölçülmedi.
 - Karar kuralı ara değerlerle çalıştı. Kural değişirse ihlal sayısı ve kuyruk değişir, FPS'in az etkilenmesi beklenir (ölçülmedi).
 - Ham kayıtlar (git dışı): `edge/measure/b1_*`, `edge/measure/b2_*` (kare, ihlal ve bildirim zamanları).
+
+## B3 — nihai kuralla iki kamera (2026-12-20)
+
+**Commit:** `c662733` (karar 91–95: kural 0,45 / 0,50 / 3 / 0,70, tekrar önleme, kişi sayısı modu, `char_conf_min` 0,95). Videolar ve ayarlar B2 "2 kamera" koşusuyla aynı. Ham kayıt: `edge/measure/b3_2cam/`; `pub1.start` / `pub2.start` yayın başlangıcı (epoch), kayıtlardaki `stream_ms` okuyucunun bağlandığı andan itibaren yayın zamanı. VS Code kapanınca ilk deneme 3. dakikada kesildi (`b3_aborted`, kullanılmaz); koşu baştan yapıldı.
+
+**Koşul farkı:** Chrome ve Docker Desktop açıktı. CPU medyanı B2'deki %80 yerine %97'ydi. Windows takas dosyası büyüdüğü için boş disk 21 GB'tan 6,5 GB'a indi. OCR kırpma başına CAM-01'de 307 ms yerine 464 ms sürdü. Bu yüzden paketleme süreleri B2'den biraz kötüdür; bu fark kural değişikliğinden gelmiyor.
+
+| | B2 CAM-01 | **B3 CAM-01** | B2 CAM-02 | **B3 CAM-02** |
+|---|---|---|---|---|
+| FPS ortalama / en düşük %5 | 12,8 / 12,0 | **12,7 / 11,8** | 9,8 / 9,4 | **10,0 / 9,8** |
+| 0,45 sn'de < 3 kare olan anlar | — | **%0** | — | **%0** |
+| İhlal (kabul / bildirim) | 11 (11 / 11) | **11 (11 / 11)** | 269 (269 / 269) | **220 (220 / 220)** |
+| Tekrar önlemeyle düşen | — | **0** | — | **0** |
+| OCR + paket, ihlal başına sn (medyan) | 5,8 | 7,2 | 3,3 | 3,9 |
+| **Karar → bildirim, sn (medyan / %95)** | 9,1 / 11,7 | **11,0 / 15,3** | 259 / 323 | **279 / 299** |
+
+CAM-02'de 10. dakikada bekleyen ihlal sayısı:
+
+| | Gelen | Paketlenen | Bekleyen |
+|---|---|---|---|
+| B2 | 252 | 138 | 114 |
+| B3 | 207 | 112 | 95 |
+
+- **Kural:** 10 FPS kaynakta bile pencereye her an en az 3 kare sığdı; ara kuraldaki tetiklenemeyen anlar (%10) kalmadı.
+- **Tekrar önleme:** bu koşuda hiç ihlal düşürmedi. Takip 10 FPS'te kimlikleri korudu. Kesilen denemede, başlangıçtaki düşük FPS sırasında 2 tekrar düşürülmüştü.
+- **Kuyruk:** HELMET videosu dakikada ~21 ihlal üretti (B2: ~26). Fark kuraldan geliyor, tekrar önlemeden değil. Paketleme dakikada ~11 ihlal yetiştirdi, kuyruk yine birikti. Bekleyen sayısı %17 azaldı, ama makine daha yüklü olduğu için gecikme kısalmadı.
+- **Kişi sayısı:** CAM-01'de 11 ihlalin hepsi 2 kişi / 1 kasksız. CAM-02'de 1–4 kişi, 1–4 kasksız.
