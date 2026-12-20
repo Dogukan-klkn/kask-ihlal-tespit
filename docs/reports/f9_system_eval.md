@@ -317,5 +317,21 @@ Tablolardaki ana sayılar etiketlerin ham halidir, düzeltilmedi.
 
 ### 10.4 Sonuç
 
-- **Sistem tek başına ceza kesemez.** Testte üretilen her 100 ihlalin kalabalık sahnede ~43'ü, diğer iki sette ~15–16'sı yanlış etiketli motosiklete ait. Görevli onayı (karar 74) zorunlu bir güvenlik adımıdır.
+- **Sistem tek başına ceza kesemez.** Testte üretilen her 100 ihlalin kalabalık sahnede ~43'ü, diğer iki sette ~15–16'sı etikete göre ihlalsiz ya da etiketsiz bir motosiklete ait (bir kısmı etiket eksiği, 10.3). Görevli onayı (karar 74) zorunlu bir güvenlik adımıdır.
 - **İhlallerin önemli bir kısmı kaçıyor:** kalabalık sahnede ve RideSafe'te üçte ikisi. Sistem tam sayım değil, destek aracıdır.
+
+### 10.5 Canlı hat ile dosya tutarlılığı (B3): ön ölçüm, eski ayar
+
+DEV, karar 91–95'i henüz uygulamadı. Karşılaştırma aracı (`ml/evaluate/compare_live.py`) bu yüzden DEV'in B2 loglarında, **o koşuların kendi ayarıyla** (0,45 / 0,7 / 5 / 0,60, tekrar önleme yok) denendi. Aynı video dosyadan, canlı hattın işlediği karelerin zamanlarıyla geçirildi. Videonun döngüdeki konumu, kare başına tespit sayısından bulundu (ihlaller kullanılmadı). İki ihlal, araları ≤ 0,5 sn ve araç kutuları IoU ≥ 0,5 ise aynı sayıldı; ilk 30 sn atıldı.
+
+| Koşu | Canlı ihlal | Dosya ihlali | Ortak | Uyum | Canlının bir önceki döngüyle uyumu |
+|---|---|---|---|---|---|
+| 1 kamera, CAM-01 | 10 | 10 | 10 | %100 | %100 |
+| 2 kamera, CAM-01 | 10 | 10 | 9 | %90 | %56 |
+| 2 kamera, CAM-02 | 257 | 273 | 226 | %85 | %70 |
+| 2 kamera yoğun, CAM-01 | 250 | 253 | 214 | %85 | %72 |
+| 2 kamera yoğun, CAM-02 | 243 | 253 | 210 | %85 | %67 |
+
+Uyum = 2 × ortak / (canlı + dosya). Canlı hat, aynı videonun iki döngüsünde bile kendisiyle yalnızca %67–72 uyuşuyor; işlenen kareler her döngüde biraz farklı. Dosya ise canlıyla %85 uyuşuyor. İhlal sayısı farkı %1–6. CAM-01'de yalnızca 10 ihlal var, o satırlardan sonuç çıkarılmaz. Her ihlal aynı 60 saniyenin döngüsünden geldiği için satırlar bağımsız örnek değildir.
+
+**Bu, nihai doğrulama değildir**; yeni ayarla B3 koşusu yapılınca tekrarlanacak.

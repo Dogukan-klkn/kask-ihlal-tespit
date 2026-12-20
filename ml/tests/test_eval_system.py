@@ -147,3 +147,22 @@ def test_final_counts_merge_heads_and_use_the_mode():
     assert final_counts(fr, 0.3, 0.45, 0.5) == (1, 1)
     # a no_helmet box hidden under a surer helmet box still leaves at least one violator
     assert final_counts({0: {"t": 0, "heads": [("helmet", 0.9, a), ("no_helmet", 0.7, a)], "no": 0.7}}, 0, 0.45, 0.5) == (1, 1)
+
+
+def test_live_events_are_paired_one_to_one():
+    from compare_live import pair_events, source_index
+    box, far = (0, 0, 10, 10), (100, 0, 110, 10)
+    a = [{"t": 1.0, "box": box}, {"t": 1.2, "box": box}, {"t": 5.0, "box": far}]
+    b = [{"t": 1.1, "box": box}, {"t": 5.1, "box": box}]
+    assert pair_events(a, b, 0.5, 0.5) == 1
+    assert pair_events(a, [{"t": 4.0, "box": far}], 0.5, 0.5, shift=1.0) == 1
+    assert source_index(61.0, 0.0, 60.0, 600) == 10 and source_index(59.99, 0.0, 60.0, 600) == 599
+
+
+def test_video_position_is_found_from_detection_counts():
+    from compare_live import find_offset
+    video = [(7 * k * k) % 13 for k in range(50)]
+    times = [k * 0.1 for k in range(120)]
+    counts = [video[int(t * 10 + 23.5 + 1e-9) % 50] for t in times]
+    offset, diff = find_offset(times, counts, video, 10.0)
+    assert diff == 0 and abs(offset - 2.35) < 0.06
