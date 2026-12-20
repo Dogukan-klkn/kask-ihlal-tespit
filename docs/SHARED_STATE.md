@@ -21,7 +21,7 @@
 | F6 Edge runtime + uçtan uca (+ F6b inceleme akışı) | DEV | ✅ Onaylandı (2026-12-19) | Model gerektirmeyen kısımlar önce; uçtan uca test onaylı model ister |
 | F7 Veri v2 + model v2 | ML + DEV | ✅ | v2 ana model (karar 64–65); `edge/config` v2, `imgsz` 1280 (DEV, 2026-12-17) |
 | F8 Plaka / OCR verisi ve ölçümü | ML | ✅ onaylandı (2026-12-19); hazır OCR modeli, OCR eğitimi donduruldu | [reports/ocr_eval.md](reports/ocr_eval.md), karar 67–76, 82–84 |
-| F9 Sistem değerlendirmesi | ML (ölçüm) + DEV (çalıştırma altyapısı) | 🔄 plan onaylandı (karar 85–87); durak 1 onaylandı (karar 88, 89); durak 2 ve 3 onaylandı (karar 91–95); ML test bölmelerini çalıştırıyor, DEV uygulaması ve canlı doğrulama (B3) bekleniyor ([reports/f9_system_eval.md](reports/f9_system_eval.md)) | [reports/f9_measurement_plan.md](reports/f9_measurement_plan.md); FPS, gecikme ve nihai `decision.*` seçimi F6'yı bekliyor |
+| F9 Sistem değerlendirmesi | ML (ölçüm) + DEV (çalıştırma altyapısı) | 🔄 plan onaylandı (karar 85–87); durak 1 onaylandı (karar 88, 89); durak 2 ve 3 onaylandı (karar 91–95); test bölmeleri bir kez çalıştırıldı (rapor bölüm 10); **DEV uygulaması ve canlı doğrulama (B3) bekleniyor**, ardından nihai rapor ([reports/f9_system_eval.md](reports/f9_system_eval.md)) | [reports/f9_measurement_plan.md](reports/f9_measurement_plan.md); FPS, gecikme ve nihai `decision.*` seçimi F6'yı bekliyor |
 | F10 Opsiyonel | ikisi | bekliyor | — |
 
 ---
@@ -145,7 +145,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| ML | F9 test bölmeleri (dedektör) | 2026-12-20 |
+| – | boş | – |
 
 ---
 

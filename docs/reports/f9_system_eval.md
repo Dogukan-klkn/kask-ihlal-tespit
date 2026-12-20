@@ -1,7 +1,7 @@
 # F9 — Sistem değerlendirmesi: sonuçlar
 
-Hazırlayan: ML. Plan: [f9_measurement_plan.md](f9_measurement_plan.md). Durum: durak 1 onaylandı; **durak 2** (A3–A5, bölüm 8) ve **durak 3** (A6–A8, bölüm 9) karar bekliyor, 2026-12-20.
-Bütün sayılar **ayar seçimi bölmesindendir**; test bölmeleri çalıştırılmadı.
+Hazırlayan: ML. Plan: [f9_measurement_plan.md](f9_measurement_plan.md). Durum: durak 1 onaylandı; durak 2 ve 3 onaylandı (karar 91–95); **test bölmeleri seçilen ayarla bir kez çalıştırıldı (bölüm 10)**, 2026-12-20. Canlı hat doğrulaması (B3) DEV uygulamasını bekliyor.
+Bölüm 2–9'daki sayılar **ayar seçimi bölmesindendir**; test sonuçları yalnızca bölüm 10'dadır.
 
 ## 1. Durak 1 özeti
 
@@ -184,12 +184,12 @@ Sayım yöntemleri, toplam kişi sayısının doğruluğu (kural A):
 - **`rider_motor_overlap_min`:** 0,05 / 0,15 / 0,30 için gerçek dedektör çıktısıyla kafa → motosiklet doğruluğu %96,9 / %96,8 / %96,8 (8.719 kafa). Recall farkı en çok 0,6 puan, yanlış alarm farkı en çok 1 puan ve yönü tutarsız. **0,30 kalabilir.** Doğruluk, hem kafanın hem motosikletin tespit edildiği durumlar içindir.
 - **Duran motosikletler:** 77 HELMET klibinde en az 3 sn izlenip neredeyse hiç hareket etmeyen 12 iz var. Ara ayarla 2'si yanlış ihlal üretti, kural A ile hiçbiri. İkisi de etiketli, sürücülü motosikletlerdi; sürücüsüz park halinde ihlal görülmedi. Örnek çok küçük: sorun olmadığını kanıtlamaz, ek kural için de gerekçe vermez.
 
-### 8.6 Karar bekleyen
+### 8.6 Kararlar (kullanıcı, 2026-12-20)
 
-1. **Yeni ara kural:** A (0,45 / 0,5 / 3 / 0,70). Nihai seçim yine gerçek FPS ölçümünden sonra (karar 58).
-2. **Tekrar önleme:** 8.3'teki kural, değerler konfigürasyonda.
-3. **Kişi sayısı:** mod + üst üste kafa kutularının birleştirilmesi, yalnızca sayımda. PROJE 6.6'daki "en büyük" tanımını değiştirir.
-4. **`rider_motor_overlap_min`:** 0,30 kalır.
+- **Nihai kural:** A, 0,45 / 0,5 / 3 / 0,70 (karar 91).
+- **Tekrar önleme:** 8.3'teki kural, 1 sn / 1,0 / 0,7 (karar 92).
+- **Kişi sayısı:** mod + kafa kutusu birleştirme, yalnızca sayımda (karar 93).
+- **`rider_motor_overlap_min`:** 0,30 kalır (karar 95).
 
 ### 8.7 Ek: kurallar gerçek FPS'te (DEV'in B1 kayıtları, 2026-12-20)
 
@@ -263,7 +263,59 @@ Gerçek kareler edge'in `CameraPipeline`, kırpma seçimi ve PaddleOCR okuyucusu
 - Dedektör süresi boş makinede, tek model, batch 1 ile ölçüldü (iki tur). B1'e göre darboğaz GPU değil CPU ve RAM; küçük boyut FPS'i az artırır. Uçtan uca FPS bu boyutlarda ölçülmedi.
 - Model 1280 ile eğitildi; karşılaştırma küçük boyutlar için yeniden eğitilmiş bir modeli temsil etmez.
 
-### 9.5 Karar bekleyen
+### 9.5 Kararlar (kullanıcı, 2026-12-20)
 
-1. **READ kuralı:** 2 okuma + 0,90 (şimdiki) mi, 2 okuma + **0,95** mi? Karar 66'nın önceliğine göre öneri 0,95: yanlış plaka ~4 kat azalıyor, ama ihlallerin belirgin biçimde daha fazlasında plakayı görevli girer. Her iki durumda da görevli onayı zorunlu (karar 74).
-2. **`imgsz`:** 1280 kalır.
+- **READ kuralı:** 2 aynı okuma + satır güveni ≥ **0,95** (karar 94). **Gerekçe:** gerçek Türk motosiklet plakasında ölçüm yapılamadığı için temkinli eşik seçildi. Eldeki kanıt Brezilya ve sentetik plakalardan geliyor; gerçek Türk plakasında hata oranının aynı kalacağını gösteren veri yok. Yanlış plaka masum birine ceza yazılmasına yol açabildiğinden, belirsizlik görevliye bırakılıyor. Bedeli: görevli daha çok plakayı kendisi girer.
+- **`imgsz`:** 1280 kalır (karar 95).
+
+## 10. Test sonuçları
+
+Ayarlar karar 91–95, `ml/configs/system_eval.yaml` → `final`. Ayarlar test çalışmadan önce commit edildi (`05fcb34`); test bir kez çalıştırıldı ve sonuçlara göre hiçbir ayar değiştirilmedi. Bütün kare hızlarında ayar aynı.
+
+### 10.1 Yan yana
+
+| | HELMET, aynı bölge (Mandalay) | HELMET, **yeni bölge** (Naypyitaw) | RideSafe test |
+|---|---|---|---|
+| Kaynak, kare hızı | 30 klip, 10 FPS | 33 klip, 10 FPS | 16 video, 12,5 FPS |
+| **Recall** | 51/165 = %30,9 [22,4–41,5] | 41/45 = %91,1 [83,3–97,8] | 84/254 = %33,1 [17,6–44,6] |
+| **Yanlış alarm** | 34/523 = %6,5 [4,2–9,2] | 6/66 = %9,1 [2,6–16,1] | 10/246 = %4,1 [0–8,7] |
+| **Precision** | %57,3 [43,4–70,9] | %83,7 [72,5–93,5] | %84,9 [78,4–97,4] |
+| Precision, etiketsiz nesneler hariç | %60,0 | %87,2 | %89,4 |
+| Tekrarlı ihlal | 1 | 8 | 14 |
+| Yakın motosikletlerde recall | %33,6 | %95,3 | %51,3 |
+| Kişi sayısı doğru | 36/51 = %70,6 [55,3–86,4] | 30/41 = %73,2 [56,2–88,1] | ölçülmedi |
+| Kasksız sayısı doğru | 33/51 = %64,7 [51,6–79,0] | 30/41 = %73,2 [59,5–87,1] | ölçülmedi |
+
+RideSafe, diğer kare hızları (edge'in ölçülen hızı 9,7–13,1 FPS):
+
+| FPS | Recall | Yanlış alarm | Precision | Tekrar |
+|---|---|---|---|---|
+| 15 | 86/254 = %33,9 [19,7–45,9] | 9/246 = %3,7 [0–8,3] | %86,0 | 14 |
+| 12,5 | 84/254 = %33,1 [17,6–44,6] | 10/246 = %4,1 [0–8,7] | %84,9 | 14 |
+| 10 | 64/254 = %25,2 [14,0–35,5] | 5/246 = %2,0 [0–4,3] | %83,1 | 12 |
+| 8,3 | 58/254 = %22,8 [13,5–34,6] | 5/246 = %2,0 [0–4,3] | %86,6 | 11 |
+
+RideSafe 12,5 FPS, kamera açısına göre (video düzeyinde etiket): arkadan (10 video) recall 81/205 = %39,5, yanlış alarm 9/197 = %4,6; karışık (5 video) 3/44 ve 1/47; önden (1 video) 0/5 ve 0/2.
+
+**READ kuralı, RodoSol test** (1.880 iz, 479 plaka): doğru %43,6 [39,8–47,2], **yanlış %0,16** (3 iz) [0–0,37], görevliye düşen %56,3. Plaka ≥ 90 px iken doğru %51,5, yanlış 1/833.
+
+### 10.2 Nasıl okunmalı?
+
+- **Yanlış alarm testte ayar bölmesinden yüksek çıktı:** HELMET aynı bölgede %4,0 → %6,5, RideSafe 15 FPS'te %1,0 → %3,7. Aralıklar örtüşüyor, ama **geçerli sayı test sayısıdır**.
+- **RideSafe recall'u 10 FPS'te testte daha düşük:** %35,9 → %25,2. Kural 8,3 FPS'te de ihlal üretiyor (karar 87'nin şartı), ama düşük hız recall'u azaltıyor.
+- **Yeni bölge sonucu "sistem yeni yerde daha iyi" demek değil.** Küçük bir küme (45 ihlalli, 66 ihlalsiz) ve sahne daha kolay: klip başına ~3 motosiklet var, aynı bölgede ~23. Recall'daki fark büyük ölçüde kalabalık ve takip kopmasından geliyor: aynı bölgede kaçan ve yeterince görünen 109 ihlalin 45'inde araç çok az karede takip edildi, 38'inde takip kimliği değişti. Yanlış alarm iki bölgede benzer (6,5 ve 9,1; aralıklar örtüşüyor).
+- **RideSafe'in yanlış alarmı tek videoda yoğunlaşıyor:** 12,5 FPS'teki 15 yanlış ihlalin (etiketsizler dahil) 10'u `20220824153152_0060`'tan. Aralığın genişliği bundan.
+
+### 10.3 Yanlış alarmlar ne? (gözle, sonradan; ayara etkisi yok)
+
+HELMET'in iki test bölmesindeki 46 yanlış ihlalin hepsine bakıldı:
+- **Etiketsiz nesnedeki 6 ihlalin 6'sında da kasksız biri açıkça görünüyor**: etiket eksiği, gerçek ihlal.
+- En az bir "kasklı" etiketli motosiklette yolcu açıkça kasksız (etiket hatası).
+- Kalanlarda en sık görülen: yandan veya arkadan görünen **kaskın `no_helmet` sanılması** (özellikle sarı, beyaz ve koyu renkli yarım kasklar), sonra yandaki motosikletin kafası. Görünenlerin bir kısmı kırpmadan kesin ayrılamadığı için sayı verilmiyor.
+
+Tablolardaki ana sayılar etiketlerin ham halidir, düzeltilmedi.
+
+### 10.4 Sonuç
+
+- **Sistem tek başına ceza kesemez.** Testte üretilen her 100 ihlalin kalabalık sahnede ~43'ü, diğer iki sette ~15–16'sı yanlış etiketli motosiklete ait. Görevli onayı (karar 74) zorunlu bir güvenlik adımıdır.
+- **İhlallerin önemli bir kısmı kaçıyor:** kalabalık sahnede ve RideSafe'te üçte ikisi. Sistem tam sayım değil, destek aracıdır.
