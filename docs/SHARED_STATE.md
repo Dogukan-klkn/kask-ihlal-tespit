@@ -145,7 +145,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| – | boş | – |
+| DEV | F9 B3: iki kamera 10 dk (karar 91–95 ile). **Lütfen bu sırada CPU/GPU/disk yoran iş çalıştırma** | 2026-12-20 23:26 |
 
 ---
 
