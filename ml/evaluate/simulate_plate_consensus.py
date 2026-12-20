@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import re
 import sys
 from collections import defaultdict
@@ -38,7 +39,7 @@ from app.ocr.plate_format import normalize, text_of  # noqa: E402
 from common import load_config, resolve  # noqa: E402
 from compare_line_methods import br_correct  # noqa: E402
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 OVERLAP = 0.7  # decision 70 (ml/configs/ocr.yaml lines.overlap_min); only for whole-crop reads
 BR_STRICT = re.compile(r"^([A-Z]{3}\d{4}|[A-Z]{3}\d[A-Z]\d{2})$")
 PENDING = "PENDING"
@@ -80,6 +81,16 @@ def outcome(status: str, text: str | None, truth: str) -> str:
     return "manual"
 
 
+def plate_intervals(plates: list[list[str]], n: int, seed: int) -> dict:
+    """95% intervals of the outcome rates, resampling whole plates (one plate gives a track per width)."""
+    rng, acc = random.Random(seed), defaultdict(list)
+    for _ in range(n):
+        s = [o for p in rng.choices(plates, k=len(plates)) for o in p]
+        for k in ("correct", "wrong", "manual"):
+            acc[k].append(s.count(k) / len(s))
+    return {k: [round(sorted(v)[int(0.025 * n)], 4), round(sorted(v)[int(0.975 * n)], 4)] for k, v in acc.items()}
+
+
 # ---------- data ----------
 
 def load_tracks(path: Path, kind: str, best_n: int) -> list[dict]:
@@ -117,6 +128,7 @@ def main() -> None:
     ap.add_argument("--min-reads", type=int, default=1, help="keep tracks with at least this many reads")
     ap.add_argument("--exclude-chars", default="", help="drop tracks whose true text has any of these "
                     "characters (RodoSol: Q, which Turkish plates do not use)")
+    ap.add_argument("--policies", default="policies", help="policy table under consensus_sim (f9_policies: F9 A6 grid)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -130,24 +142,26 @@ def main() -> None:
            "min_reads": args.min_reads, "exclude_chars": args.exclude_chars,
            "reads_per_track": {str(k): sum(t["n"] == k for t in tracks) for k in range(1, int(sc["best_n"]) + 1)},
            "policies": {}}
-    for name, pol in sc["policies"].items():
+    for name, pol in sc[args.policies].items():
         by = defaultdict(lambda: {"n": 0, "correct": 0, "wrong": 0, "manual": 0})
+        plates = defaultdict(list)
         for t in tracks:
             st, txt = decide(t["reads"], t["width"], pol)
             o = outcome(st, txt, t["truth"])
+            plates[t["truth"]].append(o)
             for b in ("all", width_bin(t["width"], edges)):
                 by[b]["n"] += 1
                 by[b][o] += 1
         res["policies"][name] = {"policy": pol, **{b: {**v, **{f"{k}_rate": round(v[k] / v["n"], 4)
                                                                 for k in ("correct", "wrong", "manual")}}
-                                                   for b, v in sorted(by.items())}}
+                                                   for b, v in sorted(by.items())}, "ci95": plate_intervals(list(plates.values()), 2000, 0)}
     out = resolve(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "consensus_sim.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     print("tracks", len(tracks), res["reads_per_track"])
     for name, v in res["policies"].items():
         a = v["all"]
-        print(f"{name:28s} correct {a['correct_rate']:.3f} wrong {a['wrong_rate']:.4f} ({a['wrong']}) manual {a['manual_rate']:.3f}")
+        print(f"{name:28s} correct {a['correct_rate']:.3f} wrong {a['wrong_rate']:.4f} ({a['wrong']}) manual {a['manual_rate']:.3f} ci {v['ci95']}")
 
 
 if __name__ == "__main__":

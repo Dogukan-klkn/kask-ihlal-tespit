@@ -1,6 +1,6 @@
 # F9 — Sistem değerlendirmesi: sonuçlar
 
-Hazırlayan: ML. Plan: [f9_measurement_plan.md](f9_measurement_plan.md). Durum: durak 1 onaylandı; **durak 2** (A3–A5, bölüm 8) karar bekliyor, 2026-12-19.
+Hazırlayan: ML. Plan: [f9_measurement_plan.md](f9_measurement_plan.md). Durum: durak 1 onaylandı; **durak 2** (A3–A5, bölüm 8) ve **durak 3** (A6–A8, bölüm 9) karar bekliyor, 2026-12-20.
 Bütün sayılar **ayar seçimi bölmesindendir**; test bölmeleri çalıştırılmadı.
 
 ## 1. Durak 1 özeti
@@ -190,3 +190,80 @@ Sayım yöntemleri, toplam kişi sayısının doğruluğu (kural A):
 2. **Tekrar önleme:** 8.3'teki kural, değerler konfigürasyonda.
 3. **Kişi sayısı:** mod + üst üste kafa kutularının birleştirilmesi, yalnızca sayımda. PROJE 6.6'daki "en büyük" tanımını değiştirir.
 4. **`rider_motor_overlap_min`:** 0,30 kalır.
+
+### 8.7 Ek: kurallar gerçek FPS'te (DEV'in B1 kayıtları, 2026-12-20)
+
+[f9_performance.md](f9_performance.md) kare zamanlarıyla: pencerede `min_frames`'ten az kare bulunan, yani kuralın **hiç tetiklenemeyeceği** anların payı.
+
+| Kural | 1 kamera | 2 kamera (CAM-01 / CAM-02) | 2 kamera, yoğun |
+|---|---|---|---|
+| Ara ayar | %2,6 | %2,9 / **%10,2** | %9,9 / %10,3 |
+| A | %0,2 | %0,2 / %1,5 | %1,3 / %1,3 |
+| B | < %0,1 | < %0,1 / < %0,1 | < %0,1 / < %0,1 |
+| C | < %0,1 | < %0,1 / < %0,1 | < %0,1 / < %0,1 |
+
+Ara ayarda 10 FPS kaynakta anların %95'inde yedek kare yok: pencerede en çok 5 kare var ve hepsinin pozitif olması gerekiyor. A'da bu pay %3–4. A, B ve C karar 87'nin şartını sağlıyor, ara ayar sağlamıyor.
+
+## 9. Durak 3: plaka okuma eşikleri, ihlallerde plaka, görüntü boyutu
+
+### 9.1 Özet
+
+- **READ kuralı:** şimdiki kural (en az 2 aynı okuma, satır güveni ≥ 0,90) RodoSol val'de %1,4 yanlış plaka veriyor; F8'de testte %0,5'ti. Güveni 0,95'e çıkarmak yanlışı %0,3'e indiriyor, doğru READ %55'ten %41'e düşüyor.
+- **İhlallerdeki plakaların çoğu okunamayacak kadar küçük.** Bu, videoların çekim açısı ve mesafesinin sonucu; kamera kurulumu için önemli.
+- **`imgsz` 1280 kalmalı.** 960 recall'dan 3–6, 640 ise 5–11 puan götürüyor; dedektör kazancı yalnızca 1–5 ms.
+
+### 9.2 READ kuralı (A6)
+
+Hazır model, edge'in uzlaşma kodu, iki bant okuma, RodoSol **val**: Q'suz ve en az 2 görüntülü 313 plaka, 1.191 iz (özgün boyut + 120/90/70/55 px). Aralıklar plaka bazlı bootstrap.
+
+| En az aynı okuma | Satır güveni | Doğru READ | **Yanlış plaka** | Görevliye düşen |
+|---|---|---|---|---|
+| 1 | 0,85 | %73,0 | %5,2 [3,4–7,3] | %21,8 |
+| 1 | 0,90 | %63,4 | %2,8 [1,4–4,3] | %33,8 |
+| 1 | 0,95 | %45,7 | %0,8 [0,3–1,6] | %53,5 |
+| 2 | 0,85 | %60,5 | %2,4 [1,3–3,9] | %37,0 |
+| **2 (şimdiki)** | **0,90** | **%54,5** [49–59] | **%1,4** [0,5–2,6] | **%44,1** |
+| **2** | **0,95** | %40,6 [36–45] | **%0,3** [0,1–0,7] | %59,1 |
+| 3 | 0,85 | %25,2 | %0,8 [0,2–1,7] | %74,0 |
+| 3 | 0,90 | %22,5 | %0,5 [0,1–1,0] | %77,0 |
+| 3 | 0,95 | %16,4 | 0/1191 | %83,6 |
+
+- Yanlış sayıları küçük: şimdiki kuralda 17 iz, 11 ayrı plaka; 0,95'te 4 iz, 4 plaka. Neredeyse tümü D→O ve Y→V. D, O, Y ve V Türk plakalarında da kullanılan harfler, yani aynı karışma orada da mümkün.
+- **3 okuma şartı bu veride fazla sert görünür:** izlerin %59'unda yalnızca 2 görüntü var. Edge'de iz başına 8 kırpmaya kadar okunuyor.
+- **Ters yönde uyarı:** ardışık kareler birbirine RodoSol'ün ayrı çekimlerinden daha çok benzer; okumalar aynı hatayı tekrarlayabilir ve "2 aynı okuma" şartı gerçekte daha zayıf kalabilir. Satır güveni şartı bundan daha az etkilenir.
+- Sentetik Türk izlerinde (1.000 iz × 8 kare) okuma sayısı fark etmiyor; 0,90'da doğru %95,8, 0,95'te %72,1, ikisinde de yanlış 0. Yalnızca yön gösterir.
+- **Test ızgarası çalıştırılmadı** (karar 56: seçimden sonra bir kez). F8'den bilinen test değerleri: 2 / 0,90 için doğru %60,0, yanlış %0,53; uzlaşma güveni ≥ 0,90 ile birlikte 2 / 0,95 için %43,6 / %0,16.
+
+### 9.3 İhlallerde plaka (A7)
+
+Gerçek kareler edge'in `CameraPipeline`, kırpma seçimi ve PaddleOCR okuyucusundan geçirildi (`plate_status.py`). Plakalar Hindistan ve Myanmar plakası.
+
+| | RideSafe 15 FPS, ara ayar | RideSafe 15 FPS, kural A | HELMET 10 FPS, ara ayar | HELMET 10 FPS, kural A |
+|---|---|---|---|---|
+| İhlal (yanlış ve tekrarlar dahil) | 104 | 74 | 321 | 243 |
+| Plaka hiç görülmedi (NO_PLATE) | 12 (%12) | 8 (%11) | 185 (%58) | 152 (%63) |
+| En geniş kırpma ≥ 55 px | 42 (%40) | 37 (%50) | 10 (%3) | 11 (%5) |
+| En geniş kırpma ≥ 90 px | 12 (%12) | 9 (%12) | 0 | 1 |
+| ≥ 90 px en az 2 kırpma | 11 (%11) | 9 (%12) | 0 | 0 |
+| READ | 0 | 0 | 0 | 0 |
+
+- **Yanlış okuma stres testi:** ihlalli veya ihlalsiz, plakası görülen 1.161 araç izinin hiçbiri şimdiki kuralla READ olmadı (izlerin 160'ında en geniş kırpma ≥ 55 px). Güven şartı tamamen kaldırılıp tek okuma yetseydi 9 iz geçerli Türk plakası sanılacaktı; 0,85 güven şartı tek okumayla bile hepsini eledi.
+- **Okunabilirlik kamera kurulumuna bağlı.** HELMET yandan çekildiği için plaka çoğunlukla görünmüyor. Güvenilir okuma için plakanın arkadan ve yaklaşık ≥ 90 px genişlikte görünmesi gerekir ([ocr_eval.md](ocr_eval.md) bölüm 7). Bu oranlar Türkiye'deki sabit bir kamera için tahmin olarak kullanılamaz.
+
+### 9.4 Görüntü boyutu (A8)
+
+| `imgsz` | RideSafe 15: yanlış alarm / recall (A) | RideSafe 10 (A) | HELMET 10 (A) | HELMET 10 (ara ayar) | Dedektör, medyan ms (1440p / 1080p) |
+|---|---|---|---|---|---|
+| **1280** | 1,0 / **37,2** | 1,5 / **35,9** | 4,0 / **31,0** | 6,5 / 38,1 | 20–22 / 20–21 |
+| 960 | 0,5 / 32,1 | 1,5 / 30,1 | 4,0 / 25,3 | 8,1 / 33,5 | 19–20 / 17–18 |
+| 640 | 1,0 / 27,6 | 2,0 / 24,4 | **7,6** / 25,5 | **13,3** / 31,7 | 16–19 / 16–17 |
+
+- 1280'e göre recall farkı (kural A): 960'ta −5,0 [−11,0; −1,0], −5,6 [−12,1; −1,8] ve −5,6 [−8,8; −2,8]; 640'ta −9,6 [−17,1; −3,6], −11,4 [−22,3; −4,6] ve −5,4 [−9,3; −2,0] puan. Sıra tablodaki gibi.
+- 640, HELMET'te yanlış alarmı da artırıyor (A: +3,6 [1,8–5,4]).
+- Dedektör süresi boş makinede, tek model, batch 1 ile ölçüldü (iki tur). B1'e göre darboğaz GPU değil CPU ve RAM; küçük boyut FPS'i az artırır. Uçtan uca FPS bu boyutlarda ölçülmedi.
+- Model 1280 ile eğitildi; karşılaştırma küçük boyutlar için yeniden eğitilmiş bir modeli temsil etmez.
+
+### 9.5 Karar bekleyen
+
+1. **READ kuralı:** 2 okuma + 0,90 (şimdiki) mi, 2 okuma + **0,95** mi? Karar 66'nın önceliğine göre öneri 0,95: yanlış plaka ~4 kat azalıyor, ama ihlallerin belirgin biçimde daha fazlasında plakayı görevli girer. Her iki durumda da görevli onayı zorunlu (karar 74).
+2. **`imgsz`:** 1280 kalır.

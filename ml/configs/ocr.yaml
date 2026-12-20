@@ -167,6 +167,17 @@ consensus_sim:
     conf0.90_char0.95:   {conf_min: 0.90, char_min: 0.95}
     agree2_char0.90:     {conf_min: 0.70, char_min: 0.90, agree: 2}
     agree2_conf0.90_char0.95: {conf_min: 0.90, char_min: 0.95, agree: 2}
+  # F9 A6 grid (fixed before the run): number of agreeing reads x line confidence; chosen on RodoSol val
+  f9_policies:
+    agree1_char0.85: {conf_min: 0.70, char_min: 0.85, agree: 1}
+    agree1_char0.90: {conf_min: 0.70, char_min: 0.90, agree: 1}
+    agree1_char0.95: {conf_min: 0.70, char_min: 0.95, agree: 1}
+    agree2_char0.85: {conf_min: 0.70, char_min: 0.85, agree: 2}
+    agree2_char0.90: {conf_min: 0.70, char_min: 0.90, agree: 2}
+    agree2_char0.95: {conf_min: 0.70, char_min: 0.95, agree: 2}
+    agree3_char0.85: {conf_min: 0.70, char_min: 0.85, agree: 3}
+    agree3_char0.90: {conf_min: 0.70, char_min: 0.90, agree: 3}
+    agree3_char0.95: {conf_min: 0.70, char_min: 0.95, agree: 3}
 
 # OCR recognition fine-tune package (build_ocr_finetune.py, decision 75). Line images are made as the edge
 # reads them: crop -> (size degradation) -> 7.3 enhancement -> fixed bands.

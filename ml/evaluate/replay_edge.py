@@ -27,7 +27,7 @@ sys.path.insert(0, str(REPO / "edge"))
 
 from common import fail, load_config, read_json, resolve  # noqa: E402
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 
 def sample_frames(n_frames: int, src_fps: float, fps: float) -> list[int]:
@@ -104,6 +104,7 @@ def main() -> None:
     ap.add_argument("--set", required=True, choices=["helmet", "ridesafe"])
     ap.add_argument("--split", default="tune")
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--imgsz", type=int, default=None, help="other inference size (A8); kept in its own folder")
     ap.add_argument("--final", action="store_true", help="needed for test splits")
     args = ap.parse_args()
     if args.split != "tune" and not args.final:
@@ -113,7 +114,7 @@ def main() -> None:
 
     cfg = load_config(args.config)
     ecfg = load_edge(resolve(cfg["edge_config"]), env={"CAM01_API_KEY": "offline"})
-    out = resolve(cfg["out"]) / "raw" / f"{args.set}_{args.split}"
+    out = resolve(cfg["out"]) / "raw" / (f"{args.set}_{args.split}" + (f"_{args.imgsz}" if args.imgsz else ""))
     fps = cfg[args.set]["fps"]
     out.mkdir(parents=True, exist_ok=True)
     sources = helmet_clips(cfg, args.split) if args.set == "helmet" else ridesafe_videos(cfg, args.split)
@@ -130,7 +131,7 @@ def main() -> None:
         for f, t, im in it:
             size = [im.shape[1], im.shape[0]]
             t0 = time.perf_counter()
-            b = det.model.predict(im, imgsz=ecfg.model.imgsz, conf=ecfg.model.det_conf, verbose=False, **precision)[0].boxes
+            b = det.model.predict(im, imgsz=args.imgsz or ecfg.model.imgsz, conf=ecfg.model.det_conf, verbose=False, **precision)[0].boxes
             t_det += time.perf_counter() - t0
             total += 1
             frames.append({"f": f, "t": round(t, 4),

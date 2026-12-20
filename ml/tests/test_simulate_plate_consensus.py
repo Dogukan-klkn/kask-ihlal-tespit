@@ -33,3 +33,10 @@ def test_br_read_corrects_and_validates():
     r = br_read([OcrBox("MR1", 0.9, (0, 0, 1, 1)), OcrBox("754S", 0.9, (0, 1, 1, 2))], "Brazilian")
     assert r.text == "MRI7545"
     assert br_read([OcrBox("MR", 0.9, (0, 0, 1, 1))], "Brazilian").chars is None
+
+
+def test_plate_intervals_resample_plates():
+    from simulate_plate_consensus import plate_intervals
+    assert plate_intervals([["correct", "correct"]] * 5, 50, 0) == {"correct": [1.0, 1.0], "wrong": [0.0, 0.0], "manual": [0.0, 0.0]}
+    ci = plate_intervals([["correct"], ["wrong"]] * 10, 200, 0)
+    assert ci["wrong"][0] < 0.5 < ci["wrong"][1]
