@@ -51,3 +51,8 @@ Thumbs.db
 # Generated Prisma client
 backend/src/generated/
 backend/.test-tmp/
+
+# --- Demo scripts (logs, process ids) ---
+.demo/
+demo_backup/
+demo_backup.new/

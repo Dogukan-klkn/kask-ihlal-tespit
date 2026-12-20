@@ -4,16 +4,20 @@ Trafik kamerası görüntüsünde motosikletleri ve üzerindeki tüm kişileri t
 
 - **Tek doğru kaynak:** [docs/PROJE.md](docs/PROJE.md)
 - **Fazlar ve iş planı:** [docs/PLAN.md](docs/PLAN.md)
+- **ML özeti (veri, modeller, test sonuçları, OCR, sistem sonuçları):** [docs/reports/ML_SUMMARY.md](docs/reports/ML_SUMMARY.md)
+- **Demo akışı (5–7 dk) ve yedek plan:** [docs/DEMO.md](docs/DEMO.md)
+- **Hız ve gecikme ölçümü:** [docs/reports/f9_performance.md](docs/reports/f9_performance.md)
 
 ## Bileşenler
 
 | Klasör | İçerik | Çalıştığı yer |
 |---|---|---|
 | `edge/` | Python 3.11 edge servisi: YOLO26 tespit + ByteTrack, karar, PaddleOCR (CPU), kanıt paketi + outbox, MJPEG | Dizüstü (host, GPU) |
-| `backend/` | NestJS + Prisma + Socket.IO API | Docker |
-| `frontend/` | React + Vite + TypeScript dashboard | Docker / dev sunucusu |
+| `backend/` | NestJS + Prisma + Socket.IO API | Dizüstü (Node.js) |
+| `frontend/` | React + Vite + TypeScript dashboard | Dizüstü (Vite dev sunucusu) |
 | `ml/` | Veri hazırlama script'leri, Colab notebook'ları, değerlendirme | Dizüstü (hazırlama), Google Colab (eğitim) |
 | `infra/` | Docker Compose (PostgreSQL, MediaMTX), RTSP yayın script'leri | Docker |
+| `scripts/` | Demo betikleri: tek komutla başlatma, durdurma, yedek ve geri yükleme | Dizüstü (PowerShell) |
 | `models/` | Drive'dan indirilen ağırlıklar (git dışı) | — |
 | `datasets_raw/` | Ham veri setleri (git dışı) | — |
 
@@ -25,20 +29,118 @@ Trafik kamerası görüntüsünde motosikletleri ve üzerindeki tüm kişileri t
 - ffmpeg (kamera simülasyonu için): `winget install Gyan.FFmpeg`
 - NVIDIA GPU + güncel sürücü (edge çıkarımı için)
 
-## Hızlı başlangıç
+## Sistemi nasıl çalıştırırım
 
-### 1. Sunucu tarafı (PostgreSQL + backend + frontend + MediaMTX)
+> **Docker imajları güncel değil.** `infra/docker-compose.yml` içindeki backend ve frontend imajları görevli inceleme akışından (F6b) önce derlendi; bu akışı içermezler. Uygulama **yerelde** çalıştırılır: backend ve frontend Node.js ile, edge Python ile. PostgreSQL ve MediaMTX Docker'da kalır. Aşağıdaki betik bunu tek komutla yapar.
+
+### 1. Ön koşullar (bir kez)
+
+| Gereken | Kontrol |
+|---|---|
+| Windows 10/11, Docker Desktop | `docker info` |
+| Node.js 20+ ve npm | `node -v` |
+| Python 3.11 + edge ortamı | `edge\.venv\Scripts\python -V` (kurulum: aşağıda "Geliştirici kurulumu" 6) |
+| ffmpeg (PATH'te) | `ffmpeg -version` (`winget install Gyan.FFmpeg`) |
+| NVIDIA GPU + güncel sürücü | `nvidia-smi` |
+| Model | `models\yolo26s-helmet6-v2.pt` + `.json` |
+| Örnek videolar | `samples\cam01.mp4`, `samples\cam02.mp4` (git dışı; seçim: [docs/DEMO.md](docs/DEMO.md)) |
+| Ortam dosyaları | `infra\.env`, `backend\.env`, `frontend\.env` (`.env.example`'dan kopyalanır; "Geliştirici kurulumu" 1, 4, 5) |
+| Bağımlılıklar | `backend` ve `frontend` içinde `npm ci` |
+| Boş kaynak | ~6 GB boş RAM, sistem diskinde ~15 GB boş yer |
+
+Demo için bilgisayar prizde ve Performans güç modunda olmalı. Ağır programları kapatın.
+
+### 2. Başlatma
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1
+```
+
+Betik sırayla şunları yapar (~1–2 dk):
+1. PostgreSQL ve MediaMTX'i Docker'da başlatır; gerekirse Docker Desktop'ı açar.
+2. Veritabanını hazırlar: migration, uygulamanın veritabanı kullanıcısı, ilk Admin.
+3. Backend'i derleyip başlatır.
+4. Demo kullanıcılarını oluşturur. Kameraları kaydeder; yeni API anahtarlarını `edge\.env`'e yazar.
+5. Frontend'i, iki video yayınını ve iki edge sürecini başlatır.
+
+Loglar ve süreç kimlikleri `.demo\` altındadır (git dışı). Hızlı yeniden başlatma için backend derlemesini atlayan `-SkipBuild` kullanılabilir.
+
+### 3. Tarayıcı
+
+- Panel: **http://localhost:5173**
+- Canlı görüntü (doğrudan): http://localhost:8001/stream/CAM-01.mjpg, http://localhost:8002/stream/CAM-02.mjpg
+- API: http://localhost:3000/api/v1
+
+### 4. Demo kullanıcıları (yalnızca yerel demo)
+
+| Rol | E-posta | Parola | Yetki |
+|---|---|---|---|
+| Admin | `admin@demo.local` | `Demo-Admin-2026` | Her sayfa: kullanıcı ve kamera yönetimi, inceleme, kanıt bütünlüğü doğrulama, audit log |
+| Operator | `operator@demo.local` | `Demo-Operator-2026` | Canlı monitör, ihlaller ve görevli incelemesi (onay / düzeltme / ret), plaka arama, istatistikler |
+| Auditor | `auditor@demo.local` | `Demo-Auditor-2026` | İstatistikler ve audit log (salt okuma) |
+
+`backend\.env` içindeki `SEED_ADMIN_*` hesabı da Admin'dir.
+
+### 5. Durdurma
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo_stop.ps1
+```
+
+Edge süreçleri önce bekleyen ihlalleri paketleyip gönderir; bu en fazla `-EdgeWaitSeconds` (varsayılan 180 sn) sürer. Ardından yayınlar, frontend ve backend kapanır, PostgreSQL ve MediaMTX durdurulur. Veriler korunur. Kapsayıcıları açık bırakmak için `-KeepDocker` kullanılır.
+
+### 6. Demo verisi, yedek ve geri yükleme
+
+`demo_backup\` klasöründe sunum için hazırlanmış bir demo durumu var (git dışı; kanıt görüntülerinde gerçek kişiler var):
+- 98 ihlal. Bunlardan 3'ü Operator tarafından incelendi: 1 onaylı (örnek plaka `34 ABC 12`), 1 "plaka tespit edilemedi", 1 reddedildi. Kalanlar inceleme kuyruğunda.
+- Ayrıca kanıt dosyaları ve saatlik araç sayaçları.
+
+Sunumdan önce bir şey bozulursa, tek komutla bu duruma dönüp sistemi başlatın (~1–2 dk):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo_restore.ps1 -Start
+```
+
+Betik:
+1. Çalışan demoyu durdurur.
+2. Veritabanını `demo_backup\traffic.dump`'tan yeniden kurar. Docker birimi silinmiş olsa da çalışır; veritabanı rolleri yeniden oluşturulur.
+3. Kanıt klasörünü (`backend\storage\evidence`) ve saatlik sayaçları yedekten geri koyar.
+4. Edge'in gönderilmemiş paketlerini siler; bunlar yedekten sonra oluşmuştur.
+5. `-Start` verildiyse demoyu başlatır.
+
+Yeni bir yedek almak için (demo kapalı, PostgreSQL açık; eski yedeğin yerine geçer):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo_stop.ps1 -KeepDocker
+powershell -ExecutionPolicy Bypass -File scripts\demo_backup.ps1
+```
+
+Yedek, PostgreSQL'in özel biçiminde bir `pg_dump` dosyası ile kanıt klasörünün kopyasından oluşur.
+
+## Bilinen kısıtlar
+
+- **Hız:** RTX 3050 Laptop'ta iki kamerayla kamera başına 10–13 FPS (1440p kaynakta 12,7, 10 FPS'lik HELMET kaynağında 10,0). Karar kuralı ~4,4 FPS'e kadar çalışır ([f9_performance.md](docs/reports/f9_performance.md)).
+- **Paketleme kapasitesi:** OCR ve kanıt paketi kamera başına dakikada ~11 ihlal yetiştirir. Daha yoğun ihlalde kuyruk birikir. İhlal kaybolmaz ama bildirim dakikalarca gecikir; döngüdeki HELMET videosunda bu oluşur. Seyrek ihlalde karar → bildirim ~6–11 sn.
+- **Plaka genişliği:** OCR için plaka ≥ ~90 px olmalı. Bu, 1080p ve 30° yatay görüş açısında kameraya ~9,6 m'den yakın geçiş demek. Demo videolarında plakaların çoğu daha küçük veya görünmüyor, bu yüzden `READ` nadirdir.
+- **Gerçek Türk motosiklet plakası verisi yok:** plaka sonuçları Brezilya, sentetik ve Türk otomobil plakalarından ([ML_SUMMARY.md](docs/reports/ML_SUMMARY.md) bölüm 6). Videolardaki plakalar Türk değil.
+- **Sistem tek başına ceza kesemez:** testte ihlallerin yaklaşık üçte biri yakalanıyor; kalabalık sahnede yanlış oranı yüksek. Her ihlal görevli onayından geçer.
+- **Docker imajları güncel değil:** backend ve frontend imajları F6b öncesidir; yeniden derlenmedi (ağ indirmesi gerekir). Sistem yerelde çalıştırılır.
+- **Kaynak:** iki edge süreci birlikte ~6 GB RAM kullanır. Bellek yetmezse Windows sayfa dosyasını büyütür ve sistem diskinde ~10 GB daha yer kaplar.
+
+## Geliştirici kurulumu
+
+### 1. Sunucu tarafı (PostgreSQL + MediaMTX)
+
+> Docker'daki backend ve frontend imajları F6b öncesidir (yukarıdaki not); `--build` ile yeniden derlemek ağdan indirme ister. Geliştirmede yalnızca altyapıyı Docker'da çalıştırın.
 
 ```powershell
 copy infra\.env.example infra\.env      # APP_DB_PASSWORD değerini değiştirin
 copy backend\.env.example backend\.env  # JWT_SECRET ve SEED_ADMIN_PASSWORD değerlerini değiştirin
-docker compose -f infra/docker-compose.yml up -d --build
+docker compose -f infra/docker-compose.yml up -d postgres mediamtx
 docker compose -f infra/docker-compose.yml ps
 ```
 
-- Panel: http://localhost:5173 — ilk giriş `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (backend açılışta migration, uygulama veritabanı kullanıcısı ve ilk Admin'i kendisi hazırlar)
-- API: http://localhost:3000/api/v1
-- Yalnızca altyapı gerekiyorsa (backend'i yerelde geliştirirken): `docker compose -f infra/docker-compose.yml up -d postgres mediamtx`
+- Tam Compose (`up -d --build`, backend + frontend kapsayıcıları) F5'te çalışıyordu; imajlar yeniden derlenmeden F6b'yi içermez.
 
 - PostgreSQL: `localhost:5432`, kullanıcı/parola `app/app`, veritabanı `traffic`
 - MediaMTX RTSP: `rtsp://localhost:8554/<yayın_adı>` (yayın ve okuma TCP ile yapılır)
