@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-21 · **Güncelleyen:** ML (F9 onaylandı, ML_SUMMARY)
+**Son güncelleme:** 2026-12-21 · **Güncelleyen:** DEV (temizlik, demo betikleri, DEMO.md)
 
 ---
 
@@ -43,6 +43,8 @@
 **F9 B1/B2 performans (2026-12-20):** [reports/f9_performance.md](reports/f9_performance.md). Bekleyen: kullanıcının durak 2 kararları → `decision.*` config, tekrar önleme, kişi sayımı. Deneme verisi F9 bitene kadar silinmez (PLAN F9).
 
 **Karar 91–95 (2026-12-20):** uygulandı (`c662733`): kural 0,45 / 0,50 / 3 / 0,70, tekrar önleme (`edge/app/repeats.py`), kişi sayısı modu + kafa birleştirme, `char_conf_min` 0,95; PROJE 6.5, 6.6, 7.6, 18.1 güncellendi. B3 sonucu: [f9_performance.md](reports/f9_performance.md) "B3".
+
+**Teslim hazırlığı (2026-12-21):** PLAN F9 temizliği yapıldı (veritabanı sıfırlandı, 14 GB deneme kanıtı silindi). Kod donduruldu, yalnızca hata düzeltmesi. Sistem tek komutla başlıyor: `scripts/demo_start.ps1` / `demo_stop.ps1`; demo durumu yedekli: `demo_restore.ps1 -Start` (README "Sistemi nasıl çalıştırırım", [DEMO.md](DEMO.md)). Docker backend/frontend imajları F6b öncesi, yeniden derlenmedi; sistem yerelde çalışır. Demo akışı headless Chrome ile uçtan uca denendi (19/19).
 
 **Açık sorular / notlar:**
 - ffmpeg 9.1 kurulu (winget).
