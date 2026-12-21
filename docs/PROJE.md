@@ -332,6 +332,7 @@ Track geçmişindeki en iyi **N** plaka kırpması (varsayılan 8) OCR'a gönder
 - İyileştirilmiş kırpma tam genişlikte iki banda bölünür (`ocr.line_bands`, yükseklik payı): üst `[0.00, 0.56]`, alt `[0.44, 0.96]`.
 - İki satır tek çağrıda yalnızca tanıma modeliyle (`PP-OCRv6_small_rec`) okunur; tespit modeli bu yolda kullanılmaz. Satır başına tek güven puanı vardır; satırın her karakterine bu puan verilir.
 - Metin = üst satır + alt satır. Satır sınırı bilindiği için 7.5 düzeltmesinde bölgeler kesindir (üst satırın ilk 2 karakteri il kodu, kalanı harf; alt satırın tamamı rakam); uzunluk tahmini yapılmaz.
+- `ocr.country_strip`: ülke şeridi için üst satırdan atılan sol pay (karar 97): `TR` 0, `IN` 0.14. Alt satır kesilmez; orada kaybolan ilk harf geçerli ama yanlış plaka üretir.
 - Tüm kırpma modu (`joint`) karşılaştırma ve tek satırlı plakalar için kalır; o modda 7.4 ve 7.5'teki aday üretimi kullanılır.
 
 ### 7.4 İki satırlı plaka: satır birleştirme (tüm kırpma modu)
@@ -1266,6 +1267,7 @@ ocr:
   cpu_threads: 2                  # OCR CPU iş parçacığı; tespit döngüsüne CPU bırakır
   read_mode: lines             # lines: iki bant, yalnızca tanıma (7.3a, karar 72) | joint: tespit + tanıma + 7.4
   line_bands: [[0.00, 0.56], [0.44, 0.96]]   # [üst, alt] kırpma yüksekliği payı
+  country_strip: {TR: 0.0, IN: 0.14}  # üst satırdan atılan sol pay, ülke şeridi (7.3a, karar 97)
   line_overlap_min: 0.70       # joint: dikey örtüşme / küçük kutu yüksekliği (7.4, karar 70)
   enhance:                     # 7.3
     min_width: 320
@@ -1645,6 +1647,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 94 | Plaka READ eşiği | `char_conf_min` 0,90, `min_agreeing_reads` 2 (karar 73, ön değer) | `char_conf_min` **0,95**, `min_agreeing_reads` 2, `consensus_conf_min` 0,70 | Kullanıcı kararı. **Gerçek Türk motosiklet plakasında ölçüm yapılamadığı için temkinli eşik seçildi.** RodoSol val'de yanlış plaka %1,4 → %0,3, doğru READ %54,5 → %40,6; kalanı görevli girer ([f9_system_eval.md](reports/f9_system_eval.md) 9.2) [ML] |
 | 95 | Örtüşme eşiği ve görüntü boyutu kesinleşti | `rider_motor_overlap_min` 0,30 ve `imgsz` 1280 F9'da doğrulanacaktı | İkisi de aynı kalır | Kullanıcı kararı. 0,05 / 0,15 / 0,30 arasında anlamlı fark yok; 960 ve 640 recall'u 5–11 puan düşürüyor, dedektör kazancı birkaç ms ([f9_system_eval.md](reports/f9_system_eval.md) 8.5, 9.4) [ML] |
 | 96 | Plaka formatı (7.5) kamera ayarı | Yalnızca Türk formatı (karar 76); edge, backend ve panel her kamerada aynı kuralı kullanıyor | Format **kamera ayarıdır, varsayılan `TR`**; ikinci seçenek `IN` (Hindistan standart serisi). Edge: `ocr.plate_format` (veya `--plate-format`); backend: `cameras.plate_format`; görevlinin girdiği plaka da kameranın ülkesine göre doğrulanır. TR kuralları, OCR modeli ve eşikler (karar 73, 94) değişmedi. Demo: CAM-01 `IN`, videosu RideSafe `20221010143306_0060` (v1 ve v2 bölmesinde **test**); CAM-02 `TR` | Kullanıcı kararı (2026-12-21), kod dondurmasına tek istisna. Açık veri setlerinde Türk motosiklet videosu yok; demo videolarındaki plakalar Türk kuralından geçemediği için plaka okuma canlı gösterilemiyordu. Video, plakaların okunabilir göründüğü bir sahne olarak seçildi; okuma başarısının ölçümü değildir [DEV] |
+| 97 | Hindistan plakasında ülke şeridi (7.3a) | Kırpma tam genişlikte okunuyor; soldaki "IND" şeridi fazladan harf okunuyor (`LTS17C3932`) ve format kuralı okumayı eliyor | `IN` için **üst satır** bandı kırpmanın soldan %14'ü atılarak okunur (`ocr.country_strip`); alt satır tam genişlikte kalır. `TR` 0: Türk okuması bit düzeyinde aynı. OCR modeli ve eşikler değişmedi | Kullanıcı kararı (dondurmaya ikinci istisna; tercih: harf atmak yerine kırpma). Çevrimdışı, aynı kırpmalarla: demo videosunda `READ` 0/4 → 2/4; başka 4 RideSafe videosunda (45 iz) doğru 18 → 18, yanlış 0 → 0, yani genel kazanç gösterilmedi. Şeridi iki satırdan da kesmek %14'ten sonra geçerli ama yanlış plaka üretti (`TS07EA3262` → `TS07A3262`; %14'te 2, %20'de 7). Baştaki L/I harfini atma kuralı demo videosunda işe yaramadı (0/4): fazla harf satır güvenini de düşürüyor. %14 payı demo videosu da görülerek seçildi. Canlı (yalnızca CAM-01, 12–13 FPS, ~10 dk): önce 55 ihlalde 1 `READ`, sonra 45 ihlalde 8 `READ`; sekizi de aynı motosiklet (`TS17C3932`, video döngüde), gözle doğrulandı [DEV] |
 
 ---
 

@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-21 · **Güncelleyen:** DEV (karar 96, demo verisi)
+**Son güncelleme:** 2026-12-21 · **Güncelleyen:** DEV (karar 97, kod donduruldu)
 
 ---
 
@@ -47,6 +47,8 @@
 **Teslim hazırlığı (2026-12-21):** PLAN F9 temizliği yapıldı (veritabanı sıfırlandı, 14 GB deneme kanıtı silindi). Kod donduruldu, yalnızca hata düzeltmesi. Sistem tek komutla başlıyor: `scripts/demo_start.ps1` / `demo_stop.ps1`; demo durumu yedekli: `demo_restore.ps1 -Start` (README "Sistemi nasıl çalıştırırım", [DEMO.md](DEMO.md)). Docker backend/frontend imajları F6b öncesi, yeniden derlenmedi; sistem yerelde çalışır. Demo akışı headless Chrome ile uçtan uca denendi (19/19).
 
 **Karar 96 (2026-12-21, dondurmaya tek istisna, kullanıcı onayı):** plaka formatı kamera ayarı (`TR` varsayılan, `IN`): `edge/app/ocr/plate_format_in.py`, `ocr.plate_format` / `--plate-format`, backend `cameras.plate_format`. OCR modeli ve eşikler değişmedi; TR fonksiyonlarının varsayılanı aynı, ML ölçüm kodu etkilenmez. CAM-01 demo videosu RideSafe `20221010143306_0060` (test bölmesi). Canlı doğrulandı: 9 ihlal `READ` (`TS17C3932`, `TS35D1579`), hepsi doğru. Demo verisi ve yedek yenilendi.
+
+**Karar 97 (2026-12-21, ikinci ve son istisna, kullanıcı onayı):** `IN` plakada üst satır, kırpmanın soldan %14'ü ("IND" şeridi) atılarak okunur (`ocr.country_strip`; `TR` 0, davranış aynı). `preprocess.py`'ye yalnızca `cut_left` eklendi; ML ölçüm kodu etkilenmez. Canlı: 1/55 → 8/45 `READ`, hepsi doğru. **Kod tamamen donduruldu: yalnızca demoyu bozan bir hata düzeltilir.**
 
 **Açık sorular / notlar:**
 - ffmpeg 9.1 kurulu (winget).

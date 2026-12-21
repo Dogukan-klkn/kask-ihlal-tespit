@@ -28,7 +28,7 @@ Hazır demo durumu `demo_backup\` klasöründedir (README "Demo verisi, yedek ve
 2. Temiz demo durumundan başlatın: `powershell -ExecutionPolicy Bypass -File scripts\demo_restore.ps1 -Start`. Betik "Demo is running." yazana kadar bekleyin (~1–2 dk). Demo verisini korumak istemiyorsanız yalnızca `scripts\demo_start.ps1` çalıştırın.
 3. Sistem birkaç dakika çalışsın: canlı görüntü ısınır, yeni ihlaller gelir.
 4. Tarayıcıda http://localhost:5173 açın. Bir sekmede **Operator** (`operator@demo.local` / `Demo-Operator-2026`) girişi yapın. Gizli pencerede **Admin** (`admin@demo.local` / `Demo-Admin-2026`) girişi hazır olsun.
-5. Canlı onay için **bekleyen ve plakası okunmuş** bir CAM-01 ihlali seçin (`TS 17 C 3932`). Adresini (`/violations/<id>`) not edin. **İhlaller**'de Kamera = CAM-01, İnceleme = Bekliyor süzgeciyle bulunur. **Seçimi demo verisinden yapın** (8 bekleyen okunmuş plaka var); canlı gelen ihlalde plakanın okunması garanti değildir: 12–13 FPS'te 10 dakikada 55 ihlalden 1'i okundu (OCR, plakanın solundaki "IND" şeridini çoğu karede fazladan harf okuyor).
+5. Canlı onay için **bekleyen ve plakası okunmuş** bir CAM-01 ihlali seçin (`TS 17 C 3932`). Adresini (`/violations/<id>`) not edin. **İhlaller**'de Kamera = CAM-01, İnceleme = Bekliyor süzgeciyle bulunur. **Seçimi demo verisinden yapın** (8 bekleyen okunmuş plaka var); canlı gelen ihlalde plakanın okunması garanti değildir: 12–13 FPS'te ~10 dakikada 45 ihlalden 8'i okundu, sekizi de doğru ve aynı motosiklet (`TS 17 C 3932`; yaklaşık her video döngüsünde bir, dakikada bir). Diğer plakaların çoğu okunamayacak kadar küçük.
 6. Yedek ekran görüntülerini hazırlayın (aşağıda "Yedek plan").
 
 **Kameralar:**
