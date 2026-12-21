@@ -354,7 +354,7 @@ Track geçmişindeki en iyi **N** plaka kırpması (varsayılan 8) OCR'a gönder
 ^(0[1-9]|[1-7][0-9]|80|81)([A-PR-VYZ]\d{4,5}|[A-PR-VYZ]{2}\d{3,4}|[A-PR-VYZ]{3}\d{2,3})$
 ```
 
-(Harfler resmi settir: A B C D E F G H I J K L M N O P R S T U V Y Z; **Q, W, X yoktur** (karar 76). Türkçe karakterler Ç, Ğ, İ, Ö, Ş, Ü de kullanılmaz.)
+(Türk harfleri resmi settir: A B C D E F G H I J K L M N O P R S T U V Y Z; **Q, W, X yoktur** (karar 76). Türkçe karakterler Ç, Ğ, İ, Ö, Ş, Ü de kullanılmaz.)
 
 **Konuma göre karakter düzeltme:**
 
@@ -368,6 +368,17 @@ Track geçmişindeki en iyi **N** plaka kırpması (varsayılan 8) OCR'a gönder
 | B | 8 | 8 | B |
 
 Harf bölgesinde W veya X kalırsa aday geçersizdir.
+
+**Hindistan plaka formatı (`ocr.plate_format: IN`, karar 96):** format kamera ayarıdır; varsayılan `TR`'dir ve yukarıdaki kurallar geçerlidir. `IN` için: eyalet kodu (bilinen 2 harfli kodlar), 2 haneli bölge kodu (01–99), 1–3 seri harfi (I ve O yok), 4 rakam; örnek `TS 17 C 3932`.
+
+```regex
+^(AP|TS|KA|…)(0[1-9]|[1-9][0-9])[A-HJ-NP-Z]{1,3}[0-9]{4}$
+```
+
+- İki satırlı plakada üst satır en az eyalet + bölge kodunu, alt satır en az 4 rakamı içerir; seri harfleri iki satırdan birinde veya ikisinde olabilir (`TS17` / `C3932`, `TS07G` / `Z0195`).
+- Benzer karakter tablosu aynıdır. Seri bölgesinde 0 veya 1 görülürse O/I geçersiz olduğu için aday üretilmez; başka harf tahmin edilmez.
+- Kapsam dışı: BH serisi, tek haneli Delhi bölge kodu, 4 haneden kısa yazılan numara.
+- Uzlaşma (7.6) ve eşikler iki formatta aynıdır.
 
 Satır satır okumada (7.3a) bölgeler satırlardan bilinir. Tüm kırpma modunda harf/rakam sınırı belirsizse olası düzeltmeler üretilir; **regex'e uyan ve toplam güveni en yüksek** aday seçilir (eşitlikte daha az düzeltme, sonra alfabetik sıra).
 
@@ -551,7 +562,7 @@ class ViolationRule(ABC):
 | GET | `/api/v1/stats/summary` | Hepsi | Resmî ihlal sayısı (`CONFIRMED` + `PLATE_UNIDENTIFIED`), tespit edilen / bekleyen / reddedilen / plakası tespit edilemeyen, motosiklet sayısı, ihlal oranı (onaylı ihlal / motosiklet), OCR okuma oranı (`READ` / tespit) ve OCR kabul oranı (aynen onaylanan öneri / incelenmiş `READ`) |
 | GET | `/api/v1/stats/by-hour` | Hepsi | Saatlere göre ihlal dağılımı |
 | GET | `/api/v1/stats/by-camera` | Hepsi | Kameralara göre dağılım |
-| GET/POST/PATCH | `/api/v1/cameras` | Admin | Kamera yönetimi |
+| GET/POST/PATCH | `/api/v1/cameras` | Admin | Kamera yönetimi (`plateFormat`: `TR` varsayılan, `IN`; karar 96) |
 | GET | `/api/v1/cameras/live` | Admin, Operator | Canlı izleme ve filtreler için salt okunur kamera listesi (`id`, `name`, `location`, `streamUrl`, `status`, `lastSeenAt`) |
 | GET/POST/PATCH | `/api/v1/users` | Admin | Kullanıcı yönetimi |
 | GET | `/api/v1/audit-logs` | Admin, Auditor | Audit log listesi |
@@ -595,6 +606,7 @@ cameras (
   stream_url TEXT,            -- MJPEG adresi
   api_key_hash TEXT,
   config JSONB,               -- ROI, homografi noktaları vb.
+  plate_format ENUM('TR','IN') DEFAULT 'TR',  -- plaka kuralının ülkesi; edge'deki ocr.plate_format ile aynı olmalı (karar 96)
   last_seen_at TIMESTAMPTZ, status TEXT
 )
 
@@ -1244,6 +1256,7 @@ decision:
   repeat_same_iou: 0.5            # aynı karede bundan az çakışan kutular iki ayrı araç
 
 ocr:
+  plate_format: TR             # plaka kuralının ülkesi: TR | IN (7.5, karar 96)
   device: cpu
   det_model: PP-OCRv6_small_det   # yalnızca joint modunda
   rec_model: PP-OCRv6_small_rec
@@ -1631,6 +1644,7 @@ Edge servis GPU erişimi nedeniyle Docker yerine **doğrudan host üzerinde** ç
 | 93 | Kişi sayısı hesabı | 6.6: penceredeki kafa sayılarının maksimumu | Penceredeki değerlerin **modu**; sayımdan önce IoU ≥ 0,5 ile çakışan kafa kutuları tek kafa sayılır (güveni yüksek kutu ve etiketi kalır). Kasksız sayısı da aynı birleştirmeyle. Birleştirme **yalnızca sayımda**, ihlal kararında kullanılmaz | Kullanıcı kararı. Fazla sayımın %46'sı aynı kafanın iki kutusu, %29'u yan motorun kafası. Doğruluk HELMET'te %37 → %65, RideSafe 15 FPS'te %71 → %88 ([f9_system_eval.md](reports/f9_system_eval.md) 8.4) [ML] |
 | 94 | Plaka READ eşiği | `char_conf_min` 0,90, `min_agreeing_reads` 2 (karar 73, ön değer) | `char_conf_min` **0,95**, `min_agreeing_reads` 2, `consensus_conf_min` 0,70 | Kullanıcı kararı. **Gerçek Türk motosiklet plakasında ölçüm yapılamadığı için temkinli eşik seçildi.** RodoSol val'de yanlış plaka %1,4 → %0,3, doğru READ %54,5 → %40,6; kalanı görevli girer ([f9_system_eval.md](reports/f9_system_eval.md) 9.2) [ML] |
 | 95 | Örtüşme eşiği ve görüntü boyutu kesinleşti | `rider_motor_overlap_min` 0,30 ve `imgsz` 1280 F9'da doğrulanacaktı | İkisi de aynı kalır | Kullanıcı kararı. 0,05 / 0,15 / 0,30 arasında anlamlı fark yok; 960 ve 640 recall'u 5–11 puan düşürüyor, dedektör kazancı birkaç ms ([f9_system_eval.md](reports/f9_system_eval.md) 8.5, 9.4) [ML] |
+| 96 | Plaka formatı (7.5) kamera ayarı | Yalnızca Türk formatı (karar 76); edge, backend ve panel her kamerada aynı kuralı kullanıyor | Format **kamera ayarıdır, varsayılan `TR`**; ikinci seçenek `IN` (Hindistan standart serisi). Edge: `ocr.plate_format` (veya `--plate-format`); backend: `cameras.plate_format`; görevlinin girdiği plaka da kameranın ülkesine göre doğrulanır. TR kuralları, OCR modeli ve eşikler (karar 73, 94) değişmedi. Demo: CAM-01 `IN`, videosu RideSafe `20221010143306_0060` (v1 ve v2 bölmesinde **test**); CAM-02 `TR` | Kullanıcı kararı (2026-12-21), kod dondurmasına tek istisna. Açık veri setlerinde Türk motosiklet videosu yok; demo videolarındaki plakalar Türk kuralından geçemediği için plaka okuma canlı gösterilemiyordu. Video, plakaların okunabilir göründüğü bir sahne olarak seçildi; okuma başarısının ölçümü değildir [DEV] |
 
 ---
 
