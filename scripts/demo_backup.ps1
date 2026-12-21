@@ -43,6 +43,10 @@ if (Test-Path -LiteralPath $state) { Copy-Item -LiteralPath $state -Destination 
 
 # Replace the previous backup only once the new one is complete.
 Remove-Item -LiteralPath $Dest -Recurse -Force -ErrorAction SilentlyContinue
-Rename-Item -LiteralPath $tmp -NewName (Split-Path -Leaf $Dest)
+# A virus scanner or file watcher may still hold the freshly copied files: retry for a while.
+for ($i = 0; $i -lt 30 -and -not (Test-Path -LiteralPath $Dest); $i++) {
+    try { Rename-Item -LiteralPath $tmp -NewName (Split-Path -Leaf $Dest) -ErrorAction Stop } catch { Start-Sleep -Seconds 2 }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $Dest "traffic.dump"))) { Fail "cannot rename $tmp to $Dest; the backup is complete, rename the folder by hand" }
 $files = @(Get-ChildItem -LiteralPath $Dest -Recurse -File)
 Write-Host ("Backup saved: {0} ({1} files, {2:n0} MB)" -f $Out, $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB)) -ForegroundColor Green

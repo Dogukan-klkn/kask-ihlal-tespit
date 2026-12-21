@@ -27,9 +27,11 @@ $DemoUsers = @(
     @{ email = "operator@demo.local"; password = "Demo-Operator-2026"; fullName = "Demo Operator"; role = "OPERATOR" },
     @{ email = "auditor@demo.local";  password = "Demo-Auditor-2026";  fullName = "Demo Auditor";  role = "AUDITOR" }
 )
+# plates: country of the plate rules (decision 96), given to both the edge and the backend camera.
+# The CAM-01 demo video is from India; the default everywhere else is TR.
 $Cameras = @(
-    @{ id = "CAM-01"; name = "CAM-01 RideSafe (arka)";   stream = "cam01"; port = 8001; video = $Cam01Video; config = "config/cam01.yaml"; envKey = "CAM01_API_KEY" },
-    @{ id = "CAM-02"; name = "CAM-02 HELMET (Mandalay)"; stream = "cam02"; port = 8002; video = $Cam02Video; config = "config/cam02.yaml"; envKey = "CAM02_API_KEY" }
+    @{ id = "CAM-01"; name = "CAM-01 RideSafe (arka)";   stream = "cam01"; port = 8001; video = $Cam01Video; config = "config/cam01.yaml"; plates = "IN"; envKey = "CAM01_API_KEY" },
+    @{ id = "CAM-02"; name = "CAM-02 HELMET (Mandalay)"; stream = "cam02"; port = 8002; video = $Cam02Video; config = "config/cam02.yaml"; plates = "TR"; envKey = "CAM02_API_KEY" }
 )
 
 function Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
@@ -160,7 +162,7 @@ foreach ($u in $DemoUsers) {
 $haveCams = @(Invoke-Api GET "/cameras" $null $token | ForEach-Object { $_.id })
 $envLines = @()
 foreach ($c in $Cameras) {
-    $fields = @{ name = $c.name; streamUrl = "http://localhost:$($c.port)/stream/$($c.id).mjpg" }
+    $fields = @{ name = $c.name; streamUrl = "http://localhost:$($c.port)/stream/$($c.id).mjpg"; plateFormat = $c.plates }
     if ($haveCams -contains $c.id) {
         $fields["rotateKey"] = $true
         $r = Invoke-Api PATCH "/cameras/$($c.id)" $fields $token
@@ -194,7 +196,7 @@ $edge = Join-Path $Root "edge"
 $py = Join-Path $edge ".venv\Scripts\python.exe"
 $runner = Join-Path $Root "scripts\edge_runner.py"
 foreach ($c in $Cameras) {
-    Start-Logged "edge-$($c.stream)" $py @("`"$runner`"", "`"$StopFile`"", "--config", $c.config) $edge | Out-Null
+    Start-Logged "edge-$($c.stream)" $py @("`"$runner`"", "`"$StopFile`"", "--config", $c.config, "--plate-format", $c.plates) $edge | Out-Null
 }
 foreach ($c in $Cameras) { Wait-Until { Test-Port $c.port } 180 "Edge $($c.id)" }
 
