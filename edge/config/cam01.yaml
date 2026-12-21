@@ -35,6 +35,7 @@ decision:
   repeat_same_iou: 0.5            # boxes in one frame below this IoU are two vehicles
 
 ocr:
+  plate_format: TR                # plate rules of the country, TR | IN; same as the backend camera (decision 96)
   device: cpu
   det_model: PP-OCRv6_small_det
   rec_model: PP-OCRv6_small_rec

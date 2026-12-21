@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from ..association import Detection
+from ..ocr.plate_format_in import IN, PLATE_RE_IN
 
 # BGR colours per class; unknown classes are drawn in grey.
 COLOURS = {
@@ -60,7 +61,9 @@ def draw(image: np.ndarray, overlays: Iterable[Overlay]) -> np.ndarray:
 
 
 def format_plate(text: str) -> str:
-    """'34ABC12' -> '34 ABC 12' (display only, as in the frontend)."""
+    """'34ABC12' -> '34 ABC 12', 'TS17C3932' -> 'TS 17 C 3932' (display only, as in the frontend)."""
+    if IN.is_valid(text):
+        return " ".join(PLATE_RE_IN.fullmatch(text).groups())
     if len(text) < 3 or not text[:2].isdigit():
         return text
     i = 2

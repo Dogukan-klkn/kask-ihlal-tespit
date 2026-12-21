@@ -89,6 +89,7 @@ class EnhanceConfig(_Section):
 
 
 class OcrConfig(_Section):
+    plate_format: Literal["TR", "IN"] = "TR"  # plate rules of the camera's country (decision 96)
     device: str = Field(min_length=1)
     det_model: str = Field(min_length=1)
     rec_model: str = Field(min_length=1)

@@ -1,4 +1,8 @@
-"""Turkish plate normalisation, validation and position-based correction (PROJE.md 7.4-7.5).
+"""Plate normalisation, validation and position-based correction (PROJE.md 7.4-7.5).
+
+The rules of a country are a `PlateFormat`; every function defaults to the Turkish one (TR, below).
+Other countries live in their own module (plate_format_in.py) and are chosen per camera with
+`ocr.plate_format` (decision 96).
 
 A reading is a sequence of (character, confidence) pairs so that corrections keep each
 character's OCR confidence for the multi-frame consensus (7.6).
@@ -10,6 +14,7 @@ the upper line, digits on the lower line, so no length guessing is needed.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 Chars = list[tuple[str, float]]
@@ -46,8 +51,43 @@ def text_of(chars: Chars) -> str:
     return "".join(c for c, _ in chars)
 
 
-def is_valid(text: str) -> bool:
-    return PLATE_RE.fullmatch(text) is not None
+def _tr_zones(length: int) -> list[str]:
+    """Every letter/digit zone layout ('D'/'L' per position) a plate of this length can have."""
+    layouts = []
+    for n_letters, digit_counts in LAYOUTS.items():
+        for n_digits in digit_counts:
+            if PROVINCE_LEN + n_letters + n_digits == length:
+                layouts.append("D" * PROVINCE_LEN + "L" * n_letters + "D" * n_digits)
+    return layouts
+
+
+def _tr_line_zones(upper: int, lower: int) -> str | None:
+    """Upper line: 2-digit province code, then letters; lower line: digits only."""
+    if upper <= PROVINCE_LEN or not lower:
+        return None
+    return "D" * PROVINCE_LEN + "L" * (upper - PROVINCE_LEN) + "D" * lower
+
+
+@dataclass(frozen=True)
+class PlateFormat:
+    """Plate rules of one country."""
+    code: str
+    regex: re.Pattern[str]
+    letters: str                                  # letters accepted unchanged in a letter position
+    to_letter: Mapping[str, str]                  # look-alike corrections in a letter position
+    to_digit: Mapping[str, str]                   # look-alike corrections in a digit position
+    zones: Callable[[int], list[str]]             # length -> possible 'D'/'L' layouts
+    line_zones: Callable[[int, int], str | None]  # characters on the upper / lower line -> layout
+
+    def is_valid(self, text: str) -> bool:
+        return self.regex.fullmatch(text) is not None
+
+
+TR = PlateFormat("TR", PLATE_RE, PLATE_LETTERS, TO_LETTER, TO_DIGIT, _tr_zones, _tr_line_zones)
+
+
+def is_valid(text: str, fmt: PlateFormat = TR) -> bool:
+    return fmt.is_valid(text)
 
 
 @dataclass(frozen=True)
@@ -61,62 +101,50 @@ class Candidate:
         return "".join(c for c, _ in self.chars)
 
 
-def _zones(length: int) -> list[str]:
-    """Every letter/digit zone layout ('D'/'L' per position) a plate of this length can have."""
-    layouts = []
-    for n_letters, digit_counts in LAYOUTS.items():
-        for n_digits in digit_counts:
-            if PROVINCE_LEN + n_letters + n_digits == length:
-                layouts.append("D" * PROVINCE_LEN + "L" * n_letters + "D" * n_digits)
-    return layouts
-
-
-def _fit(chars: Chars, zones: str) -> Candidate | None:
+def _fit(chars: Chars, zones: str, fmt: PlateFormat) -> Candidate | None:
     fixed: list[tuple[str, float]] = []
     corrections, score = 0, 0.0
     for (c, conf), zone in zip(chars, zones):
         want_digit = zone == "D"
-        if (c.isdigit() if want_digit else c in PLATE_LETTERS):
+        if (c.isdigit() if want_digit else c in fmt.letters):
             fixed.append((c, conf))
             score += conf
             continue
-        mapped = (TO_DIGIT if want_digit else TO_LETTER).get(c)
+        mapped = (fmt.to_digit if want_digit else fmt.to_letter).get(c)
         if mapped is None:
             return None
         fixed.append((mapped, conf))
         corrections += 1
     cand = Candidate(tuple(fixed), corrections, score)
-    return cand if is_valid(cand.text) else None
+    return cand if fmt.is_valid(cand.text) else None
 
 
-def correct_lines(upper: Chars, lower: Chars) -> Candidate | None:
+def correct_lines(upper: Chars, lower: Chars, fmt: PlateFormat = TR) -> Candidate | None:
     """Position correction when the line split is known (decision 72).
 
-    Upper line: 2-digit province code, then letters; lower line: digits only. The joined
-    text must still match PLATE_RE (letter/digit counts, province range).
+    The zones follow from the number of characters on each line (fmt.line_zones). The joined
+    text must still match the country's regex (letter/digit counts, province range).
     """
-    if len(upper) <= PROVINCE_LEN or not lower:
-        return None
-    zones = "D" * PROVINCE_LEN + "L" * (len(upper) - PROVINCE_LEN) + "D" * len(lower)
-    return _fit(list(upper) + list(lower), zones)
+    zones = fmt.line_zones(len(upper), len(lower))
+    return None if zones is None else _fit(list(upper) + list(lower), zones, fmt)
 
 
-def candidates(chars: Chars) -> list[Candidate]:
+def candidates(chars: Chars, fmt: PlateFormat = TR) -> list[Candidate]:
     """All regex-valid corrections of a normalised reading (one per possible zone layout)."""
     found: dict[str, Candidate] = {}
-    for zones in _zones(len(chars)):
-        cand = _fit(chars, zones)
+    for zones in fmt.zones(len(chars)):
+        cand = _fit(chars, zones, fmt)
         if cand is not None and (cand.text not in found or cand.score > found[cand.text].score):
             found[cand.text] = cand
     return list(found.values())
 
 
-def best_correction(chars: Chars) -> Candidate | None:
+def best_correction(chars: Chars, fmt: PlateFormat = TR) -> Candidate | None:
     """Regex-valid candidate with the highest confidence of untouched characters (7.5).
 
     Ties go to fewer corrections, then to the alphabetically first text (deterministic).
     """
-    cands = candidates(chars)
+    cands = candidates(chars, fmt)
     if not cands:
         return None
     return min(cands, key=lambda c: (-c.score, c.corrections, c.text))

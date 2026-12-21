@@ -27,6 +27,7 @@ import numpy as np
 
 from ..config import OcrConfig
 from .consensus import LineText, OcrBox, PlateRead, read_crop, read_lines
+from .plate_formats import plate_format
 from .preprocess import enhance, line_crops
 
 log = logging.getLogger(__name__)
@@ -77,6 +78,7 @@ class PaddlePlateReader:
     def __init__(self, cfg: OcrConfig, cache_dir: Path,
                  factory: Callable[[OcrConfig, Path], tuple[Any, Any]] = _paddle_models) -> None:
         self.cfg = cfg
+        self.fmt = plate_format(cfg.plate_format)
         self.rec, self.engine = factory(cfg, cache_dir)
 
     def read(self, crop: np.ndarray) -> PlateRead:
@@ -85,11 +87,11 @@ class PaddlePlateReader:
             upper, lower = line_crops(img, self.cfg.line_bands)
             out = list(self.rec.predict([upper, lower], batch_size=2))
             lines = [LineText(str(r["rec_text"]), float(r["rec_score"])) for r in out]
-            return read_lines(lines[0], lines[1])
+            return read_lines(lines[0], lines[1], self.fmt)
         res = self.engine.predict(img)[0]
         boxes = [OcrBox(str(t), float(s), tuple(float(v) for v in b))
                  for t, s, b in zip(res["rec_texts"], res["rec_scores"], res["rec_boxes"])]
-        return read_crop(boxes, self.cfg.line_overlap_min)
+        return read_crop(boxes, self.cfg.line_overlap_min, self.fmt)
 
 
 _child_reader: Any = None  # the reader inside the OCR process

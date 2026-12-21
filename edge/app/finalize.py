@@ -21,6 +21,7 @@ from .config import EdgeConfig
 from .evidence.packager import ClipEncoder, EvidenceInput, encode_clip, write_package
 from .measure import MeasureLog
 from .ocr.consensus import READ, PlateRead, PlateResult, consensus
+from .ocr.plate_formats import plate_format
 from .pipeline import FinalizeJob
 
 log = logging.getLogger(__name__)
@@ -63,7 +64,8 @@ class EventFinalizer:
             if ocr_ms is not None:
                 ocr_ms.append(round((time.perf_counter() - t0) * 1000, 1))
         o = self.cfg.ocr
-        res = consensus(reads, job.plate_seen, o.consensus_conf_min, o.char_conf_min, o.min_agreeing_reads)
+        res = consensus(reads, job.plate_seen, o.consensus_conf_min, o.char_conf_min, o.min_agreeing_reads,
+                        plate_format(o.plate_format))
         return res, [c.frame_idx for c in job.crops]
 
     def finalize(self, job: FinalizeJob, queue_ms: float = 0.0) -> Path:

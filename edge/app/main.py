@@ -29,6 +29,7 @@ from .evidence.uploader import Uploader
 from .finalize import EventFinalizer, PlateReader
 from .heartbeat import MAX_BUCKETS, Heartbeat
 from .measure import MeasureLog
+from .ocr.plate_formats import FORMATS
 from .pipeline import CameraPipeline, PendingEvent
 from .rules.base import RuleResult
 from .rules.helmet_rule import HelmetRule
@@ -195,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - process en
     ap.add_argument("--config", required=True, help="camera config, e.g. config/cam01.yaml")
     ap.add_argument("--log-level", default="INFO")
     ap.add_argument("--measure-dir", help="write the F9 measurement log here (overrides runtime.measure_dir)")
+    ap.add_argument("--plate-format", choices=sorted(FORMATS), help="plate rules (overrides ocr.plate_format)")
     ap.add_argument("--run-note", default="", help="stored in the measurement log, e.g. the video behind the stream")
     args = ap.parse_args(argv)
     logging.basicConfig(level=args.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -205,12 +207,15 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - process en
         return 2
     if args.measure_dir:
         cfg = cfg.model_copy(update={"runtime": cfg.runtime.model_copy(update={"measure_dir": args.measure_dir})})
+    if args.plate_format:
+        cfg = cfg.model_copy(update={"ocr": cfg.ocr.model_copy(update={"plate_format": args.plate_format})})
     service = build(cfg, {"config_file": args.config, "commit": git_commit(), "note": args.run_note})
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     service.start()
-    log.info("camera %s running (model %s, imgsz %d)", cfg.camera.id, cfg.model.detector, cfg.model.imgsz)
+    log.info("camera %s running (model %s, imgsz %d, %s plates)", cfg.camera.id, cfg.model.detector, cfg.model.imgsz,
+             cfg.ocr.plate_format)
     try:
         service.run(stop)
     finally:

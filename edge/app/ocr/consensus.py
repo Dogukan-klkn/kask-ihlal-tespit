@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
-from .plate_format import Chars, best_correction, correct_lines, is_valid, normalize, text_of
+from .plate_format import TR, Chars, PlateFormat, best_correction, correct_lines, is_valid, normalize, text_of
 
 READ, UNREADABLE, NO_PLATE = "READ", "UNREADABLE", "NO_PLATE"
 
@@ -76,10 +76,10 @@ class PlateRead:
         return sum(c for _, c in src) / len(src) if src else 0.0
 
 
-def read_crop(boxes: list[OcrBox], overlap_min: float) -> PlateRead:
+def read_crop(boxes: list[OcrBox], overlap_min: float, fmt: PlateFormat = TR) -> PlateRead:
     """Whole-crop reading (joint mode): line merge, then correction over every zone layout."""
     chars = normalize(merge_lines(boxes, overlap_min))
-    cand = best_correction(chars)
+    cand = best_correction(chars, fmt)
     return PlateRead(raw=text_of(chars), chars=cand.chars if cand else None)
 
 
@@ -93,10 +93,10 @@ class LineText:
         return [(c, self.conf) for c in self.text]
 
 
-def read_lines(upper: LineText, lower: LineText) -> PlateRead:
+def read_lines(upper: LineText, lower: LineText, fmt: PlateFormat = TR) -> PlateRead:
     """Line-by-line reading (decision 72): upper + lower text, zones known from the split."""
     up, low = normalize(upper.chars()), normalize(lower.chars())
-    cand = correct_lines(up, low)
+    cand = correct_lines(up, low, fmt)
     return PlateRead(raw=text_of(up + low), chars=cand.chars if cand else None)
 
 
@@ -120,7 +120,7 @@ def agreement(reads: list[PlateRead], text: str) -> int:
 
 
 def consensus(reads: list[PlateRead], plate_seen: bool, consensus_conf_min: float,
-              char_conf_min: float, min_agreeing_reads: int) -> PlateResult:
+              char_conf_min: float, min_agreeing_reads: int, fmt: PlateFormat = TR) -> PlateResult:
     """Character-level, confidence-weighted vote over the crops of one track (7.6).
 
     plate_seen: whether any frame of the track had a plate box (NO_PLATE vs UNREADABLE).
@@ -160,7 +160,9 @@ def consensus(reads: list[PlateRead], plate_seen: bool, consensus_conf_min: floa
     min_char = min(winner_confs)
 
     # Step 4: re-validate; then both confidence gates for READ.
-    if (is_valid(plate) and cons >= consensus_conf_min and min_char >= char_conf_min
+    # Turkish: the module-level one-argument call, which the ML measurement code replaces.
+    valid_text = is_valid(plate) if fmt is TR else fmt.is_valid(plate)
+    if (valid_text and cons >= consensus_conf_min and min_char >= char_conf_min
             and agreement(valid, plate) >= min_agreeing_reads):
         return PlateResult(READ, plate, cons, min_char, log)
     return PlateResult(UNREADABLE, None, cons, min_char, log)
