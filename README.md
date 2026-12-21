@@ -92,7 +92,7 @@ Edge süreçleri önce bekleyen ihlalleri paketleyip gönderir; bu en fazla `-Ed
 ### 6. Demo verisi, yedek ve geri yükleme
 
 `demo_backup\` klasöründe sunum için hazırlanmış bir demo durumu var (git dışı; kanıt görüntülerinde gerçek kişiler var):
-- 98 ihlal. Bunlardan 3'ü Operator tarafından incelendi: 1 onaylı (örnek plaka `34 ABC 12`), 1 "plaka tespit edilemedi", 1 reddedildi. Kalanlar inceleme kuyruğunda.
+- 189 ihlal (CAM-01 44, CAM-02 145). CAM-01'de 9 ihlalin plakasını OCR okudu. 3 ihlali Operator inceledi: 1 onaylı (OCR önerisi `TS 17 C 3932`), 1 "plaka tespit edilemedi", 1 reddedildi. Kalanlar inceleme kuyruğunda.
 - Ayrıca kanıt dosyaları ve saatlik araç sayaçları.
 
 Sunumdan önce bir şey bozulursa, tek komutla bu duruma dönüp sistemi başlatın (~1–2 dk):
@@ -121,8 +121,10 @@ Yedek, PostgreSQL'in özel biçiminde bir `pg_dump` dosyası ile kanıt klasör�
 
 - **Hız:** RTX 3050 Laptop'ta iki kamerayla kamera başına 10–13 FPS (1440p kaynakta 12,7, 10 FPS'lik HELMET kaynağında 10,0). Karar kuralı ~4,4 FPS'e kadar çalışır ([f9_performance.md](docs/reports/f9_performance.md)).
 - **Paketleme kapasitesi:** OCR ve kanıt paketi kamera başına dakikada ~11 ihlal yetiştirir. Daha yoğun ihlalde kuyruk birikir. İhlal kaybolmaz ama bildirim dakikalarca gecikir; döngüdeki HELMET videosunda bu oluşur. Seyrek ihlalde karar → bildirim ~6–11 sn.
-- **Plaka genişliği:** OCR için plaka ≥ ~90 px olmalı. Bu, 1080p ve 30° yatay görüş açısında kameraya ~9,6 m'den yakın geçiş demek. Demo videolarında plakaların çoğu daha küçük veya görünmüyor, bu yüzden `READ` nadirdir.
-- **Gerçek Türk motosiklet plakası verisi yok:** plaka sonuçları Brezilya, sentetik ve Türk otomobil plakalarından ([ML_SUMMARY.md](docs/reports/ML_SUMMARY.md) bölüm 6). Videolardaki plakalar Türk değil.
+- **Plaka genişliği:** OCR için plaka ≥ ~90 px olmalı. Bu, 1080p ve 30° yatay görüş açısında kameraya ~9,6 m'den yakın geçiş demek. Trafik videolarında plakaların çoğu daha küçük veya görünmüyor, bu yüzden `READ` azdır; CAM-01 demo videosu, plakaların okunabilir göründüğü bir sahne olarak seçildi.
+- **Plaka ülkesi:** kamera ayarıdır, varsayılan Türkiye (karar 96). Demo videolarındaki plakalar Türk değil; CAM-01 demoda Hindistan (`IN`) olarak ayarlı. `ocr.plate_format` (veya `--plate-format`) ile paneldeki **Kameralar → Plaka ülkesi** aynı olmalı; farklıysa backend okunan plakayı kabul etmez ve paket `edge\outbox_rejected\` içine düşer.
+- **Güç modu:** Performans gerekir. Silent modda iki kamerayla hız 10 FPS'in altına düştü, kuyruk belleği doldurdu ve gecikme dakikalara çıktı.
+- **Gerçek Türk motosiklet plakası verisi yok:** plaka sonuçları Brezilya, sentetik ve Türk otomobil plakalarından ([ML_SUMMARY.md](docs/reports/ML_SUMMARY.md) bölüm 6).
 - **Sistem tek başına ceza kesemez:** testte ihlallerin yaklaşık üçte biri yakalanıyor; kalabalık sahnede yanlış oranı yüksek. Her ihlal görevli onayından geçer.
 - **Docker imajları güncel değil:** backend ve frontend imajları F6b öncesidir; yeniden derlenmedi (ağ indirmesi gerekir). Sistem yerelde çalıştırılır.
 - **Kaynak:** iki edge süreci birlikte ~6 GB RAM kullanır. Bellek yetmezse Windows sayfa dosyasını büyütür ve sistem diskinde ~10 GB daha yer kaplar.
