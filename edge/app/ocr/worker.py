@@ -28,7 +28,7 @@ import numpy as np
 from ..config import OcrConfig
 from .consensus import LineText, OcrBox, PlateRead, read_crop, read_lines
 from .plate_formats import plate_format
-from .preprocess import enhance, line_crops
+from .preprocess import cut_left, enhance, line_crops
 
 log = logging.getLogger(__name__)
 
@@ -79,12 +79,18 @@ class PaddlePlateReader:
                  factory: Callable[[OcrConfig, Path], tuple[Any, Any]] = _paddle_models) -> None:
         self.cfg = cfg
         self.fmt = plate_format(cfg.plate_format)
+        self.strip = cfg.country_strip.get(cfg.plate_format, 0.0)  # share of the width; no strip by default
         self.rec, self.engine = factory(cfg, cache_dir)
 
     def read(self, crop: np.ndarray) -> PlateRead:
         img = enhance(crop, self.cfg.enhance)
         if self.cfg.read_mode == "lines":
             upper, lower = line_crops(img, self.cfg.line_bands)
+            if self.strip > 0:
+                # The country strip is read as an extra letter before the state code. Only the upper
+                # line is cut: the lower line may start at the edge, and a lost first letter there
+                # gave valid but wrong plates (decision 97).
+                upper = line_crops(enhance(cut_left(crop, self.strip), self.cfg.enhance), self.cfg.line_bands)[0]
             out = list(self.rec.predict([upper, lower], batch_size=2))
             lines = [LineText(str(r["rec_text"]), float(r["rec_score"])) for r in out]
             return read_lines(lines[0], lines[1], self.fmt)

@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from app.config import EnhanceConfig
-from app.ocr.preprocess import band_rects, enhance, line_crops
+from app.ocr.preprocess import band_rects, cut_left, enhance, line_crops
 
 ENH = EnhanceConfig(min_width=320, clahe_clip=2.0, clahe_tile=4, sharpen=0.5, sharpen_sigma=1.0)
 TR_BANDS = [(0.0, 0.56), (0.44, 0.96)]  # edge/config ocr.line_bands
@@ -61,3 +61,9 @@ def test_line_crops_are_full_width_and_top_to_bottom():
     upper, lower = line_crops(img, TR_BANDS)
     assert upper.shape == (112, 320, 3) and lower.shape == (104, 320, 3)
     assert upper[0, 0, 0] == 50 and lower[-1, 0, 0] == 200
+
+
+def test_cut_left_removes_the_share_of_the_width():
+    img = np.arange(2 * 100 * 3, dtype=np.uint8).reshape(2, 100, 3)
+    assert np.array_equal(cut_left(img, 0.14), img[:, 14:])
+    assert cut_left(img, 0.0) is img

@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -101,6 +101,8 @@ class OcrConfig(_Section):
     # joint: detection + recognition on the whole crop, then line merge (7.4).
     read_mode: Literal["lines", "joint"]
     line_bands: list[tuple[float, float]] = Field(min_length=2, max_length=2)  # [top, bottom] height shares
+    # Left share of the crop cut from the upper line before OCR, per plate format (decision 97).
+    country_strip: dict[Literal["TR", "IN"], Annotated[float, Field(ge=0, lt=0.5)]] = Field(default_factory=dict)
     line_overlap_min: float = Ratio     # joint mode: vertical overlap / smaller box height (decision 70)
     enhance: EnhanceConfig
     best_n_crops: int = Field(gt=0)

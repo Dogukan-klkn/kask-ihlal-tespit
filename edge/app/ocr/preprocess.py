@@ -43,6 +43,11 @@ def band_rects(bands: Sequence[tuple[float, float]], width: int, height: int) ->
     return rects
 
 
+def cut_left(crop: np.ndarray, share: float) -> np.ndarray:
+    """The crop without its left `share` of the width (country strip); share 0 returns it unchanged."""
+    return crop[:, int(round(share * crop.shape[1])):] if share > 0 else crop
+
+
 def line_crops(crop: np.ndarray, bands: Sequence[tuple[float, float]]) -> list[np.ndarray]:
     """Upper and lower line images of a (normally enhanced) plate crop, top to bottom."""
     h, w = crop.shape[:2]

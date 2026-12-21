@@ -98,3 +98,30 @@ def test_reader_uses_the_configured_format(cfg, tmp_path, code, upper, lower, te
 
 def test_display_groups():
     assert format_plate("TS17C3932") == "TS 17 C 3932" and format_plate("TS15EG8120") == "TS 15 EG 8120"
+
+
+def seen_by_ocr(ocr, tmp_path, crop):
+    seen = []
+
+    class Rec:
+        def predict(self, imgs, batch_size):
+            seen.extend(imgs)
+            return [{"rec_text": "", "rec_score": 0.0}] * 2
+    PaddlePlateReader(ocr, tmp_path, factory=lambda c, d: (Rec(), None)).read(crop)
+    return seen
+
+
+def test_country_strip_is_cut_from_the_upper_line_of_indian_plates_only(cfg, tmp_path):
+    crop = np.random.default_rng(0).integers(0, 255, (300, 400, 3), np.uint8)
+    assert cfg.ocr.country_strip == {"TR": 0.0, "IN": 0.14}
+    full = seen_by_ocr(cfg.ocr.model_copy(update={"country_strip": {}}), tmp_path, crop)
+    tr = seen_by_ocr(cfg.ocr, tmp_path, crop)
+    assert all(np.array_equal(a, b) for a, b in zip(tr, full))          # Turkish input is unchanged
+    up, low = seen_by_ocr(cfg.ocr.model_copy(update={"plate_format": "IN"}), tmp_path, crop)
+    assert up.shape[1] == 400 - 56 and np.array_equal(low, full[1])     # lower line keeps its first letter
+
+
+def test_country_strip_is_validated(cfg):
+    for bad in ({"IN": 0.5}, {"IN": -0.1}, {"DE": 0.1}):
+        with pytest.raises(ValidationError):
+            OcrConfig.model_validate({**cfg.ocr.model_dump(), "country_strip": bad})

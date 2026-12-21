@@ -45,6 +45,7 @@ ocr:
   cpu_threads: 2                  # CPU threads for OCR; leaves CPU for the detection loop
   read_mode: lines                # lines: two bands, recognition only (decision 72) | joint: det + rec + line merge
   line_bands: [[0.00, 0.56], [0.44, 0.96]]   # [top, bottom] shares of the crop height (official TR layout)
+  country_strip: {TR: 0.0, IN: 0.14}  # left share cut from the upper line before OCR ("IND" strip, decision 97)
   line_overlap_min: 0.70          # joint mode: same line if vertical overlap / smaller height >= this (decision 70)
   enhance:                        # 7.3
     min_width: 320                # narrower crops are upscaled (cubic) to this width
