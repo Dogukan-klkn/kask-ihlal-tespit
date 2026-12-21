@@ -81,12 +81,26 @@ def test_side_by_side_motorcycles_do_not_share_heads_or_plates(cfg):
 
 
 def test_overlapping_vehicles_assign_each_object_once(cfg):
-    # Two vehicles overlap; a head and a plate lying in both regions go to exactly one of them.
+    # Two vehicles overlap; a head lying in both regions goes to exactly one of them, a plate to neither.
     dets = [Detection("motorcycle", 0.9, (0, 300, 100, 450), 1),
             Detection("motorcycle", 0.9, (60, 300, 160, 450), 2),
             Detection("no_helmet", 0.9, (70, 200, 100, 230)),  # centre x 85: 25 px from #2, 35 from #1
             Detection("plate", 0.8, (70, 420, 90, 440))]
     groups = associate(dets, cfg.association)
     assert sum(len(g.heads) for g in groups.values()) == 1
-    assert sum(len(g.plates) for g in groups.values()) == 1
     assert len(groups[2].heads) == 1  # nearer region centre wins when overlaps tie
+    assert all(g.plates == [] and len(g.shared_plates) == 1 for g in groups.values())
+
+
+def test_plate_of_a_neighbour_is_not_given_to_the_violator(cfg):
+    # Decision 98, boxes from the CAM-01 demo video: the violator (#54) leaves the frame on the right and
+    # its box overlaps the neighbour's (#73), whose plate centre then lies in both boxes.
+    plate = Detection("plate", 0.9, (2316, 900, 2420, 970))
+    own = Detection("plate", 0.9, (2512, 880, 2560, 930))
+    violator = Detection("motorcycle", 0.72, (2284, 620, 2560, 1150), 54)
+    neighbour = Detection("motorcycle", 0.77, (2043, 600, 2508, 1150), 73)
+    groups = associate([violator, neighbour, plate, own], cfg.association)
+    assert groups[54].plates == [own] and groups[73].plates == []
+    # Once the boxes no longer both contain it, the plate goes to its owner again.
+    apart = Detection("motorcycle", 0.72, (2430, 620, 2560, 1150), 54)
+    assert associate([apart, neighbour, plate], cfg.association)[73].plates == [plate]

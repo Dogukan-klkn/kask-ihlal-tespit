@@ -53,6 +53,14 @@ def test_plate_frames_and_track_expiry():
     assert reg.remove(1).track_id == 1 and reg.get(1) is None and reg.remove(1) is None
 
 
+def test_shared_plate_counts_as_seen_but_is_not_kept_as_the_vehicles_plate():
+    g = group()
+    g.shared_plates = [Detection("plate", 0.8, (30, 420, 70, 440))]
+    reg = TrackRegistry(0.45, 0.25)
+    reg.update(0, 0.0, {1: g})
+    assert reg.get(1).plate_frames == 1 and reg.get(1).window[-1].plates == ()  # UNREADABLE, not NO_PLATE
+
+
 def test_window_uses_frame_time_not_frame_count():
     """A long gap empties the window even though few frames passed (decision 57)."""
     reg = TrackRegistry(0.45, 0.25)

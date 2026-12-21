@@ -35,6 +35,7 @@ class FrameObservation:
     vehicle: Detection
     heads: tuple[Detection, ...]  # heads counted with conf >= head_count_conf
     plates: tuple[Detection, ...]
+    shared_plates: tuple[Detection, ...] = ()  # owner unknown: never cropped, drawn or read (decision 98)
 
     @property
     def rider_count(self) -> int:
@@ -61,7 +62,7 @@ class TrackState:
     last_frame: int
     last_timestamp: float
     class_votes: Counter = field(default_factory=Counter)
-    plate_frames: int = 0  # frames in which a plate box was associated (NO_PLATE vs UNREADABLE)
+    plate_frames: int = 0  # frames with a plate box on the vehicle, shared ones included (NO_PLATE vs UNREADABLE)
     emitted: set[str] = field(default_factory=set)  # violation types already produced
     window: deque[FrameObservation] = field(init=False)
     # Every vehicle box of the track: frame index -> (timestamp, box); repeat suppression (decision 92).
@@ -87,7 +88,7 @@ class TrackState:
         self.boxes[obs.frame_idx] = (obs.timestamp, obs.vehicle.box)
         self.last_frame = obs.frame_idx
         self.last_timestamp = obs.timestamp
-        if obs.plates:
+        if obs.plates or obs.shared_plates:
             self.plate_frames += 1
 
     def class_ratio(self, cls: str) -> float:
@@ -121,7 +122,8 @@ class TrackRegistry:
                                    last_timestamp=timestamp)
                 self.tracks[tid] = state
             heads = tuple(h for h in g.heads if h.conf >= self.head_count_conf)
-            state.add(FrameObservation(frame_idx, timestamp, g.vehicle, heads, tuple(g.plates)))
+            state.add(FrameObservation(frame_idx, timestamp, g.vehicle, heads, tuple(g.plates),
+                                       tuple(g.shared_plates)))
             updated.append(state)
         return updated
 

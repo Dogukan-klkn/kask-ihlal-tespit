@@ -2,6 +2,7 @@
 
 Pure geometry on detection lists; no model or image access. Every head and plate is
 assigned to at most one vehicle so that two vehicles side by side never share a head.
+A plate that could belong to two vehicles is given to neither (decision 98).
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ class VehicleGroup:
     riders: list[Detection] = field(default_factory=list)
     heads: list[Detection] = field(default_factory=list)
     plates: list[Detection] = field(default_factory=list)
+    shared_plates: list[Detection] = field(default_factory=list)  # seen, but also inside another vehicle's box
 
 
 def area(b: Box) -> float:
@@ -123,11 +125,12 @@ def associate(detections: list[Detection], cfg: AssociationConfig) -> dict[int, 
         if tid is not None:
             groups[tid].heads.append(h)
 
-    # Rule 4: plate -> vehicle whose box contains the plate centre.
+    # Rule 4: plate -> the only vehicle whose box contains the plate centre. When boxes overlap and
+    # several contain it, the owner is unknown in this frame: the plate is never read for any of them,
+    # so that an innocent rider's plate cannot end up on a neighbour's violation (decision 98).
     for p in (d for d in detections if d.cls == PLATE_CLASS):
         px, py = center(p.box)
-        tid = _pick([(tid, g.vehicle.box) for tid, g in groups.items()
-                     if contains_point(g.vehicle.box, px, py)], p.box)
-        if tid is not None:
-            groups[tid].plates.append(p)
+        owners = [g for g in groups.values() if contains_point(g.vehicle.box, px, py)]
+        for g in owners:
+            (g.plates if len(owners) == 1 else g.shared_plates).append(p)
     return groups
