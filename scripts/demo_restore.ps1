@@ -5,7 +5,8 @@
 # and, with -Start, starts the demo again. Also works after the Docker volume was deleted.
 param(
     [string]$From = "demo_backup",
-    [switch]$Start
+    [switch]$Start,
+    [switch]$SingleCamera    # with -Start: run only CAM-01 (fallback for a slow computer)
 )
 
 $ErrorActionPreference = "Continue"
@@ -68,5 +69,9 @@ if (Test-Path -LiteralPath (Join-Path $Src "evidence")) { Copy-Item -LiteralPath
 if (Test-Path -LiteralPath (Join-Path $Src "edge_state")) { Copy-Item -LiteralPath (Join-Path $Src "edge_state") -Destination (Join-Path $Root "edge\state") -Recurse }
 
 Write-Host "Demo state restored from $From." -ForegroundColor Green
-if ($Start) { & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "demo_start.ps1") -SkipBuild }
+if ($Start) {
+    $startArgs = @("-SkipBuild")
+    if ($SingleCamera) { $startArgs += "-SingleCamera" }
+    & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "demo_start.ps1") @startArgs
+}
 else { Write-Host "Start the demo: powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1 -SkipBuild" }

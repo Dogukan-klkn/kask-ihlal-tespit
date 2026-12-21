@@ -9,7 +9,8 @@
 param(
     [string]$Cam01Video = "samples\cam01.mp4",
     [string]$Cam02Video = "samples\cam02.mp4",
-    [switch]$SkipBuild          # reuse backend\dist (faster restart)
+    [switch]$SkipBuild,         # reuse backend\dist (faster restart)
+    [switch]$SingleCamera       # fallback for a slow computer: only CAM-01 (one stream, one edge process)
 )
 
 # Continue: in Windows PowerShell 5.1 a native tool writing to stderr (docker, npm) would abort
@@ -33,6 +34,7 @@ $Cameras = @(
     @{ id = "CAM-01"; name = "CAM-01 RideSafe (arka)";   stream = "cam01"; port = 8001; video = $Cam01Video; config = "config/cam01.yaml"; plates = "IN"; envKey = "CAM01_API_KEY" },
     @{ id = "CAM-02"; name = "CAM-02 HELMET (Mandalay)"; stream = "cam02"; port = 8002; video = $Cam02Video; config = "config/cam02.yaml"; plates = "TR"; envKey = "CAM02_API_KEY" }
 )
+if ($SingleCamera) { $Cameras = @($Cameras | Where-Object { $_.id -eq "CAM-01" }) }
 
 function Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 function Fail($msg) { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
@@ -95,12 +97,12 @@ function Test-Docker { cmd.exe /c "docker info >nul 2>&1"; return $LASTEXITCODE 
 # ------------------------------------------------------------------ checks
 Step "Checking prerequisites"
 if (Test-Path -LiteralPath $PidFile) { Fail "a demo seems to be running (.demo\pids.json). Run scripts\demo_stop.ps1 first." }
-foreach ($port in 3000, 5173, 8001, 8002) { if (Test-Port $port) { Fail "port $port is already in use" } }
+foreach ($port in @(3000, 5173) + @($Cameras | ForEach-Object { $_.port })) { if (Test-Port $port) { Fail "port $port is already in use" } }
 foreach ($cmd in "docker", "node", "npm", "ffmpeg") {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { Fail "'$cmd' not found on PATH (README: on kosullar)" }
 }
 $need = @("backend\.env", "frontend\.env", "infra\.env", "backend\node_modules", "frontend\node_modules",
-          "edge\.venv\Scripts\python.exe", "models\yolo26s-helmet6-v2.pt", $Cam01Video, $Cam02Video)
+          "edge\.venv\Scripts\python.exe", "models\yolo26s-helmet6-v2.pt") + @($Cameras | ForEach-Object { $_.video })
 foreach ($n in $need) { if (-not (Test-Path -LiteralPath (Join-Path $Root $n))) { Fail "missing: $n (README: on kosullar)" } }
 $freeGB = (Get-PSDrive -Name ($Root.Substring(0, 1))).Free / 1GB
 if ($freeGB -lt 15) { Write-Host ("WARNING: only {0:n1} GB free on the system disk; two edge processes may need ~15 GB (page file)" -f $freeGB) -ForegroundColor Yellow }
@@ -204,6 +206,7 @@ Write-Host ""
 Write-Host "Demo is running." -ForegroundColor Green
 Write-Host "  Panel:      http://localhost:5173"
 foreach ($u in $DemoUsers) { Write-Host ("  {0,-9} {1} / {2}" -f $u.role, $u.email, $u.password) }
-Write-Host "  Live views: http://localhost:8001/stream/CAM-01.mjpg , http://localhost:8002/stream/CAM-02.mjpg"
+if ($SingleCamera) { Write-Host "  Single camera mode: only CAM-01 runs; CAM-02 is shown as offline" }
+Write-Host ("  Live views: " + (($Cameras | ForEach-Object { "http://localhost:$($_.port)/stream/$($_.id).mjpg" }) -join " , "))
 Write-Host "  Logs:       .demo\logs\"
 Write-Host "  Stop:       powershell -ExecutionPolicy Bypass -File scripts\demo_stop.ps1"
