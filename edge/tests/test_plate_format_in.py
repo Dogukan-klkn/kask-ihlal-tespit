@@ -17,14 +17,14 @@ def lines(upper, lower, conf=0.99):
     return read_lines(LineText(upper, conf), LineText(lower, conf), IN)
 
 
-@pytest.mark.parametrize("text", ["TS17C3932", "TS35D1579", "TS15EG8120", "AP13N0386", "KA01ABC1234", "OD02A0001"])
+@pytest.mark.parametrize("text", ["TS17C3932", "TS35D1579", "TS15EG8120", "AP13N0386", "OD02A0001"])
 def test_valid(text):
     assert is_valid(text, IN) and not is_valid(text)  # and never a Turkish plate
 
 
 @pytest.mark.parametrize("text", [
     "34ABC12", "XX17C3932", "TS00C3932", "TS17I3932", "TS17O3932", "TS17C393", "TS17C39321", "TS173932",
-    "TS17ABCD3932", "TS 17 C 3932", "ts17c3932", ""])
+    "TS17ABCD3932", "KA01ABC1234", "TS15FTH2422", "TS 17 C 3932", "ts17c3932", ""])
 def test_invalid(text):
     assert not is_valid(text, IN)
 
@@ -51,6 +51,7 @@ def test_line_correction(upper, lower, text):
     ("TS17C3", "932"),      # lower line shorter than the number
     ("LIS1", "GEW2627"),    # unknown state
     ("TS17", "K39K2"),      # K has no digit look-alike
+    ("TS15FT", "H2422"),    # extra letter: three series letters are not read (decision 98)
     ("TS17", ""), ("", ""), ("34ABC", "123")])
 def test_uncorrectable_lines_give_no_text(upper, lower):
     r = lines(upper, lower)
