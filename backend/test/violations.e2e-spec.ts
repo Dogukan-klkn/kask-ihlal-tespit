@@ -536,3 +536,33 @@ describe('login rate limit (decision 49)', () => {
     expect(await prisma.auditLog.count({ where: { action: 'LOGIN_RATE_LIMITED' } })).toBe(before + 1);
   });
 });
+
+describe('plate format per camera (decision 96)', () => {
+  const plate = { status: 'READ', text: 'TS17C3932', consensus_conf: 1, reads: [] };
+
+  it('ingest and officer review follow the country set on the camera', async () => {
+    expect((await send(samplePackage({ manifest: { plate } }))).status).toBe(400); // CAM-01 is Turkish by default
+    const cam = await api().post('/api/v1/cameras').set('Authorization', auth.ADMIN).send({ id: 'CAM-IN', name: 'IN', plateFormat: 'IN' });
+    expect(cam.status).toBe(201);
+    expect(cam.body.camera.plateFormat).toBe('IN');
+    const pkg = samplePackage({ cameraId: 'CAM-IN', manifest: { plate } });
+    expect((await send(pkg, cam.body.apiKey)).status).toBe(201);
+
+    const url = `/api/v1/violations/${pkg.manifest.event_id}`;
+    const review = (plateText: string) => api().patch(`${url}/review`).set('Authorization', auth.ADMIN).send({ decision: 'CONFIRMED', plateText });
+    expect((await api().get(url).set('Authorization', auth.ADMIN)).body.camera.plateFormat).toBe('IN');
+    expect((await review('34 ABC 123')).status).toBe(400);
+    const ok = await review('ts 17 c 3932');
+    expect(ok.body).toMatchObject({ confirmedPlate: 'TS17C3932', plateSource: 'OCR_ACCEPTED' });
+    const found = await api().get('/api/v1/search/plates').query({ q: 'TS 17' }).set('Authorization', auth.ADMIN);
+    expect(found.body.items.map((v: any) => v.id)).toEqual([pkg.manifest.event_id]);
+  });
+
+  it('is Turkish by default, can be changed and rejects unknown countries', async () => {
+    const patch = (body: object) => api().patch('/api/v1/cameras/CAM-IN').set('Authorization', auth.ADMIN).send(body);
+    const all = await api().get('/api/v1/cameras').set('Authorization', auth.ADMIN);
+    expect(all.body.find((c: any) => c.id === 'CAM-01').plateFormat).toBe('TR');
+    expect((await patch({ plateFormat: 'DE' })).status).toBe(400);
+    expect((await patch({ plateFormat: 'TR' })).body.camera.plateFormat).toBe('TR');
+  });
+});

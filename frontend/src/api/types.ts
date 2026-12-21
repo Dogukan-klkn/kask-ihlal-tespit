@@ -1,5 +1,6 @@
 import type { Role } from '../lib/access';
 import type { ViolationSummary } from '../lib/format';
+import type { PlateFormat } from '../lib/plate';
 
 export interface User {
   id: string;
@@ -28,6 +29,7 @@ export interface LiveCamera {
 
 export interface Camera extends LiveCamera {
   config: Record<string, unknown>;
+  plateFormat: PlateFormat;
 }
 
 export interface ViolationListItem extends ViolationSummary {
@@ -61,7 +63,7 @@ export interface ViolationDetail extends Omit<ViolationListItem, 'thumbnailUrl'>
   reviewedAt: string | null;
   reviewNote: string | null;
   reviewedBy: { id: string; fullName: string } | null;
-  camera: { id: string; name: string; location: string | null };
+  camera: { id: string; name: string; location: string | null; plateFormat: PlateFormat };
   riders: { label: 'helmet' | 'no_helmet'; conf: number; bbox: number[]; position: string | null }[];
   ocrReads: { frameIndex: number | null; rawText: string; correctedText: string | null; conf: number }[];
   files: EvidenceFile[];

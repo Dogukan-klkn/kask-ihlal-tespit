@@ -22,3 +22,13 @@ describe('plate normalisation (11.3)', () => {
     for (const bad of ['34Q1234', '34AW123', '34XYZ12']) expect(isValidPlate(bad)).toBe(false);
   });
 });
+
+describe('Indian plates (decision 96)', () => {
+  it.each(['TS17C3932', 'TS15EG8120', 'AP13N0386', 'KA01ABC1234'])('accepts %s only with format IN', (p) => {
+    expect(isValidPlate(p, 'IN')).toBe(true);
+    expect(isValidPlate(p)).toBe(false);
+  });
+  it.each(['34ABC12', 'XX17C3932', 'TS00C3932', 'TS17I3932', 'TS17O3932', 'TS17C393', 'TS173932', 'TS17ABCD3932', 'TS 17 C 3932', ''])('rejects %j', (p) =>
+    expect(isValidPlate(p, 'IN')).toBe(false),
+  );
+});

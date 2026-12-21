@@ -1,6 +1,6 @@
 // Evidence manifest validation (PROJE.md 8.3). Pure; returns a typed manifest or throws
 // ManifestError with a path to the offending field.
-import { isValidPlate, normalizePlate } from '../common/plate.js';
+import { isValidPlate, normalizePlate, PLATE_COUNTRY, type PlateFormat } from '../common/plate.js';
 
 export class ManifestError extends Error {}
 
@@ -67,7 +67,7 @@ function nullable<T>(v: unknown, f: (x: unknown) => T): T | null {
   return v === null || v === undefined ? null : f(v);
 }
 
-export function parseManifest(input: unknown): Manifest {
+export function parseManifest(input: unknown, plateFormat: PlateFormat = 'TR'): Manifest {
   const m = obj(input, 'manifest');
   const event_id = str(m.event_id, 'event_id', 36);
   if (!UUID.test(event_id)) throw new ManifestError('event_id must be a UUID');
@@ -107,7 +107,7 @@ export function parseManifest(input: unknown): Manifest {
   if (status === 'READ') {
     const raw = str(p.text, 'plate.text', 32);
     text = normalizePlate(raw);
-    if (!isValidPlate(text)) throw new ManifestError(`plate.text "${raw}" is not a valid Turkish plate`);
+    if (!isValidPlate(text, plateFormat)) throw new ManifestError(`plate.text "${raw}" is not a valid ${PLATE_COUNTRY[plateFormat]} plate`);
   } else if (p.text !== null && p.text !== undefined) {
     // The system never fills in a plate it could not read (7.6).
     throw new ManifestError(`plate.text must be null when plate.status is ${status}`);

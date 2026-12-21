@@ -44,7 +44,7 @@ export class IngestService {
     if (manifestBytes.length > this.env.ingestMaxManifestBytes) return reject('bad', 'manifest too large', 'manifest_too_large');
     let manifest: Manifest;
     try {
-      manifest = parseManifest(JSON.parse(manifestText));
+      manifest = parseManifest(JSON.parse(manifestText), camera.plateFormat);
     } catch (e) {
       if (e instanceof SyntaxError || e instanceof ManifestError) return reject('bad', `invalid manifest: ${e.message}`, 'invalid_manifest');
       throw e;

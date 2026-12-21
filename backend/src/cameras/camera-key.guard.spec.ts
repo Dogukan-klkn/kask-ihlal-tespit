@@ -23,7 +23,7 @@ describe('camera API keys', () => {
 
 describe('CameraKeyGuard', () => {
   const key = generateApiKey();
-  const camera = { id: 'CAM-01', name: 'Ana Yol' };
+  const camera = { id: 'CAM-01', name: 'Ana Yol', plateFormat: 'TR' };
 
   function run(header: unknown) {
     const findUnique = vi.fn(async ({ where }: { where: { apiKeyHash: string } }) =>
@@ -40,7 +40,7 @@ describe('CameraKeyGuard', () => {
     await expect(result).resolves.toBe(true);
     expect(req.camera).toEqual(camera);
     // Only the hash ever reaches the database.
-    expect(findUnique.mock.calls[0][0]).toEqual({ where: { apiKeyHash: hashApiKey(key) }, select: { id: true, name: true } });
+    expect(findUnique.mock.calls[0][0]).toEqual({ where: { apiKeyHash: hashApiKey(key) }, select: { id: true, name: true, plateFormat: true } });
   });
 
   it('missing, malformed or unknown keys -> 401', async () => {

@@ -5,6 +5,9 @@ import { api } from '../api/client';
 import type { Camera } from '../api/types';
 import { CameraStatus, ErrorBox, Field, Loading } from '../components/ui';
 import { formatDateTime } from '../lib/format';
+import type { PlateFormat } from '../lib/plate';
+
+const COUNTRY: Record<PlateFormat, string> = { TR: 'Türkiye', IN: 'Hindistan' };
 
 type CameraResult = { camera: Camera; apiKey?: string };
 
@@ -37,12 +40,13 @@ export function CamerasPage() {
       <ErrorBox error={cameras.error ?? rotate.error} />
       {cameras.isPending ? <Loading /> : cameras.data && (
         <table className="table">
-          <thead><tr><th>Kimlik</th><th>Ad</th><th>Konum</th><th>Görüntü adresi</th><th>Durum</th><th>Son sinyal</th><th></th></tr></thead>
+          <thead><tr><th>Kimlik</th><th>Ad</th><th>Konum</th><th>Görüntü adresi</th><th>Plaka</th><th>Durum</th><th>Son sinyal</th><th></th></tr></thead>
           <tbody>
             {cameras.data.map((c) => (
               <tr key={c.id}>
                 <td>{c.id}</td><td>{c.name}</td><td>{c.location ?? '—'}</td>
                 <td className="small mono">{c.streamUrl ?? '—'}</td>
+                <td>{COUNTRY[c.plateFormat]}</td>
                 <td><CameraStatus status={c.status} /></td>
                 <td>{formatDateTime(c.lastSeenAt)}</td>
                 <td className="nowrap">
@@ -51,7 +55,7 @@ export function CamerasPage() {
                 </td>
               </tr>
             ))}
-            {cameras.data.length === 0 && <tr><td colSpan={7} className="muted">Kamera yok.</td></tr>}
+            {cameras.data.length === 0 && <tr><td colSpan={8} className="muted">Kamera yok.</td></tr>}
           </tbody>
         </table>
       )}
@@ -69,15 +73,16 @@ function CameraForm({ camera, onDone }: { camera?: Camera; onDone: (r?: CameraRe
   const [name, setName] = useState(camera?.name ?? '');
   const [location, setLocation] = useState(camera?.location ?? '');
   const [streamUrl, setStreamUrl] = useState(camera?.streamUrl ?? '');
+  const [plateFormat, setPlateFormat] = useState<PlateFormat>(camera?.plateFormat ?? 'TR');
   const m = useMutation({
     mutationFn: () => {
-      const body = { name: name.trim(), location: location.trim() || undefined, streamUrl: streamUrl.trim() || undefined };
+      const body = { name: name.trim(), location: location.trim() || undefined, streamUrl: streamUrl.trim() || undefined, plateFormat };
       return camera
         ? api<CameraResult>(`/cameras/${camera.id}`, { method: 'PATCH', body })
         : api<CameraResult>('/cameras', { method: 'POST', body: { id: id.trim().toUpperCase(), ...body } });
     },
     onSuccess: (r) => {
-      if (!camera) { setId(''); setName(''); setLocation(''); setStreamUrl(''); }
+      if (!camera) { setId(''); setName(''); setLocation(''); setStreamUrl(''); setPlateFormat('TR'); }
       onDone(r);
     },
   });
@@ -90,6 +95,11 @@ function CameraForm({ camera, onDone }: { camera?: Camera; onDone: (r?: CameraRe
         <Field label="Ad"><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></Field>
         <Field label="Konum"><input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={200} /></Field>
         <Field label="Görüntü adresi (MJPEG)"><input value={streamUrl} onChange={(e) => setStreamUrl(e.target.value)} placeholder="http://localhost:8001/stream/CAM-01.mjpg" /></Field>
+        <Field label="Plaka ülkesi (edge ayarıyla aynı olmalı)">
+          <select value={plateFormat} onChange={(e) => setPlateFormat(e.target.value as PlateFormat)}>
+            {Object.entries(COUNTRY).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select>
+        </Field>
       </div>
       <ErrorBox error={m.error} />
       <div className="actions">

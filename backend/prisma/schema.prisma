@@ -35,9 +35,9 @@ enum ReviewStatus {
 
 // Where the confirmed plate came from (decision 74).
 enum PlateSource {
-  OCR_ACCEPTED      // OCR suggestion (READ) confirmed unchanged
+  OCR_ACCEPTED // OCR suggestion (READ) confirmed unchanged
   OFFICER_CORRECTED // OCR suggestion corrected by the officer
-  OFFICER_ENTERED   // no OCR suggestion (UNREADABLE / NO_PLATE): typed by the officer
+  OFFICER_ENTERED // no OCR suggestion (UNREADABLE / NO_PLATE): typed by the officer
 }
 
 enum EvidenceKind {
@@ -75,15 +75,22 @@ model User {
   @@map("users")
 }
 
+// Country whose plate rules apply (decision 96)
+enum PlateFormat {
+  TR
+  IN
+}
+
 model Camera {
-  id         String    @id // 'CAM-01'
-  name       String
-  location   String?
-  streamUrl  String?   @map("stream_url") // MJPEG address
-  apiKeyHash String    @unique @map("api_key_hash")
-  config     Json      @default("{}") // ROI, homography points, ...
-  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz
-  status     String    @default("OFFLINE") // ONLINE | OFFLINE
+  id          String      @id // 'CAM-01'
+  name        String
+  location    String?
+  streamUrl   String?     @map("stream_url") // MJPEG address
+  apiKeyHash  String      @unique @map("api_key_hash")
+  config      Json        @default("{}") // ROI, homography points, ...
+  lastSeenAt  DateTime?   @map("last_seen_at") @db.Timestamptz
+  status      String      @default("OFFLINE") // ONLINE | OFFLINE
+  plateFormat PlateFormat @default(TR) @map("plate_format")
 
   violations    Violation[]
   trafficCounts TrafficCount[]
@@ -116,9 +123,9 @@ model Violation {
   deletedById      String?      @map("deleted_by") @db.Uuid
   deleteReason     String?      @map("delete_reason")
 
-  camera     Camera         @relation(fields: [cameraId], references: [id])
-  reviewedBy User?          @relation("ReviewedBy", fields: [reviewedById], references: [id])
-  deletedBy  User?          @relation("DeletedBy", fields: [deletedById], references: [id])
+  camera     Camera           @relation(fields: [cameraId], references: [id])
+  reviewedBy User?            @relation("ReviewedBy", fields: [reviewedById], references: [id])
+  deletedBy  User?            @relation("DeletedBy", fields: [deletedById], references: [id])
   riders     ViolationRider[]
   ocrReads   OcrRead[]
   files      EvidenceFile[]

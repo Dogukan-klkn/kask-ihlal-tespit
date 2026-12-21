@@ -8,7 +8,7 @@ import type { CreateCameraDto, UpdateCameraDto } from './cameras.dto.js';
 
 // Never select api_key_hash into a response.
 export const CAMERA_PUBLIC = {
-  id: true, name: true, location: true, streamUrl: true, config: true, lastSeenAt: true, status: true,
+  id: true, name: true, location: true, streamUrl: true, config: true, lastSeenAt: true, status: true, plateFormat: true,
 } as const;
 
 /** What the live monitor needs (decision 53): no config, no key material. */
@@ -35,7 +35,7 @@ export class CamerasService {
     try {
       const camera = await this.prisma.camera.create({
         data: {
-          id: dto.id, name: dto.name, location: dto.location, streamUrl: dto.streamUrl,
+          id: dto.id, name: dto.name, location: dto.location, streamUrl: dto.streamUrl, plateFormat: dto.plateFormat,
           config: (dto.config ?? {}) as Prisma.InputJsonObject, apiKeyHash: hashApiKey(apiKey),
         },
         select: CAMERA_PUBLIC,
@@ -60,13 +60,13 @@ export class CamerasService {
     const camera = await this.prisma.camera.update({
       where: { id },
       data: {
-        name: dto.name, location: dto.location, streamUrl: dto.streamUrl,
+        name: dto.name, location: dto.location, streamUrl: dto.streamUrl, plateFormat: dto.plateFormat,
         config: dto.config as Prisma.InputJsonObject | undefined,
         apiKeyHash: apiKey ? hashApiKey(apiKey) : undefined,
       },
       select: CAMERA_PUBLIC,
     });
-    const changed = ['name', 'location', 'streamUrl', 'config'].filter((k) => dto[k as keyof UpdateCameraDto] !== undefined);
+    const changed = ['name', 'location', 'streamUrl', 'config', 'plateFormat'].filter((k) => dto[k as keyof UpdateCameraDto] !== undefined);
     if (changed.length) {
       await this.audit.log({
         action: AuditAction.CAMERA_UPDATED, actorType: 'USER', userId: actor.id,

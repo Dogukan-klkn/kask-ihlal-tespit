@@ -1,4 +1,5 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import type { PlateFormat } from '../common/plate.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hashApiKey, looksLikeApiKey } from './api-key.js';
 
@@ -7,6 +8,7 @@ export const CAMERA_KEY_HEADER = 'x-camera-key';
 export interface AuthCamera {
   id: string;
   name: string;
+  plateFormat: PlateFormat;
 }
 
 /**
@@ -23,7 +25,7 @@ export class CameraKeyGuard implements CanActivate {
     if (!looksLikeApiKey(key)) throw new UnauthorizedException('missing or malformed camera key');
     const camera = await this.prisma.camera.findUnique({
       where: { apiKeyHash: hashApiKey(key) },
-      select: { id: true, name: true },
+      select: { id: true, name: true, plateFormat: true },
     });
     if (!camera) throw new UnauthorizedException('unknown camera key');
     req.camera = camera satisfies AuthCamera;

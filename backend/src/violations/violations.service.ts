@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditAction, AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/decorators.js';
-import { isValidPlate } from '../common/plate.js';
+import { isValidPlate, PLATE_COUNTRY, type PlateFormat } from '../common/plate.js';
 import { evidenceUrl, thumbnailUrl } from '../ingest/ingest.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
@@ -13,10 +13,12 @@ type PlateSource = 'OCR_ACCEPTED' | 'OFFICER_CORRECTED' | 'OFFICER_ENTERED';
 /**
  * Confirmed plate and its source for a review decision (decisions 74, 79). Pure.
  * CONFIRMED: plateText, else the OCR suggestion; no plate at all is an error (use PLATE_UNIDENTIFIED).
+ * The plate must follow the rules of the camera's country (decision 96).
  */
 export function finalPlate(
   dto: Pick<ReviewDto, 'decision' | 'plateText'>,
   v: { plateText: string | null; plateStatus: string },
+  plateFormat: PlateFormat = 'TR',
 ): { confirmedPlate: string | null; plateSource: PlateSource | null } {
   if (dto.decision !== 'CONFIRMED') {
     if (dto.plateText) throw new BadRequestException(`plateText is only accepted with decision CONFIRMED`);
@@ -25,7 +27,7 @@ export function finalPlate(
   const suggestion = v.plateStatus === 'READ' ? v.plateText : null;
   const plate = dto.plateText || suggestion;
   if (!plate) throw new BadRequestException('CONFIRMED needs a plate; use PLATE_UNIDENTIFIED if it cannot be read');
-  if (!isValidPlate(plate)) throw new BadRequestException(`"${plate}" is not a valid Turkish plate`);
+  if (!isValidPlate(plate, plateFormat)) throw new BadRequestException(`"${plate}" is not a valid ${PLATE_COUNTRY[plateFormat]} plate`);
   const source: PlateSource = suggestion === null ? 'OFFICER_ENTERED' : plate === suggestion ? 'OCR_ACCEPTED' : 'OFFICER_CORRECTED';
   return { confirmedPlate: plate, plateSource: source };
 }
@@ -79,7 +81,7 @@ export class ViolationsService {
         ocrReads: { select: { frameIndex: true, rawText: true, correctedText: true, conf: true } },
         files: { select: { id: true, kind: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true, purgedAt: true } },
         reviewedBy: { select: { id: true, fullName: true } },
-        camera: { select: { id: true, name: true, location: true } },
+        camera: { select: { id: true, name: true, location: true, plateFormat: true } },
       },
     });
     if (!v) throw new NotFoundException('violation not found');
@@ -96,10 +98,10 @@ export class ViolationsService {
   async review(id: string, dto: ReviewDto, user: AuthUser, ip: string | null) {
     const v = await this.prisma.violation.findFirst({
       where: ViolationsService.visible(id),
-      select: { id: true, cameraId: true, plateText: true, plateStatus: true },
+      select: { id: true, cameraId: true, plateText: true, plateStatus: true, camera: { select: { plateFormat: true } } },
     });
     if (!v) throw new NotFoundException('violation not found');
-    const { confirmedPlate, plateSource } = finalPlate(dto, v);
+    const { confirmedPlate, plateSource } = finalPlate(dto, v, v.camera.plateFormat);
     const updated = await this.prisma.violation.update({
       where: { id },
       data: {

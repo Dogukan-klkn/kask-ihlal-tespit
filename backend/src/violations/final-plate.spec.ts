@@ -35,3 +35,16 @@ describe('finalPlate (decisions 74, 79)', () => {
     }
   });
 });
+
+describe('finalPlate on a camera with Indian plates (decision 96)', () => {
+  const ocr = { plateText: 'TS17C3932', plateStatus: 'READ' };
+  it('accepts, corrects and enters Indian plates', () => {
+    expect(finalPlate({ decision: 'CONFIRMED' }, ocr, 'IN')).toEqual({ confirmedPlate: 'TS17C3932', plateSource: 'OCR_ACCEPTED' });
+    expect(finalPlate({ decision: 'CONFIRMED', plateText: 'TS17C3933' }, ocr, 'IN').plateSource).toBe('OFFICER_CORRECTED');
+    expect(finalPlate({ decision: 'CONFIRMED', plateText: 'TS15EG8120' }, unreadable, 'IN').plateSource).toBe('OFFICER_ENTERED');
+  });
+  it('checks the plate against the country of the camera', () => {
+    expect(() => finalPlate({ decision: 'CONFIRMED', plateText: '34ABC123' }, unreadable, 'IN')).toThrow(/not a valid Indian plate/);
+    expect(() => finalPlate({ decision: 'CONFIRMED', plateText: 'TS17C3932' }, unreadable)).toThrow(/not a valid Turkish plate/);
+  });
+});

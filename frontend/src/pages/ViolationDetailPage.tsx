@@ -149,6 +149,9 @@ function FilesSection({ files, canVerify }: { files: EvidenceFile[]; canVerify: 
   );
 }
 
+const PLATE_ERROR = { TR: 'Geçerli bir Türk plakası değil', IN: 'Geçerli bir Hindistan plakası değil (örnek: TS 17 C 3932)' };
+const PLATE_EXAMPLE = { TR: '34 ABC 12', IN: 'TS 17 C 3932' };
+
 /**
  * Officer review (decision 74). The plate field is pre-filled only with a READ suggestion; for
  * UNREADABLE / NO_PLATE the officer types the plate from the evidence, or records that it cannot
@@ -162,7 +165,7 @@ function ReviewForm({ v, plateUrl, again = false }: { v: ViolationDetail; plateU
   const [plate, setPlate] = useState(formatPlate(v.confirmedPlate ?? suggestion ?? ''));
   const [note, setNote] = useState('');
   const normalized = normalizePlate(plate);
-  const plateError = normalized && !isValidPlate(normalized) ? 'Geçerli bir Türk plakası değil' : null;
+  const plateError = normalized && !isValidPlate(normalized, v.camera.plateFormat) ? PLATE_ERROR[v.camera.plateFormat] : null;
   const m = useMutation({
     mutationFn: (decision: ReviewDecision) =>
       api(`/violations/${v.id}/review`, {
@@ -189,7 +192,7 @@ function ReviewForm({ v, plateUrl, again = false }: { v: ViolationDetail; plateU
       {plateUrl ? <EvidenceImage url={plateUrl} alt="Plaka kırpması (büyük)" className="plate-crop-large" /> : <div className="evidence-missing">Plaka kırpması yok</div>}
       <div className="form-row">
         <Field label={suggestion ? 'Plaka (OCR önerisi, gerekirse düzeltin)' : 'Plaka'}>
-          <input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="34 ABC 12" />
+          <input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder={PLATE_EXAMPLE[v.camera.plateFormat]} />
         </Field>
         <Field label="Not"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} /></Field>
       </div>

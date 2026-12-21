@@ -45,3 +45,12 @@ describe('parseManifest', () => {
     expect(() => parseManifest(null)).toThrow(ManifestError);
   });
 });
+
+describe('parseManifest plate format (decision 96)', () => {
+  const plate = { status: 'READ', text: 'TS17C3932', consensus_conf: 1, reads: [] };
+  it('checks a READ plate against the country of the camera', () => {
+    expect(parseManifest({ ...base(), plate }, 'IN').plate.text).toBe('TS17C3932');
+    expect(() => parseManifest({ ...base(), plate })).toThrow(/not a valid Turkish plate/);
+    expect(() => parseManifest(base(), 'IN')).toThrow(/not a valid Indian plate/);
+  });
+});

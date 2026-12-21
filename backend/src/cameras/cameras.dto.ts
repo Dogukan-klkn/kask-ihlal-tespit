@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsObject, IsOptional, IsString, IsUrl, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsObject, IsOptional, IsString, IsUrl, Matches, MaxLength, MinLength } from 'class-validator';
+import { PLATE_FORMATS, type PlateFormat } from '../common/plate.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -21,6 +22,10 @@ export class CreateCameraDto {
 
   @IsOptional() @IsObject()
   config?: Record<string, unknown>;
+
+  /** Country whose plate rules apply (decision 96); must match ocr.plate_format of the edge. */
+  @IsOptional() @IsIn(PLATE_FORMATS)
+  plateFormat?: PlateFormat;
 }
 
 export class UpdateCameraDto {
@@ -35,6 +40,10 @@ export class UpdateCameraDto {
 
   @IsOptional() @IsObject()
   config?: Record<string, unknown>;
+
+  /** Country whose plate rules apply (decision 96); must match ocr.plate_format of the edge. */
+  @IsOptional() @IsIn(PLATE_FORMATS)
+  plateFormat?: PlateFormat;
 
   /** Issue a new API key; the old one stops working immediately. */
   @IsOptional() @IsBoolean()
