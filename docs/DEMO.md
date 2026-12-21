@@ -28,7 +28,7 @@ Hazır demo durumu `demo_backup\` klasöründedir (README "Demo verisi, yedek ve
 2. Temiz demo durumundan başlatın: `powershell -ExecutionPolicy Bypass -File scripts\demo_restore.ps1 -Start`. Betik "Demo is running." yazana kadar bekleyin (~1–2 dk). Demo verisini korumak istemiyorsanız yalnızca `scripts\demo_start.ps1` çalıştırın.
 3. Sistem birkaç dakika çalışsın: canlı görüntü ısınır, yeni ihlaller gelir.
 4. Tarayıcıda http://localhost:5173 açın. Bir sekmede **Operator** (`operator@demo.local` / `Demo-Operator-2026`) girişi yapın. Gizli pencerede **Admin** (`admin@demo.local` / `Demo-Admin-2026`) girişi hazır olsun.
-5. Canlı onay için **bekleyen ve plakası okunmuş** bir CAM-01 ihlali seçin (`TS 17 C 3932`). Adresini (`/violations/<id>`) not edin. **İhlaller**'de Kamera = CAM-01, İnceleme = Bekliyor süzgeciyle bulunur.
+5. Canlı onay için **bekleyen ve plakası okunmuş** bir CAM-01 ihlali seçin (`TS 17 C 3932`). Adresini (`/violations/<id>`) not edin. **İhlaller**'de Kamera = CAM-01, İnceleme = Bekliyor süzgeciyle bulunur. **Seçimi demo verisinden yapın** (8 bekleyen okunmuş plaka var); canlı gelen ihlalde plakanın okunması garanti değildir: 12–13 FPS'te 10 dakikada 55 ihlalden 1'i okundu (OCR, plakanın solundaki "IND" şeridini çoğu karede fazladan harf okuyor).
 6. Yedek ekran görüntülerini hazırlayın (aşağıda "Yedek plan").
 
 **Kameralar:**
@@ -65,7 +65,7 @@ Toplam ~6:30. Zaman kalırsa: Admin ile **Kameralar** sayfasında kameranın çe
 | "Bağlantı yok" (sol alt) | Socket.IO bağlantısı koptu | Sayfayı yenileyin (F5). Backend kapandıysa edge paketleri `edge\outbox\` içinde bekler; backend açılınca kayıpsız gönderilir. Bunu dayanıklılık örneği olarak anlatın. |
 | Klip oynamıyor | Video alanı boş / hata | Sayfayı yenileyin. Olmazsa işaretli görüntü ve plaka kırpmasıyla devam edin. Klip dosyası SHA-256 listesinde görünür. |
 | Giriş olmuyor | "Hatalı e-posta veya parola" / çok deneme | Parolayı README tablosundan kopyalayın. 10 hatalı denemeden sonra 60 sn kilit var; diğer rolün penceresine geçin. |
-| Bilgisayar yavaşladı | Görüntü takılıyor, FPS düşük | Ağır programları kapatın. Gerekirse yalnızca bir kamerayla devam edin: Görev Yöneticisi'nde CAM-02'nin `python` sürecini kapatın. |
+| Bilgisayar yavaşladı | Görüntü takılıyor, FPS düşük | Ağır programları kapatın, güç modunu kontrol edin. Düzelmezse **yalnızca CAM-01 ile** yeniden başlatın (~1–2 dk): `powershell -ExecutionPolicy Bypass -File scripts\demo_restore.ps1 -Start -SingleCamera`. Temiz demo durumuna döner; o ana kadarki yeni ihlaller ve onaylar silinir. Korumak için: `demo_stop.ps1`, ardından `demo_start.ps1 -SkipBuild -SingleCamera`. CAM-02 bu modda çevrimdışı görünür; eski ihlalleri listede kalır. Ölçüldü (Silent modda bile, 10 dk): 12–13 FPS, bildirim ortanca 7 sn, en çok 24 sn, kuyruk birikmedi. |
 | Veri bozuldu / yanlış işlem yapıldı | Yanlış onay, silinen ihlal, karışık istatistik | `scripts\demo_restore.ps1 -Start` ile temiz demo durumuna dönün (~1–2 dk). |
 | Hiçbir şey çalışmıyor | Betik hata verdi | Önce `demo_restore.ps1 -Start` deneyin. Olmazsa prova sırasında alınmış **ekran görüntüleriyle** akışı anlatın (her adımın bir görüntüsü). Hata mesajı `.demo\logs\` altında. |
 

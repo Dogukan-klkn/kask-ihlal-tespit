@@ -63,7 +63,7 @@ Betik sırayla şunları yapar (~1–2 dk):
 4. Demo kullanıcılarını oluşturur. Kameraları kaydeder; yeni API anahtarlarını `edge\.env`'e yazar.
 5. Frontend'i, iki video yayınını ve iki edge sürecini başlatır.
 
-Loglar ve süreç kimlikleri `.demo\` altındadır (git dışı). Hızlı yeniden başlatma için backend derlemesini atlayan `-SkipBuild` kullanılabilir.
+Loglar ve süreç kimlikleri `.demo\` altındadır (git dışı). Hızlı yeniden başlatma için backend derlemesini atlayan `-SkipBuild` kullanılabilir. Bilgisayar zorlanırsa `-SingleCamera` yalnızca CAM-01'i çalıştırır (`demo_start.ps1` ve `demo_restore.ps1 -Start` ile).
 
 ### 3. Tarayıcı
 
