@@ -21,6 +21,7 @@ export const NAV: NavItem[] = [
 
 export const can = {
   watchLive: (r: Role) => r === 'ADMIN' || r === 'OPERATOR',
+  startDemo: (r: Role) => r === 'ADMIN', // decision 100
   review: (r: Role) => r === 'ADMIN' || r === 'OPERATOR', // decision 80
   remove: (r: Role) => r === 'ADMIN',
   verifyHash: (r: Role) => r === 'ADMIN' || r === 'AUDITOR',

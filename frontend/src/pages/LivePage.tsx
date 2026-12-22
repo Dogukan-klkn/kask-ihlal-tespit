@@ -1,6 +1,7 @@
 // Canlı Monitör (11.1, FR-28, FR-34): MJPEG from the edge, camera status, latest violations.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { DemoPanel } from '../components/DemoPanel';
 import { CameraStatus, ErrorBox, Loading, ManualReviewBadge, Plate } from '../components/ui';
 import { useLiveCameras } from '../hooks/queries';
 import { formatDateTime } from '../lib/format';
@@ -25,6 +26,7 @@ export function LivePage() {
   return (
     <div className="page">
       <h2>Canlı Monitör</h2>
+      <DemoPanel />
       {cameras.data.length === 0 ? (
         <p className="muted">Kayıtlı kamera yok. Admin "Kameralar" sayfasından ekleyebilir.</p>
       ) : (

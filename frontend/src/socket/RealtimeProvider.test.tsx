@@ -66,3 +66,36 @@ describe('RealtimeProvider', () => {
     expect(ioMock).not.toHaveBeenCalled();
   });
 });
+
+describe('RealtimeProvider demo events (decision 100)', () => {
+  it('demo:status fills the status cache and demo:reset empties the live strip', async () => {
+    role = 'OPERATOR';
+    const qc = new QueryClient();
+    const { useRealtime } = await import('./RealtimeProvider');
+    function Strip() {
+      return <p>strip:{useRealtime().recent.length}</p>;
+    }
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ToastProvider>
+            <RealtimeProvider wsUrl="http://h:3000"><Strip /></RealtimeProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    act(() =>
+      handlers.get('violation:new')!({
+        id: 'v9', cameraId: 'CAM-01', occurredAt: '2026-12-22T10:00:00Z', plateText: null, plateStatus: 'UNREADABLE',
+        riderCount: 1, violatorCount: 1, reviewStatus: 'PENDING', thumbnailUrl: null,
+      }),
+    );
+    expect(screen.getByText('strip:1')).toBeTruthy();
+    act(() => handlers.get('demo:status')!({ running: true, runId: 2, remainingSeconds: 60 }));
+    expect(qc.getQueryData<{ runId: number }>(['demo', 'status'])?.runId).toBe(2);
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    act(() => handlers.get('demo:reset')!({ runIds: [1], violations: 3 }));
+    expect(screen.getByText('strip:0')).toBeTruthy();
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['violations'] });
+  });
+});

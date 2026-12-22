@@ -7,6 +7,7 @@ import type { LiveCamera } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { useToasts } from '../components/Toasts';
 import { can } from '../lib/access';
+import { withReceipt, type DemoStatus } from '../lib/demo';
 import { needsManualReview, toastText, type ViolationSummary } from '../lib/format';
 
 interface RealtimeState {
@@ -41,6 +42,16 @@ export function RealtimeProvider({ wsUrl, children }: { wsUrl: string; children:
     socket.on('violation:updated', (p: { id: string }) => {
       void qc.invalidateQueries({ queryKey: ['violations'] });
       void qc.invalidateQueries({ queryKey: ['violation', p.id] });
+      void qc.invalidateQueries({ queryKey: ['stats'] });
+    });
+    // Live demo (decision 100): status on every panel; a reset removes the previous run everywhere,
+    // filtered lists included (they are refetched; soft deleted violations are never listed).
+    socket.on('demo:status', (s: DemoStatus) => qc.setQueryData(['demo', 'status'], withReceipt(s)));
+    socket.on('demo:reset', () => {
+      setRecent([]);
+      void qc.invalidateQueries({ queryKey: ['violations'] });
+      void qc.invalidateQueries({ queryKey: ['violation'] });
+      void qc.invalidateQueries({ queryKey: ['search'] });
       void qc.invalidateQueries({ queryKey: ['stats'] });
     });
     socket.on('camera:status', (p: { cameraId: string; status: string; lastSeenAt: string | null }) => {

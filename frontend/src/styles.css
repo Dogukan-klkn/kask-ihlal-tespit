@@ -120,3 +120,15 @@ td .evidence-missing.thumb, td .evidence-loading.thumb { font-size: 10px; displa
 .tile-value { font-size: 28px; font-weight: 600; margin-top: 4px; }
 .chart-card { display: flex; flex-direction: column; gap: 8px; }
 .chart-tools { display: flex; justify-content: flex-end; }
+
+/* Live demo (decision 100) */
+.demo-panel { margin-bottom: 14px; padding: 12px 16px; }
+.demo-panel.running { border-left: 4px solid var(--ok-fg); }
+.demo-panel.stopped { border-left: 4px solid var(--bad-fg); }
+.demo-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.demo-row .badge { margin-left: 0; font-size: 14px; }
+.demo-message { font-weight: 500; flex: 1; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.modal { max-width: 460px; padding: 20px 22px; }
+.modal p { margin: 0 0 16px; line-height: 1.5; }
+.modal .actions { justify-content: flex-end; }
