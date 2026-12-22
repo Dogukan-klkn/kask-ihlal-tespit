@@ -1,17 +1,35 @@
 // İhlaller (11.1, FR-30): filters live in the URL so a filtered list can be shared or reloaded.
+// The last filter is also remembered per user and tab (lib/filterMemory): coming back from the
+// menu (no query string) restores it; a query string in the address always wins.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { useUser } from '../auth/AuthContext';
 import { api } from '../api/client';
 import type { Page, ViolationListItem } from '../api/types';
 import { Thumbnail } from '../components/Evidence';
 import { ErrorBox, Field, Loading, ManualReviewBadge, Pagination, Plate, ReviewStatus } from '../components/ui';
 import { dayEnd, dayStart, useLiveCameras } from '../hooks/queries';
+import { clearFilterState, loadFilters, saveFilters } from '../lib/filterMemory';
 import { formatDateTime } from '../lib/format';
 
 const PAGE_SIZE = 20;
+const MEMORY_KEY = 'violations';
 
 export function ViolationsPage() {
+  const user = useUser();
   const [params, setParams] = useSearchParams();
+  const search = params.toString();
+  // No query string but a remembered one: wait for the restore instead of loading the full list.
+  const restoring = !search && loadFilters(MEMORY_KEY, user.id) !== null;
+  useEffect(() => {
+    if (search) {
+      saveFilters(MEMORY_KEY, user.id, search);
+      return;
+    }
+    const saved = loadFilters(MEMORY_KEY, user.id);
+    if (saved) setParams(new URLSearchParams(saved), { replace: true });
+  }, [search, user.id, setParams]);
   const f = {
     from: params.get('from') ?? '',
     to: params.get('to') ?? '',
@@ -29,6 +47,7 @@ export function ViolationsPage() {
         query: { from: dayStart(f.from), to: dayEnd(f.to), cameraId: f.cameraId, plateStatus: f.plateStatus, reviewStatus: f.reviewStatus, order: f.order, page: f.page, pageSize: PAGE_SIZE },
       }),
     placeholderData: keepPreviousData,
+    enabled: !restoring,
   });
 
   const set = (key: string, value: string) => {
@@ -74,11 +93,20 @@ export function ViolationsPage() {
             <option value="asc">En eski önce</option>
           </select>
         </Field>
-        <button onClick={() => setParams(new URLSearchParams())}>Temizle</button>
+        <button
+          className={search ? 'danger' : undefined}
+          disabled={!search}
+          onClick={() => {
+            clearFilterState(MEMORY_KEY, user.id); // before the URL changes, so nothing is restored
+            setParams(new URLSearchParams());
+          }}
+        >
+          Filtreleri temizle
+        </button>
         <button className="primary" onClick={() => setParams(new URLSearchParams({ reviewStatus: 'PENDING', order: 'asc' }))}>İnceleme kuyruğu</button>
       </div>
       <ErrorBox error={query.error} />
-      {query.isPending ? (
+      {restoring || query.isPending ? (
         <Loading />
       ) : query.data ? (
         <>

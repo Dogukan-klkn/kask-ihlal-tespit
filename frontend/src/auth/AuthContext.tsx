@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, tokenStore } from '../api/client';
 import type { User } from '../api/types';
+import { clearAllFilters } from '../lib/filterMemory';
 
 interface AuthState {
   user: User | null;
@@ -27,12 +28,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const res = await api<{ accessToken: string; user: User }>('/auth/login', { method: 'POST', body: { email, password } });
     tokenStore.set(res.accessToken);
+    clearAllFilters(); // a new session starts with an empty filter
     setUser(res.user);
     return res.user;
   }, []);
 
   const logout = useCallback(() => {
     tokenStore.clear();
+    clearAllFilters();
     setUser(null);
   }, []);
 

@@ -6,6 +6,7 @@ import { initApi, tokenStore } from './api/client';
 import { readConfig, type AppConfig } from './api/config';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
+import { clearAllFilters } from './lib/filterMemory';
 import { ToastProvider } from './components/Toasts';
 import { RealtimeProvider } from './socket/RealtimeProvider';
 import './styles.css';
@@ -22,6 +23,7 @@ try {
 // An expired or revoked token sends the user back to the login page.
 initApi(config, () => {
   tokenStore.clear();
+  clearAllFilters();
   if (location.pathname !== '/login') location.assign('/login');
 });
 
