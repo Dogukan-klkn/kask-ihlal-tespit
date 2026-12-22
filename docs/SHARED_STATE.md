@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-22 · **Güncelleyen:** DEV (karar 99–100, dondurmaya iki istisna bitti)
+**Son güncelleme:** 2026-12-22 · **Güncelleyen:** DEV (karar 99–101, dondurmaya istisnalar bitti)
 
 ---
 
@@ -55,6 +55,8 @@
 **Karar 99 (2026-12-22, kullanıcının verdiği iki istisnanın 1. parçası):** İhlaller sayfası son filtreyi kullanıcı ve sekme başına hatırlar (`frontend/src/lib/filterMemory.ts`); yalnızca frontend. Güvenlik ağı: git etiketi `pre-final-changes` (7329f83), demo yedeği kopyası `demo_backup_pre_final\` (git dışı). 2. parça bitti.
 
 **Karar 100 (2026-12-22, 2. parça):** "Canlı demoyu başlat" (`DEMO_MODE`, varsayılan kapalı). Backend `src/demo/` + `demo_runs` tablosu, edge `app/control.py` (127.0.0.1, gizli anahtar), `scripts/demo_control.mjs`, betiklerde `-AutoRun`. Sistem "Durdu" açılır. Testler: edge 322, backend birim 124 + e2e 93 (12 yeni), frontend 80; tarayıcı 35/35, `-SingleCamera` 18/18, `-AutoRun` 20/20. Demo yedeği yenilendi (yeni şema; veri aynı: 101 ihlal).
+
+**Karar 101 (2026-12-22, dondurmaya istisna):** Canlı Monitör son ihlaller şeridi `violation:updated` ile kartı yerinde günceller ve inceleme durumu sekmeleri gösterir (Bekleyen varsayılan, Onaylanan, Plaka tespit edilemedi, Reddedilen); `frontend/src/lib/liveStrip.ts`. Yalnızca frontend; frontend 90/90, tarayıcı 15/15 (iki panel).
 
 **Açık sorular / notlar:**
 - ffmpeg 9.1 kurulu (winget).
