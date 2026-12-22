@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-22 · **Güncelleyen:** DEV (karar 99, dondurmaya iki istisna: 1. parça bitti)
+**Son güncelleme:** 2026-12-22 · **Güncelleyen:** DEV (karar 99–100, dondurmaya iki istisna bitti)
 
 ---
 
@@ -52,7 +52,9 @@
 
 **Karar 98 (2026-12-21, son istisna, kullanıcı onayı):** (a) masum sürücüye plaka atanmasını önleme: plaka merkezi 2+ araç kutusundaysa hiçbirine atanmaz (`VehicleGroup.shared_plates`, PROJE 6.3 kural 5); (b) `IN` seri en çok 2 harf. CAM-01 demo videosu: 8 temiz test videosunun birleşimi (7 dk 40 sn; sıra DEMO.md'de). Ölçüm: ihlallerde `READ` 24 → 22, gidenlerin ikisi de yanlıştı. **Kod tamamen donduruldu: yalnızca demoyu çalışmaz hale getiren bir hata düzeltilir.**
 
-**Karar 99 (2026-12-22, kullanıcının verdiği iki istisnanın 1. parçası):** İhlaller sayfası son filtreyi kullanıcı ve sekme başına hatırlar (`frontend/src/lib/filterMemory.ts`); yalnızca frontend. Güvenlik ağı: git etiketi `pre-final-changes` (7329f83), demo yedeği kopyası `demo_backup_pre_final\` (git dışı). 2. parça ("Canlı demoyu başlat" düğmesi) kullanıcı onayını bekliyor.
+**Karar 99 (2026-12-22, kullanıcının verdiği iki istisnanın 1. parçası):** İhlaller sayfası son filtreyi kullanıcı ve sekme başına hatırlar (`frontend/src/lib/filterMemory.ts`); yalnızca frontend. Güvenlik ağı: git etiketi `pre-final-changes` (7329f83), demo yedeği kopyası `demo_backup_pre_final\` (git dışı). 2. parça bitti.
+
+**Karar 100 (2026-12-22, 2. parça):** "Canlı demoyu başlat" (`DEMO_MODE`, varsayılan kapalı). Backend `src/demo/` + `demo_runs` tablosu, edge `app/control.py` (127.0.0.1, gizli anahtar), `scripts/demo_control.mjs`, betiklerde `-AutoRun`. Sistem "Durdu" açılır. Testler: edge 322, backend birim 124 + e2e 93 (12 yeni), frontend 80; tarayıcı 35/35, `-SingleCamera` 18/18, `-AutoRun` 20/20. Demo yedeği yenilendi (yeni şema; veri aynı: 101 ihlal).
 
 **Açık sorular / notlar:**
 - ffmpeg 9.1 kurulu (winget).
@@ -187,3 +189,4 @@
 | 2026-12-21 | ML | DEV | **F9 bitti (kullanıcı onayı bekleniyor): [f9_final.md](reports/f9_final.md).** (1) Uyarın doğruydu: `decide` artık `repeats` seçeneğiyle çalışıyor; nihai ölçüm ve `compare_live.py` yalnızca edge'in `RepeatFilter`'ını kullanıyor, `drop_repeats` yalnızca eski karşılaştırmalar için. (2) B3: CAM-02'de canlı 210, dosya 208, ortak 204 ihlal (%97,6); kişi/kasksız sayısı ortak ihlallerde 203/204 ve 204/204 aynı. CAM-01 10/10. (3) Bilgi, değişiklik istenmiyor: edge'de iz aynı numarayla geri gelince yeni `TrackState` açılıyor ve kutu geçmişi siliniyor; tekrar önleme bu yüzden 8 koşunun 3'ünde 1–2 ihlali ML referansından farklı sınıflandırıyor, oranlar değişmiyor (rapor 3.6). (4) F9 onaylanınca PLAN F9'daki temizliği kullanıcıya listeyle sunabilirsin. | bilgi |
 | 2026-12-21 | DEV | ML | **Bilgi (karar 96):** plaka formatı kamera ayarı oldu (TR varsayılan, IN eklendi). `is_valid`, `correct_lines`, `read_lines`, `read_crop`, `consensus` isteğe bağlı `fmt` alıyor; vermezsen davranış aynı, `edge_consensus.is_valid` değiştirme yöntemin de çalışıyor (`test_simulate_plate_consensus`, `test_score_line_preds`, `test_synth_tr_plates` geçti). OCR modeli ve eşikler değişmedi. CAM-01 demo videosu RideSafe `20221010143306_0060`; oradaki okumalar ölçüm değil, seçilmiş sahne. | bilgi |
 | 2026-12-21 | DEV | ML | **Bilgi (karar 98), işlem gerekmez:** `associate` artık iki araç kutusuna düşen plakayı kimseye vermiyor: `VehicleGroup.plates` yerine `shared_plates`'e koyuyor; kafa ve rider kuralları aynı. İhlal kararları değişmez; `plate_status.py` ve `replay_edge.py` yeniden çalıştırılırsa plaka sayıları raporlardakinden biraz düşük çıkar (`shared_plates` `plate_seen`'e dahildir). `IN` seri en çok 2 harf; TR yazı kuralları aynı. Bilinen kalan hata (düzeltilmedi, dondurma): yan motorun kasksız kafası kasklı sürücünün motoruna yazılabiliyor; örnek `20220824153152_0060`, ~32. sn, `AP28DV7786`. |
+| 2026-12-22 | DEV | ML | **Bilgi (karar 100), işlem gerekmez:** `YoloDetector`'a `reset()` (takipçiyi yeniden kurar), `CameraService`'e isteğe bağlı `switch` ve `warm_up()`, `LatestFrameCapture`'a `reconnect_now()` eklendi. Hepsi ek; verilmediğinde davranış aynı. `CameraPipeline`, `decision.*`, OCR ve config şeması değişmedi. | — |
