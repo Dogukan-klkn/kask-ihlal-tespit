@@ -29,6 +29,16 @@ Okunmayan 95 ihlal bu kontrole dahil değildir; aralarında yanlış alarm olabi
 
 **Plaka arama yalnızca görevlinin onayladığı plakalarda çalışır.** OCR önerisi aranmaz, onaysız ihlal aramada çıkmaz. `TS 17` araması onaylı ihlali bulur.
 
+## Canlı demo düğmesi (karar 100)
+
+- Sistem **"Durdu"** durumunda açılır: video ve tespit kapalı, hazır demo verisi listede.
+- **Canlı Monitör**'de yalnızca **Admin** **Canlı demoyu başlat** düğmesini görür. Basınca önceki demo turunun ihlalleri listeden kalkar, iki video da **baştan** başlar ve tespit açılır. 60 sn sonra demo kendiliğinden durur ve panelde "Demo bitti, yeniden başlatmak için düğmeye basın." yazar.
+- Demo çalışırken basılırsa uygulama içinde bir onay penceresi açılır. **Yeniden başlat** denirse mevcut turun ihlalleri sıfırlanır ve videolar baştan başlar.
+- Durum ve geri sayım bütün açık panellerde görünür; Operator düğmeyi görmez.
+- **Hazır demo verisi hiç silinmez** (101 ihlal, onaylı ve reddedilmiş kayıtlar). Sıfırlama gerçek silme değildir: kayıtlar ve kanıtları saklanır, audit log'da `DEMO_START`, `DEMO_RESET`, `DEMO_RESTART`, `DEMO_AUTO_STOP` görünür. Önceki turdan sıfırlamadan sonra gelen paketler de gizlenir (`DEMO_LATE_DISCARD`).
+- Bir turda iki kamerayla 15–25 ihlal geldi (denemede 22 ve 24); plakanın okunması garanti değildir, canlı onayı hazır veriden yapın (Hazırlık 5).
+- İlk 60 sn'de CAM-01, birleşik videonun ilk sahnesini (`20221010143306`) gösterir; videolar her turda baştan başladığı için **aynı motosikletin bir tur içinde iki kez kaydedilmesi artık olmaz.**
+
 ## Demo videosu ve plakalar (sunumda söylenecek)
 
 > Sistem Türk plakası için tasarlandı. Açık veri setlerinde Türk motosiklet videosu olmadığı için canlı gösterim Hindistan plakalarıyla yapılıyor.
@@ -41,13 +51,13 @@ Okunmayan 95 ihlal bu kontrole dahil değildir; aralarında yanlış alarm olabi
 ## Hazırlık (sunumdan 15 dakika önce)
 
 1. Bilgisayarı prize takın, güç modunu **Performans** yapın (Silent modda hız 4–9 FPS'e, bildirim gecikmesi dakikalara çıktı), VS Code ve tarayıcı dışındaki ağır programları kapatın; en az ~6 GB boş RAM ve C: diskinde ~10 GB boş yer olsun. **Performans modunda iki kamerayla en az 15 dakika prova yapın;** tıkanırsa sunumu `-SingleCamera` ile yapın (Yedek plan).
-2. Temiz demo durumundan başlatın: `powershell -ExecutionPolicy Bypass -File scripts\demo_restore.ps1 -Start`. Betik "Demo is running." yazana kadar bekleyin (~1–2 dk). Demo verisini korumak istemiyorsanız yalnızca `scripts\demo_start.ps1` çalıştırın.
-3. Sistem birkaç dakika çalışsın: canlı görüntü ısınır, yeni ihlaller gelir.
+2. Temiz demo durumundan başlatın: `powershell -ExecutionPolicy Bypass -File scripts\demo_restore.ps1 -Start`. Betik "Demo is running." yazana kadar bekleyin (~1–2 dk). Sistem **"Durdu"** durumundadır. Demo verisini korumak istemiyorsanız yalnızca `scripts\demo_start.ps1` çalıştırın.
+3. Provada Admin ile **Canlı demoyu başlat**'a bir kez basıp 60 sn'lik turu izleyin. Sunumdan hemen önce 2. adımı tekrarlayın (temiz veri, "Durdu").
 4. Tarayıcıda http://localhost:5173 açın. Bir sekmede **Operator** (`operator@demo.local` / `Demo-Operator-2026`) girişi yapın. Gizli pencerede **Admin** (`admin@demo.local` / `Demo-Admin-2026`) girişi hazır olsun.
 5. Canlı onay için **bekleyen ve plakası okunmuş** bir CAM-01 ihlali seçin (önerilen: `TS 13 EV 7263`; plakası işaretli karede de görünür, kişi sayısı doğrudur). Adresini (`/violations/<id>`) not edin. **İhlaller**'de Kamera = CAM-01, İnceleme = Bekliyor süzgeciyle bulunur. **Seçimi demo verisinden yapın** (4 bekleyen okunmuş plaka var); canlı gelen ihlalde plakanın okunması garanti değildir. Yeni videonun canlı denemesinde (yalnızca CAM-01, Silent mod, bir tur) 42 ihlalden 3'ünün plakası okundu (`TS 07 EA 5128`, `TS 12 EM 3016`, `TS 13 EV 7263`); üçü de yazı ve motor olarak gözle doğrulandı. Canlı videodaki motosikletler demo verisindekilerle aynıdır.
 6. Yedek ekran görüntülerini hazırlayın (aşağıda "Yedek plan").
 
-**Kameralar:**
+**Kameralar** (düğmeyle her tur videoyu baştan 60 sn oynatır; aşağıdaki döngü davranışı `-AutoRun` içindir):
 - **CAM-01:** 8 RideSafe-400 test videosunun birleşimi (arkadan, 1440p, 7 dk 40 sn). **Video bitince başa döner; aynı motosikletler 7 dk 40 sn sonra yeniden kaydedilir.** Gerçek kamerada görüntü tekrarlanmaz. Dakikada 1–12 ihlal; yoğun bölümde bildirim ~1–1,5 dk gecikebilir (Silent mod, yalnızca CAM-01: ortanca 49 sn, en çok 91 sn; ilk iki dakikada 8–13 sn). Performans modunda ölçülmedi.
 - **CAM-02:** HELMET Mandalay klipleri (yandan/önden, 10 FPS, 60 sn döngü). Dakikada ~20 ihlal; video 60 sn'de bir başa döndüğü için aynı motosikletler her dakika yeniden kaydedilir; paketleme yetişmediği için bildirimleri dakikalarca gecikir (README "Bilinen kısıtlar").
 
@@ -56,7 +66,7 @@ Okunmayan 95 ihlal bu kontrole dahil değildir; aralarında yanlış alarm olabi
 | # | Süre | Ekran | Ne gösterilir | Ne söylenir |
 |---|---|---|---|---|
 | 1 | 0:30 | Giriş | Operator ile giriş. Menüde yalnızca rolün sayfaları görünür. | Üç rol var: Admin, Operator, Auditor. Yetki hem menüde hem API'de kontrol edilir. |
-| 2 | 1:00 | **Canlı Monitör** | CAM-01'i seçin: kutular, takip numaraları, kafa etiketleri (kasklı/kasksız). Sonra CAM-02. Sol altta "Canlı bağlantı". | Edge dizüstünde çalışıyor: YOLO26 + ByteTrack, kare başına ~40–50 ms. Görüntü sürekli kaydedilmez, yalnızca ihlal anı kanıt olur. |
+| 2 | 1:00 | **Canlı Monitör** | Admin penceresinde **Canlı demoyu başlat**'a basın; Operator sekmesine dönün: panelde "Çalışıyor" ve geri sayım. CAM-01'i seçin: kutular, takip numaraları, kafa etiketleri (kasklı/kasksız). Sonra CAM-02. Sol altta "Canlı bağlantı". Tur 60 sn sonra kendiliğinden durur; gerekirse yeniden basın. | Edge dizüstünde çalışıyor: YOLO26 + ByteTrack, kare başına ~40–50 ms. Görüntü sürekli kaydedilmez, yalnızca ihlal anı kanıt olur. |
 | 3 | 0:45 | Bildirim | Canlı Monitör açıkken sağ altta bildirim gelir (CAM-01 veya CAM-02). | Karar tek kareden değil, 0,45 sn'lik pencereden: en az 3 kare ve yarısı kasksız olmalı. Kanıt paketi hazırlanır, backend'e gönderilir, panele anında düşer. |
 | 4 | 1:15 | **İhlaller** → ihlal detayı | Hazırlıkta seçtiğiniz ihlali açın: işaretli görüntü, orijinal kare, plaka kırpması, 6 sn'lik klip, kişi sayısı, OCR okumaları, "Kanıt dosyaları ve bütünlük (SHA-256)" listesi. | Her dosyanın SHA-256 değeri edge'de hesaplanır ve backend kabul ederken yeniden hesaplar; kanıt görüntülemeleri audit log'a yazılır. |
 | 5 | 1:00 | Görevli incelemesi (aynı sayfa) | OCR önerisi (`TS 13 EV 7263`) alanda hazır gelir: kırpmayla karşılaştırıp **İhlali onayla**. Başka bir ihlalde **Plaka tespit edilemedi** veya **Reddet (ihlal değil)** düğmesini gösterin. Reddedilmiş `AP 28 DV 7786` kaydını açıp nedenini anlatın. | Hiçbir ihlal görevli onayı olmadan kesinleşmez. OCR yalnızca öneri verir; yanlış okuma oranını %0,16'ya indirmek için temkinli eşik seçildi. Plaka ülkesi kamera ayarıdır; burada Hindistan plakası okunuyor (yukarıdaki açıklama metni). |
@@ -76,12 +86,14 @@ Toplam ~6:30. Zaman kalırsa: Admin ile **Kameralar** sayfasında kameranın çe
 
 | Sorun | Belirti | Ne yapılır |
 |---|---|---|
+| Demo düğmesi çalışmıyor | Basınca hata, durum "Durdu"da kalıyor ya da görüntü gelmiyor | `demo_stop.ps1`, ardından **düğmesiz** başlatın: `powershell -ExecutionPolicy Bypass -File scripts\demo_restore.ps1 -Start -AutoRun` (~1–2 dk). Video ve tespit hemen, eskisi gibi döngüde başlar; panelde "Durdu" yazar ama görüntü akar. Düğmeye basmayın: basılırsa 60 sn'lik tur başlar ve sonunda sistem durur. Tek kamera: `-AutoRun -SingleCamera`. Denendi: 20/20 adım geçti. |
+| Demo tur ortasında bitti | "Demo bitti" | Beklenen: tur 60 sn. Admin penceresinde yeniden basın (önceki turun ihlalleri kalkar; hazır veri kalır). |
 | Yeni bildirim gelmiyor | Canlı Monitör'de toast yok | Bildirim beklemeyin. **İhlaller** listesinde hazırlıkta birikenleri gösterin. CAM-02'nin bildirimleri kuyruk yüzünden geç gelir, bu beklenen bir durum. |
-| Canlı görüntü donuk veya siyah | Kare değişmiyor | Doğrudan http://localhost:8001/stream/CAM-01.mjpg açın. O da donuksa `.demo\logs\edge-cam01.err.log` dosyasının sonuna bakın. Logda "cannot open stream" tekrarlanıyorsa video yayını kopmuştur ve kendiliğinden gelmez; bu durumda `demo_stop.ps1` + `demo_start.ps1 -SkipBuild` gerekir (~2 dk); bu sırada diğer sayfalarla devam edin. |
+| Canlı görüntü donuk veya siyah | Kare değişmiyor | Doğrudan http://localhost:8001/stream/CAM-01.mjpg açın. O da donuksa `.demo\logs\edge-cam01.err.log` dosyasının sonuna bakın. Demo "Durdu" iken bu normaldir (video kapalı; logda "cannot open stream" görünür): düğmeye basın. Demo çalışırken logda "cannot open stream" tekrarlanıyorsa video yayını kopmuştur ve kendiliğinden gelmez; bu durumda `demo_stop.ps1` + `demo_start.ps1 -SkipBuild` gerekir (~2 dk); bu sırada diğer sayfalarla devam edin. |
 | "Bağlantı yok" (sol alt) | Socket.IO bağlantısı koptu | Sayfayı yenileyin (F5). Backend kapandıysa edge paketleri `edge\outbox\` içinde bekler; backend açılınca kayıpsız gönderilir. Bunu dayanıklılık örneği olarak anlatın. |
 | Klip oynamıyor | Video alanı boş / hata | Sayfayı yenileyin. Olmazsa işaretli görüntü ve plaka kırpmasıyla devam edin. Klip dosyası SHA-256 listesinde görünür. |
 | Giriş olmuyor | "Hatalı e-posta veya parola" / çok deneme | Parolayı README tablosundan kopyalayın. 10 hatalı denemeden sonra 60 sn kilit var; diğer rolün penceresine geçin. |
-| Bilgisayar yavaşladı | Görüntü takılıyor, FPS düşük | Ağır programları kapatın, güç modunu kontrol edin. Düzelmezse **yalnızca CAM-01 ile** yeniden başlatın (~1–2 dk): `powershell -ExecutionPolicy Bypass -File scripts\demo_restore.ps1 -Start -SingleCamera`. Temiz demo durumuna döner; o ana kadarki yeni ihlaller ve onaylar silinir. Korumak için: `demo_stop.ps1`, ardından `demo_start.ps1 -SkipBuild -SingleCamera`. CAM-02 bu modda çevrimdışı görünür; eski ihlalleri listede kalır. Ölçüldü (Silent mod, bu videoyla bir tur): çoğunlukla 12–13 FPS, bildirim ortanca 49 sn, en çok 91 sn; tur sonunda kuyruk boştu. **Silent modda iki kamera ~5 dakikada tıkandı** (1–4 FPS, CAM-01 yayını koptu). |
+| Bilgisayar yavaşladı | Görüntü takılıyor, FPS düşük | Ağır programları kapatın, güç modunu kontrol edin. Düzelmezse **yalnızca CAM-01 ile** yeniden başlatın (~1–2 dk): `powershell -ExecutionPolicy Bypass -File scripts\demo_restore.ps1 -Start -SingleCamera`. Temiz demo durumuna döner; o ana kadarki yeni ihlaller ve onaylar silinir. Korumak için: `demo_stop.ps1`, ardından `demo_start.ps1 -SkipBuild -SingleCamera`. CAM-02 bu modda çevrimdışı görünür; eski ihlalleri listede kalır. Demo düğmesi yalnızca CAM-01'i yönetir (denendi: 18/18 adım geçti). Ölçüldü (Silent mod, bu videoyla bir tur): çoğunlukla 12–13 FPS, bildirim ortanca 49 sn, en çok 91 sn; tur sonunda kuyruk boştu. **Silent modda iki kamera ~5 dakikada tıkandı** (1–4 FPS, CAM-01 yayını koptu). |
 | Veri bozuldu / yanlış işlem yapıldı | Yanlış onay, silinen ihlal, karışık istatistik | `scripts\demo_restore.ps1 -Start` ile temiz demo durumuna dönün (~1–2 dk). |
 | Hiçbir şey çalışmıyor | Betik hata verdi | Önce `demo_restore.ps1 -Start` deneyin. Olmazsa prova sırasında alınmış **ekran görüntüleriyle** akışı anlatın (her adımın bir görüntüsü). Hata mesajı `.demo\logs\` altında. |
 
