@@ -43,7 +43,7 @@ Trafik kamerası görüntüsünde motosikletleri ve üzerindeki tüm kişileri t
 | ffmpeg (PATH'te) | `ffmpeg -version` (`winget install Gyan.FFmpeg`) |
 | NVIDIA GPU + güncel sürücü | `nvidia-smi` |
 | Model | `models\yolo26s-helmet6-v2.pt` + `.json` |
-| Örnek videolar | `samples\cam01.mp4`, `samples\cam02.mp4` (git dışı; seçim: [docs/DEMO.md](docs/DEMO.md)) |
+| Örnek videolar | `samples\cam01.mp4` (CAM-01), `samples\sentetik_birlesik.mp4` (CAM-02, yapay zekâyla üretilmiş; karar 102) (git dışı; seçim: [docs/DEMO.md](docs/DEMO.md)) |
 | Ortam dosyaları | `infra\.env`, `backend\.env`, `frontend\.env` (`.env.example`'dan kopyalanır; "Geliştirici kurulumu" 1, 4, 5) |
 | Bağımlılıklar | `backend` ve `frontend` içinde `npm ci` |
 | Boş kaynak | ~6 GB boş RAM, sistem diskinde ~15 GB boş yer |
@@ -63,7 +63,7 @@ Betik sırayla şunları yapar (~1–2 dk):
 4. Demo kullanıcılarını oluşturur. Kameraları kaydeder; yeni API anahtarlarını `edge\.env`'e yazar.
 5. Frontend'i, demo denetim servisini ve iki edge sürecini başlatır.
 
-**Sistem "Durdu" durumunda açılır** (karar 100): video ve ihlal tespiti kapalıdır, hazır demo verisi listededir. Admin, **Canlı Monitör**'deki **Canlı demoyu başlat** düğmesine basınca önceki demo turunun ihlalleri sıfırlanır, videolar baştan başlar ve 60 sn sonra demo kendiliğinden durur. Ayrıntı: [DEMO.md](docs/DEMO.md) "Canlı demo düğmesi".
+**Sistem "Durdu" durumunda açılır** (karar 100): video ve ihlal tespiti kapalıdır, hazır demo verisi listededir. Admin, **Canlı Monitör**'deki **Canlı demoyu başlat** düğmesine basınca önceki demo turunun ihlalleri sıfırlanır, videolar baştan başlar ve 60 sn sonra demo kendiliğinden durur. CAM-02'nin 32 sn'lik sentetik videosu turda bir kez oynar ve son karede kalır (karar 102). Ayrıntı: [DEMO.md](docs/DEMO.md) "Canlı demo düğmesi".
 
 Seçenekler (`demo_start.ps1` ve `demo_restore.ps1 -Start` ile):
 - `-SkipBuild`: backend derlemesini atlar (hızlı yeniden başlatma).
@@ -99,7 +99,7 @@ Edge süreçleri önce bekleyen ihlalleri paketleyip gönderir; bu en fazla `-Ed
 ### 6. Demo verisi, yedek ve geri yükleme
 
 `demo_backup\` klasöründe sunum için hazırlanmış bir demo durumu var (git dışı; kanıt görüntülerinde gerçek kişiler var):
-- 101 ihlal (CAM-01 82, CAM-02 19); her video bir kez oynatıldı, aynı geçiş iki kez kaydedilmedi. CAM-01'de 6 farklı motosikletin plakasını OCR okudu; hepsi gözle kontrol edildi (liste: [DEMO.md](docs/DEMO.md)). 3 ihlali Operator inceledi: 1 onaylı (`TS 17 C 3932`), 1 reddedildi (`AP 28 DV 7786`: sürücü kasklı), 1 "plaka tespit edilemedi". Kalanlar inceleme kuyruğunda.
+- 84 ihlal (CAM-01 82, CAM-02 2); her video bir kez oynatıldı, aynı geçiş iki kez kaydedilmedi. CAM-02 yapay zekâyla üretilmiş sentetik videodur (karar 102): iki ihlalinde Türk plakası okundu (`34 KZ 4821`, `41 HS 6245`), ikisi de inceleme bekliyor. Eski Myanmar videosunun 19 CAM-02 ihlali soft delete edildi. CAM-01'de 6 farklı motosikletin plakasını OCR okudu; hepsi gözle kontrol edildi (liste: [DEMO.md](docs/DEMO.md)). 3 ihlali Operator inceledi: 1 onaylı (`TS 17 C 3932`), 1 reddedildi (`AP 28 DV 7786`: sürücü kasklı), 1 "plaka tespit edilemedi". Kalanlar inceleme kuyruğunda.
 - Ayrıca kanıt dosyaları ve saatlik araç sayaçları.
 
 Sunumdan önce bir şey bozulursa, tek komutla bu duruma dönüp sistemi başlatın (~1–2 dk):
@@ -127,14 +127,15 @@ Yedek, PostgreSQL'in özel biçiminde bir `pg_dump` dosyası ile kanıt klasör�
 ## Bilinen kısıtlar
 
 - **Hız:** RTX 3050 Laptop'ta iki kamerayla kamera başına 10–13 FPS (1440p kaynakta 12,7, 10 FPS'lik HELMET kaynağında 10,0). Karar kuralı ~4,4 FPS'e kadar çalışır ([f9_performance.md](docs/reports/f9_performance.md)).
-- **Paketleme kapasitesi:** OCR ve kanıt paketi kamera başına dakikada ~11 ihlal yetiştirir. Daha yoğun ihlalde kuyruk birikir. İhlal kaybolmaz ama bildirim dakikalarca gecikir; döngüdeki HELMET videosunda bu oluşur. Seyrek ihlalde karar → bildirim ~6–11 sn.
+- **Paketleme kapasitesi:** OCR ve kanıt paketi kamera başına dakikada ~11 ihlal yetiştirir. Daha yoğun ihlalde kuyruk birikir. İhlal kaybolmaz ama bildirim dakikalarca gecikir; eski döngüdeki HELMET videosunda bu oluşuyordu. Seyrek ihlalde karar → bildirim ~6–11 sn.
 - **Plaka genişliği:** OCR için plaka ≥ ~90 px olmalı. Bu, 1080p ve 30° yatay görüş açısında kameraya ~9,6 m'den yakın geçiş demek. Trafik videolarında plakaların çoğu daha küçük veya görünmüyor, bu yüzden `READ` azdır; CAM-01 demo videosu, plakaların okunabilir göründüğü sahnelerden seçildi.
 - **Yan yana motorlar:** plaka iki motosikletin kutusuna birden düşüyorsa okunmaz (masum sürücüye plaka atanmasını önleme, karar 98). Kafa eşleştirmesinde böyle bir koruma yok: yandaki motorun kasksız kafası kasklı bir sürücüye yazılabilir. Bu yüzden her ihlal görevli onayından geçer.
-- **Plaka ülkesi:** kamera ayarıdır, varsayılan Türkiye (karar 96). Demo videolarındaki plakalar Türk değil; CAM-01 demoda Hindistan (`IN`) olarak ayarlı. `ocr.plate_format` (veya `--plate-format`) ile paneldeki **Kameralar → Plaka ülkesi** aynı olmalı; farklıysa backend okunan plakayı kabul etmez ve paket `edge\outbox_rejected\` içine düşer.
+- **Plaka ülkesi:** kamera ayarıdır, varsayılan Türkiye (karar 96). CAM-01 demo videosundaki plakalar Hindistan'ın (`IN` ayarlı); CAM-02'deki Türk plakaları yapay zekâyla üretilmiş videodadır (`TR`). `ocr.plate_format` (veya `--plate-format`) ile paneldeki **Kameralar → Plaka ülkesi** aynı olmalı; farklıysa backend okunan plakayı kabul etmez ve paket `edge\outbox_rejected\` içine düşer.
 - **Güç modu:** Performans gerekir. Silent modda iki kamerayla ~5–10 dakika sonra bekleyen ihlaller belleği doldurdu, hız 1–4 FPS'e düştü ve CAM-01 yayını koptu (yeniden başlatmak gerekir). Sistem diskinde en az ~10 GB boş yer bırakın.
 - **Gerçek Türk motosiklet plakası verisi yok:** plaka sonuçları Brezilya, sentetik ve Türk otomobil plakalarından ([ML_SUMMARY.md](docs/reports/ML_SUMMARY.md) bölüm 6).
 - **Sistem tek başına ceza kesemez:** testte ihlallerin yaklaşık üçte biri yakalanıyor; kalabalık sahnede yanlış oranı yüksek. Her ihlal görevli onayından geçer.
 - **Docker imajları güncel değil:** backend ve frontend imajları F6b öncesidir; yeniden derlenmedi (ağ indirmesi gerekir). Sistem yerelde çalıştırılır.
+- **Sentetik CAM-02 videosu (karar 102):** yukarıdan çekilmiş gibi üretildi; modelin eğitim videolarından farklı bir açı. TR ayarıyla bir geçişte 4 kasksız kişiden 2'si yakalandı: yukarıdan görünen yolcu ve şapkalı sürücü kaçtı. Bir geçişte aynı motosiklet takip koptuğu için iki ihlal oldu. Ayrıntı: [DEMO.md](docs/DEMO.md).
 - **Canlı demo düğmesi (karar 100):** yalnızca `DEMO_MODE=true` ile açılır; demo betikleri bunu kendisi açar ve her başlatmada yeni bir paylaşılan anahtar üretir (yalnızca başlattığı süreçlerin ortamında; `backend\.env` değişmez, başka yolla başlatılan backend'de demo kapalıdır). Sıfırlama gerçek silme değildir: önceki turun ihlalleri soft delete edilir (`deleted_by` boş = SYSTEM, sebep `demo reset`), kanıt dosyaları ve audit log yerinde kalır. Tur numarası olmayan ihlallere (hazır demo verisi, `-AutoRun` ile gelenler) dokunulmaz. Önceki turdan sıfırlamadan sonra gelen paketler gizlenir ve `DEMO_LATE_DISCARD` olarak kaydedilir.
 - **Kaynak:** iki edge süreci birlikte ~6 GB RAM kullanır. Bellek yetmezse Windows sayfa dosyasını büyütür ve sistem diskinde ~10 GB daha yer kaplar.
 
