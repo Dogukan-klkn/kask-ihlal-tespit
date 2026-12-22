@@ -70,6 +70,7 @@ class LatestFrameCapture:
         self._latest: Frame | None = None
         self._next_idx = 0
         self._stop = threading.Event()
+        self._wake = threading.Event()  # reconnect_now(): cut the reconnect delay short
         self._thread: threading.Thread | None = None
         self.connected = False
         self.reconnects = 0
@@ -82,10 +83,21 @@ class LatestFrameCapture:
 
     def stop(self, timeout: float | None = None) -> None:
         self._stop.set()
+        self._wake.set()
         with self._cond:
             self._cond.notify_all()
         if self._thread is not None:
             self._thread.join(timeout)
+
+    def reconnect_now(self) -> None:
+        """Try the stream again at once instead of after the current delay (the demo video was restarted)."""
+        self._wake.set()
+
+    def _sleep(self, delay: float) -> bool:
+        """Wait delay seconds; True if reconnect_now() (or stop) ended the wait early."""
+        woke = self._wake.wait(delay)
+        self._wake.clear()
+        return woke
 
     def _run(self) -> None:
         delay = self.cfg.reconnect_initial_seconds
@@ -99,8 +111,10 @@ class LatestFrameCapture:
                 self.failed_opens += 1
                 reader.release()
                 log.warning("camera %s: cannot open stream, retrying in %.1f s", self.cfg.id, delay)
-                self._stop.wait(delay)
-                delay = min(delay * 2, self.cfg.reconnect_max_seconds)
+                if self._sleep(delay):
+                    delay = self.cfg.reconnect_initial_seconds
+                else:
+                    delay = min(delay * 2, self.cfg.reconnect_max_seconds)
                 continue
             log.info("camera %s: stream opened", self.cfg.id)
             self.connected = True
@@ -119,8 +133,9 @@ class LatestFrameCapture:
                 delay = self.cfg.reconnect_initial_seconds
             if not self._stop.is_set():
                 log.warning("camera %s: stream lost or stalled, reconnecting in %.1f s", self.cfg.id, delay)
-                self._stop.wait(delay)
-                if not got_frame:
+                if self._sleep(delay):
+                    delay = self.cfg.reconnect_initial_seconds
+                elif not got_frame:
                     delay = min(delay * 2, self.cfg.reconnect_max_seconds)
 
     def _publish(self, image: Any, stream_ms: float | None = None) -> None:

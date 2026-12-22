@@ -104,11 +104,16 @@ class YoloDetector:
         self.cfg = cfg
         self.model, version = loader(weights)
         self.names = ordered_names(self.model.names)
+        self._make_tracker = tracker
         self.tracker = tracker(cfg.tracker)
         for w in check_contract(self.names, cfg, load_sidecar(weights), version):
             log.warning("detector: %s", w)
         log.info("detector %s loaded (imgsz %d, conf %.2f, tracker %s)", weights.name, cfg.imgsz,
                  cfg.det_conf, cfg.tracker)
+
+    def reset(self) -> None:
+        """Forget every track (a new demo run starts the video from the beginning, decision 100)."""
+        self.tracker = self._make_tracker(self.cfg.tracker)
 
     def track(self, image: np.ndarray) -> list[Detection]:
         """Detections of one frame with the detector's own boxes; only vehicles carry a track id.

@@ -22,6 +22,7 @@ import numpy as np
 
 from .association import Detection, VehicleGroup
 from .capture import Frame, LatestFrameCapture
+from .control import ControlServer, DetectionSwitch
 from .config import ConfigError, EdgeConfig, load_config
 from .counts import HourlyCounts
 from .evidence.packager import ClipEncoder, encode_clip
@@ -72,8 +73,11 @@ class CameraService:
     def __init__(self, cfg: EdgeConfig, detector: Detector, reader: PlateReader, model_info: dict[str, Any],
                  edge_root: Path = EDGE_ROOT, source: FrameSource | None = None,
                  encoder: ClipEncoder = encode_clip, mono: Callable[[], float] = time.monotonic,
-                 run_info: dict[str, Any] | None = None) -> None:
+                 run_info: dict[str, Any] | None = None, switch: DetectionSwitch | None = None) -> None:
         self.cfg = cfg
+        # Demo control (decision 100): None = detection always on, exactly as without DEMO_MODE.
+        self.switch = switch
+        self._switch_generation = 0
         self.detector = detector
         self._mono = mono
         ev, rt = cfg.evidence, cfg.runtime
@@ -89,11 +93,12 @@ class CameraService:
         self.measure.write("run", camera=cfg.camera.id, model=model_info,
                            config=cfg.model_dump(mode="json", exclude={"camera": {"api_key"}}), **(run_info or {}))
         on = self.measure.enabled
-        self.pipeline = CameraPipeline(cfg, [HelmetRule(cfg.decision)], self.counts,
-                                       on_event=self._log_event if on else None,
-                                       on_repeat=self._log_repeat if on else None)
+        self._on = on
+        # One plate-text map for every run (the finalizer keeps a reference); cleared per run.
+        self.plate_texts: dict[int, str] = {}
+        self.pipeline = self._new_pipeline()
         self.finalizer = EventFinalizer(cfg, reader, model_info, resolve(ev.output_dir, edge_root) / cam, self.outbox,
-                                        on_plate=self.pipeline.plate_texts.__setitem__, encoder=encoder,
+                                        on_plate=self.plate_texts.__setitem__, encoder=encoder,
                                         measure=self.measure)
         base = cfg.camera.backend_url.rstrip("/")
         self.uploader = Uploader(cfg.uploader, f"{base}/ingest/violations", cfg.camera.api_key, self.outbox,
@@ -105,7 +110,39 @@ class CameraService:
         self.stream = MjpegServer(cfg.stream, cfg.camera.id, self.hub) if cfg.stream.enabled else None
         self.processed = 0
 
+    def _new_pipeline(self) -> CameraPipeline:
+        p = CameraPipeline(self.cfg, [HelmetRule(self.cfg.decision)], self.counts,
+                           on_event=self._log_event if self._on else None,
+                           on_repeat=self._log_repeat if self._on else None)
+        p.plate_texts = self.plate_texts
+        return p
+
+    def apply_switch(self) -> bool:
+        """Main loop thread: act on a detection switch change; True if frames are to be detected.
+
+        Every change hands the pending events of the run that ends to the finalizer (they were
+        decided during that run) and starts the next run with an empty pipeline and tracker.
+        """
+        if self.switch is None:
+            return True
+        generation, enabled = self.switch.state()
+        if generation != self._switch_generation:
+            self._switch_generation = generation
+            for job in self.pipeline.flush():
+                self.finalizer.submit(job)
+            self.plate_texts.clear()
+            self.pipeline = self._new_pipeline()
+            reset = getattr(self.detector, "reset", None)
+            if reset is not None:
+                reset()
+            self.measure.write("detection", enabled=enabled, generation=generation)
+        return enabled
+
     def step(self, frame: Frame) -> None:
+        if not self.apply_switch():
+            self.hub.offer(lambda: frame.image)  # live view without boxes; nothing is decided
+            self.processed += 1
+            return
         t0 = time.perf_counter()
         detections = self.detector.track(frame.image)
         t1 = time.perf_counter()
@@ -139,10 +176,30 @@ class CameraService:
         self.heartbeat.start()
         if self.stream is not None:
             self.stream.start()
+        if self.switch is not None:
+            reconnect = getattr(self.source, "reconnect_now", None)
+            if reconnect is not None:
+                self.switch.on_change(lambda enabled: reconnect() if enabled else None)
         self.source.start()
+
+    def warm_up(self) -> None:
+        """Demo control only: one inference on a blank frame, so the first demo run does not lose
+        its first seconds to a cold model (GPU kernels load on the first call). Tracks are reset."""
+        if self.switch is None:
+            return
+        t0 = time.perf_counter()
+        self.detector.track(np.zeros((720, 1280, 3), np.uint8))
+        reset = getattr(self.detector, "reset", None)
+        if reset is not None:
+            reset()
+        log.info("detector warmed up in %.1f s", time.perf_counter() - t0)
 
     def run(self, stop: threading.Event) -> None:
         """Process the newest frame at most target_fps times per second until stop is set."""
+        try:
+            self.warm_up()
+        except Exception:
+            log.exception("warm-up failed")
         period = 1.0 / self.cfg.camera.target_fps
         last_idx, next_due = -1, 0.0
         while not stop.is_set():
@@ -151,6 +208,7 @@ class CameraService:
                 break
             frame = self.source.latest(last_idx, self.cfg.camera.stall_seconds)
             if frame is None:
+                self.apply_switch()  # the demo video is stopped: still close the run promptly
                 continue
             last_idx = frame.idx
             next_due = self._mono() + period
@@ -181,14 +239,15 @@ def git_commit() -> str | None:  # pragma: no cover - environment dependent
         return None
 
 
-def build(cfg: EdgeConfig, run_info: dict[str, Any] | None = None) -> CameraService:  # pragma: no cover - needs the model and PaddleOCR
+def build(cfg: EdgeConfig, run_info: dict[str, Any] | None = None,
+          switch: DetectionSwitch | None = None) -> CameraService:  # pragma: no cover - needs the model and PaddleOCR
     from .detector import YoloDetector
     from .ocr.worker import ProcessPlateReader
 
     detector = YoloDetector(cfg.model, resolve(cfg.model.detector, REPO_ROOT))
     reader = ProcessPlateReader(cfg.ocr, resolve(cfg.ocr.model_cache_dir, EDGE_ROOT))
     return CameraService(cfg, detector, reader, {"detector": Path(cfg.model.detector).stem, "ocr": cfg.ocr.rec_model},
-                         run_info=run_info)
+                         run_info=run_info, switch=switch)
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - process entry point
@@ -198,6 +257,9 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - process en
     ap.add_argument("--measure-dir", help="write the F9 measurement log here (overrides runtime.measure_dir)")
     ap.add_argument("--plate-format", choices=sorted(FORMATS), help="plate rules (overrides ocr.plate_format)")
     ap.add_argument("--run-note", default="", help="stored in the measurement log, e.g. the video behind the stream")
+    ap.add_argument("--control-port", type=int,
+                    help="demo control on 127.0.0.1:PORT (DEMO_MODE, decision 100); secret: EDGE_CONTROL_SECRET")
+    ap.add_argument("--detection-off", action="store_true", help="with --control-port: start with detection off")
     args = ap.parse_args(argv)
     logging.basicConfig(level=args.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
@@ -209,16 +271,29 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - process en
         cfg = cfg.model_copy(update={"runtime": cfg.runtime.model_copy(update={"measure_dir": args.measure_dir})})
     if args.plate_format:
         cfg = cfg.model_copy(update={"ocr": cfg.ocr.model_copy(update={"plate_format": args.plate_format})})
-    service = build(cfg, {"config_file": args.config, "commit": git_commit(), "note": args.run_note})
+    env = read_env_file(EDGE_ROOT / ".env")
+    switch = control = None
+    if args.control_port:
+        switch = DetectionSwitch(enabled=not args.detection_off)
+        try:
+            control = ControlServer(switch, args.control_port, env.get("EDGE_CONTROL_SECRET", ""))
+        except ValueError as e:
+            log.error("%s", e)
+            return 2
+    service = build(cfg, {"config_file": args.config, "commit": git_commit(), "note": args.run_note}, switch)
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     service.start()
+    if control is not None:
+        control.start()
     log.info("camera %s running (model %s, imgsz %d, %s plates)", cfg.camera.id, cfg.model.detector, cfg.model.imgsz,
              cfg.ocr.plate_format)
     try:
         service.run(stop)
     finally:
+        if control is not None:
+            control.stop()
         service.shutdown()
         service.finalizer.reader.close()
     return 0
