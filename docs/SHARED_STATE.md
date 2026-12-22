@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-21 · **Güncelleyen:** DEV (karar 98, kod donduruldu)
+**Son güncelleme:** 2026-12-22 · **Güncelleyen:** DEV (karar 99, dondurmaya iki istisna: 1. parça bitti)
 
 ---
 
@@ -51,6 +51,8 @@
 **Karar 97 (2026-12-21, ikinci ve son istisna, kullanıcı onayı):** `IN` plakada üst satır, kırpmanın soldan %14'ü ("IND" şeridi) atılarak okunur (`ocr.country_strip`; `TR` 0, davranış aynı). `preprocess.py`'ye yalnızca `cut_left` eklendi; ML ölçüm kodu etkilenmez. Canlı: 1/55 → 8/45 `READ`, sekizi de doğru; ancak sonraki oturumda kırpma bir yanlış okuma üretti (`TS15FTH2422`, karar 98).
 
 **Karar 98 (2026-12-21, son istisna, kullanıcı onayı):** (a) masum sürücüye plaka atanmasını önleme: plaka merkezi 2+ araç kutusundaysa hiçbirine atanmaz (`VehicleGroup.shared_plates`, PROJE 6.3 kural 5); (b) `IN` seri en çok 2 harf. CAM-01 demo videosu: 8 temiz test videosunun birleşimi (7 dk 40 sn; sıra DEMO.md'de). Ölçüm: ihlallerde `READ` 24 → 22, gidenlerin ikisi de yanlıştı. **Kod tamamen donduruldu: yalnızca demoyu çalışmaz hale getiren bir hata düzeltilir.**
+
+**Karar 99 (2026-12-22, kullanıcının verdiği iki istisnanın 1. parçası):** İhlaller sayfası son filtreyi kullanıcı ve sekme başına hatırlar (`frontend/src/lib/filterMemory.ts`); yalnızca frontend. Güvenlik ağı: git etiketi `pre-final-changes` (7329f83), demo yedeği kopyası `demo_backup_pre_final\` (git dışı). 2. parça ("Canlı demoyu başlat" düğmesi) kullanıcı onayını bekliyor.
 
 **Açık sorular / notlar:**
 - ffmpeg 9.1 kurulu (winget).
