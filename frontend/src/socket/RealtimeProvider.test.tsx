@@ -99,3 +99,30 @@ describe('RealtimeProvider demo events (decision 100)', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ['violations'] });
   });
 });
+
+describe('RealtimeProvider live strip updates (decision 101)', () => {
+  it('violation:updated changes the card in place and a deletion removes it', async () => {
+    role = 'OPERATOR';
+    const qc = new QueryClient();
+    const { useRealtime } = await import('./RealtimeProvider');
+    function Strip() {
+      return <p>{useRealtime().recent.map((v) => `${v.id}:${v.reviewStatus}:${v.confirmedPlate ?? '-'}`).join(',') || 'empty'}</p>;
+    }
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ToastProvider>
+            <RealtimeProvider wsUrl="http://h:3000"><Strip /></RealtimeProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const base = { cameraId: 'CAM-01', occurredAt: '2026-12-22T10:00:00Z', plateText: '34 AB 123', plateStatus: 'READ', riderCount: 1, violatorCount: 1, reviewStatus: 'PENDING', thumbnailUrl: null };
+    act(() => handlers.get('violation:new')!({ id: 'a', ...base }));
+    act(() => handlers.get('violation:new')!({ id: 'b', ...base }));
+    act(() => handlers.get('violation:updated')!({ id: 'a', reviewStatus: 'CONFIRMED', plateText: '34 AB 123', confirmedPlate: '34 AB 123', deleted: false }));
+    expect(screen.getByText('b:PENDING:-,a:CONFIRMED:34 AB 123')).toBeTruthy();
+    act(() => handlers.get('violation:updated')!({ id: 'b', deleted: true }));
+    expect(screen.getByText('a:CONFIRMED:34 AB 123')).toBeTruthy();
+  });
+});

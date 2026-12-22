@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useToasts } from '../components/Toasts';
 import { can } from '../lib/access';
 import { withReceipt, type DemoStatus } from '../lib/demo';
+import { applyUpdate, type ViolationUpdate } from '../lib/liveStrip';
 import { needsManualReview, toastText, type ViolationSummary } from '../lib/format';
 
 interface RealtimeState {
@@ -17,7 +18,8 @@ interface RealtimeState {
 }
 
 const RealtimeContext = createContext<RealtimeState>({ connected: false, recent: [] });
-const RECENT_MAX = 20;
+// Room for every review category tab of the strip (decision 101).
+const RECENT_MAX = 50;
 
 export function RealtimeProvider({ wsUrl, children }: { wsUrl: string; children: ReactNode }) {
   const { user } = useAuth();
@@ -39,7 +41,9 @@ export function RealtimeProvider({ wsUrl, children }: { wsUrl: string; children:
       void qc.invalidateQueries({ queryKey: ['search'] });
       void qc.invalidateQueries({ queryKey: ['stats'] });
     });
-    socket.on('violation:updated', (p: { id: string }) => {
+    socket.on('violation:updated', (p: ViolationUpdate) => {
+      // Review decisions and deletions show on the live strip at once, on every panel (decision 101).
+      setRecent((r) => applyUpdate(r, p));
       void qc.invalidateQueries({ queryKey: ['violations'] });
       void qc.invalidateQueries({ queryKey: ['violation', p.id] });
       void qc.invalidateQueries({ queryKey: ['stats'] });

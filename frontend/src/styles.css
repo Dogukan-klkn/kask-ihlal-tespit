@@ -100,6 +100,10 @@ input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--border)
 .stream img { width: 100%; height: auto; display: block; }
 .stream-empty { color: #bbb; padding: 40px; text-align: center; }
 .strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.strip-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.strip-tab { background: var(--surface-1); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; color: var(--text-primary); }
+.strip-tab.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
+.strip-count { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #eef1f6; font-size: 12px; text-align: center; }
 .strip-item { min-width: 190px; display: flex; flex-direction: column; gap: 4px; color: var(--text-primary); }
 
 .thumb { width: 72px; height: 48px; object-fit: cover; border-radius: 4px; display: block; background: #eee; }

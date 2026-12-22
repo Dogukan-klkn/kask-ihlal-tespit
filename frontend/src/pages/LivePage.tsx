@@ -2,14 +2,27 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { DemoPanel } from '../components/DemoPanel';
-import { CameraStatus, ErrorBox, Loading, ManualReviewBadge, Plate } from '../components/ui';
+import { CameraStatus, ErrorBox, Loading, ManualReviewBadge, Plate, ReviewStatus } from '../components/ui';
+import { useUser } from '../auth/AuthContext';
 import { useLiveCameras } from '../hooks/queries';
-import { formatDateTime } from '../lib/format';
+import { loadFilters, saveFilters } from '../lib/filterMemory';
+import { formatDateTime, needsManualReview } from '../lib/format';
+import { countByCategory, DEFAULT_CATEGORY, isStripCategory, STRIP_CATEGORIES, stripCategory, type StripCategory } from '../lib/liveStrip';
 import { useRealtime } from '../socket/RealtimeProvider';
 
 export function LivePage() {
   const cameras = useLiveCameras();
   const { recent } = useRealtime();
+  const user = useUser();
+  // Review category of the strip (decision 101); kept for the tab like the list filters.
+  const [category, setCategoryState] = useState<StripCategory>(() => {
+    const saved = loadFilters('live', user.id);
+    return isStripCategory(saved) ? saved : DEFAULT_CATEGORY;
+  });
+  const setCategory = (c: StripCategory) => {
+    setCategoryState(c);
+    saveFilters('live', user.id, c === DEFAULT_CATEGORY ? '' : c);
+  };
   const [selected, setSelected] = useState<string | null>(null);
   const [streamError, setStreamError] = useState(false);
 
@@ -21,7 +34,10 @@ export function LivePage() {
   if (cameras.isPending) return <Loading />;
   if (cameras.error) return <ErrorBox error={cameras.error} />;
   const cam = cameras.data.find((c) => c.id === selected) ?? null;
-  const strip = recent.filter((v) => !selected || v.cameraId === selected);
+  const forCamera = recent.filter((v) => !selected || v.cameraId === selected);
+  const counts = countByCategory(forCamera);
+  const strip = forCamera.filter((v) => stripCategory(v.reviewStatus) === category);
+  const label = STRIP_CATEGORIES.find((c) => c.id === category)!.label;
 
   return (
     <div className="page">
@@ -53,8 +69,17 @@ export function LivePage() {
         </div>
       )}
       <h3>Son ihlaller {selected ? `· ${selected}` : ''}</h3>
-      {strip.length === 0 ? (
+      <div className="strip-tabs" role="tablist" aria-label="İnceleme durumu">
+        {STRIP_CATEGORIES.map((c) => (
+          <button key={c.id} role="tab" aria-selected={c.id === category} className={`strip-tab ${c.id === category ? 'active' : ''}`} onClick={() => setCategory(c.id)}>
+            {c.label} <span className="strip-count">{counts[c.id]}</span>
+          </button>
+        ))}
+      </div>
+      {forCamera.length === 0 ? (
         <p className="muted">Bu oturumda henüz yeni ihlal gelmedi.</p>
+      ) : strip.length === 0 ? (
+        <p className="muted">"{label}" durumunda ihlal yok.</p>
       ) : (
         <div className="strip">
           {strip.map((v) => (
@@ -62,7 +87,7 @@ export function LivePage() {
               <div><Plate v={v} /></div>
               <div className="small">{v.cameraId} · {v.riderCount} kişi, {v.violatorCount} kasksız</div>
               <div className="muted small">{formatDateTime(v.occurredAt)}</div>
-              <ManualReviewBadge reviewStatus={v.reviewStatus} />
+              {needsManualReview(v) ? <ManualReviewBadge reviewStatus={v.reviewStatus} /> : <div><ReviewStatus status={v.reviewStatus} /></div>}
             </Link>
           ))}
         </div>
