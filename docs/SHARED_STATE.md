@@ -163,7 +163,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| DEV | CAM-01 demo videosu, plaka okuma taraması (edge, çevrimdışı, ~10 dk) | 2026-12-22 23:00 |
+| – | boş | – |
 
 ---
 
