@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-22 · **Güncelleyen:** DEV (karar 99–101, dondurmaya istisnalar bitti)
+**Son güncelleme:** 2026-12-22 · **Güncelleyen:** DEV (karar 99–102)
 
 ---
 
@@ -57,6 +57,8 @@
 **Karar 100 (2026-12-22, 2. parça):** "Canlı demoyu başlat" (`DEMO_MODE`, varsayılan kapalı). Backend `src/demo/` + `demo_runs` tablosu, edge `app/control.py` (127.0.0.1, gizli anahtar), `scripts/demo_control.mjs`, betiklerde `-AutoRun`. Sistem "Durdu" açılır. Testler: edge 322, backend birim 124 + e2e 93 (12 yeni), frontend 80; tarayıcı 35/35, `-SingleCamera` 18/18, `-AutoRun` 20/20. Demo yedeği yenilendi (yeni şema; veri aynı: 101 ihlal).
 
 **Karar 101 (2026-12-22, dondurmaya istisna):** Canlı Monitör son ihlaller şeridi `violation:updated` ile kartı yerinde günceller ve inceleme durumu sekmeleri gösterir (Bekleyen varsayılan, Onaylanan, Plaka tespit edilemedi, Reddedilen); `frontend/src/lib/liveStrip.ts`. Yalnızca frontend; frontend 90/90, tarayıcı 15/15 (iki panel).
+
+**Karar 102 (2026-12-22):** Demo CAM-02 = yapay zekâyla üretilmiş `samples/sentetik_birlesik.mp4` (TR plakalar; turda bir kez oynar). Hazır demo verisi 84 ihlal (CAM-01 82, CAM-02 2: `34 KZ 4821`, `41 HS 6245`); eski 19 CAM-02 ihlali soft delete; yedek yenilendi, önceki yedek `demo_backup_pre_sentetik\`. ML için bilgi: sentetik videoda (yukarıdan açı) 4 kasksız kişiden 2'si yakalandı; kaçanlar yukarıdan görünen yolcu ve şapkalı sürücü, ayrıntı DEMO.md. Kod değişmedi.
 
 **Açık sorular / notlar:**
 - ffmpeg 9.1 kurulu (winget).
