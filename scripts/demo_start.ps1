@@ -1,6 +1,9 @@
 # Start the whole demo with one command (README "Sistemi nasil calistiririm").
 #   PostgreSQL + MediaMTX (Docker), backend (node dist/main), frontend (Vite dev server),
 #   two looping video streams (ffmpeg -> RTSP) and two edge processes (CAM-01, CAM-02).
+# "Canlı demoyu başlat" (decision 100): DEMO_MODE is on; the system starts stopped and an Admin
+# starts a 60 s run from the Live Monitor. The demo control service (scripts\demo_control.mjs)
+# owns the video streams. -AutoRun: videos and detection start at once, as before (button still works).
 # Usage (repo root):  powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1
 # Stop with scripts\demo_stop.ps1. Logs and process ids: .demo\ (git-ignored).
 # Demo users (created when missing; local demo only):
@@ -10,7 +13,8 @@ param(
     [string]$Cam01Video = "samples\cam01.mp4",
     [string]$Cam02Video = "samples\cam02.mp4",
     [switch]$SkipBuild,         # reuse backend\dist (faster restart)
-    [switch]$SingleCamera       # fallback for a slow computer: only CAM-01 (one stream, one edge process)
+    [switch]$SingleCamera,      # fallback for a slow computer: only CAM-01 (one stream, one edge process)
+    [switch]$AutoRun            # fallback for the demo button: videos and detection at once, as before
 )
 
 # Continue: in Windows PowerShell 5.1 a native tool writing to stderr (docker, npm) would abort
@@ -22,6 +26,8 @@ $Logs = Join-Path $Demo "logs"
 $PidFile = Join-Path $Demo "pids.json"
 $StopFile = Join-Path $Demo "stop"
 $Api = "http://localhost:3000/api/v1"
+$ControlPort = 8090
+$RunSeconds = 60
 
 $DemoUsers = @(
     @{ email = "admin@demo.local";    password = "Demo-Admin-2026";    fullName = "Demo Admin";    role = "ADMIN" },
@@ -31,8 +37,8 @@ $DemoUsers = @(
 # plates: country of the plate rules (decision 96), given to both the edge and the backend camera.
 # The CAM-01 demo video is from India; the default everywhere else is TR.
 $Cameras = @(
-    @{ id = "CAM-01"; name = "CAM-01 RideSafe (arka)";   stream = "cam01"; port = 8001; video = $Cam01Video; config = "config/cam01.yaml"; plates = "IN"; envKey = "CAM01_API_KEY" },
-    @{ id = "CAM-02"; name = "CAM-02 HELMET (Mandalay)"; stream = "cam02"; port = 8002; video = $Cam02Video; config = "config/cam02.yaml"; plates = "TR"; envKey = "CAM02_API_KEY" }
+    @{ id = "CAM-01"; name = "CAM-01 RideSafe (arka)";   stream = "cam01"; port = 8001; controlPort = 8101; video = $Cam01Video; config = "config/cam01.yaml"; plates = "IN"; envKey = "CAM01_API_KEY" },
+    @{ id = "CAM-02"; name = "CAM-02 HELMET (Mandalay)"; stream = "cam02"; port = 8002; controlPort = 8102; video = $Cam02Video; config = "config/cam02.yaml"; plates = "TR"; envKey = "CAM02_API_KEY" }
 )
 if ($SingleCamera) { $Cameras = @($Cameras | Where-Object { $_.id -eq "CAM-01" }) }
 
@@ -97,7 +103,7 @@ function Test-Docker { cmd.exe /c "docker info >nul 2>&1"; return $LASTEXITCODE 
 # ------------------------------------------------------------------ checks
 Step "Checking prerequisites"
 if (Test-Path -LiteralPath $PidFile) { Fail "a demo seems to be running (.demo\pids.json). Run scripts\demo_stop.ps1 first." }
-foreach ($port in @(3000, 5173) + @($Cameras | ForEach-Object { $_.port })) { if (Test-Port $port) { Fail "port $port is already in use" } }
+foreach ($port in @(3000, 5173, $ControlPort) + @($Cameras | ForEach-Object { $_.port; $_.controlPort })) { if (Test-Port $port) { Fail "port $port is already in use" } }
 foreach ($cmd in "docker", "node", "npm", "ffmpeg") {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { Fail "'$cmd' not found on PATH (README: on kosullar)" }
 }
@@ -140,6 +146,18 @@ try {
         if ((Invoke-Logged "npm run build" $setupLog) -ne 0) { Fail "npm run build failed (.demo\logs\backend-setup.log)" }
     }
 } finally { Pop-Location }
+
+# Demo control (decision 100): a new shared secret per start, only in the environment of the
+# processes started here (backend, control service, edges); backend\.env stays unchanged, so a
+# backend started any other way has DEMO_MODE off.
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$secret = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+$env:DEMO_MODE = "true"
+$env:DEMO_CONTROL_URL = "http://127.0.0.1:$ControlPort"
+$env:DEMO_CONTROL_SECRET = $secret
+$env:DEMO_RUN_SECONDS = "$RunSeconds"
+$env:EDGE_CONTROL_SECRET = $secret
 
 Step "Starting the backend (http://localhost:3000)"
 Start-Logged "backend" "node" @("dist/main") $backend | Out-Null
@@ -185,20 +203,26 @@ Start-Logged "frontend" "cmd.exe" @("/c", "npm run dev -- --port 5173 --strictPo
 Wait-Until { Test-Port 5173 } 90 "Frontend"
 
 # ------------------------------------------------------------------ streams and edge
-Step "Starting the video streams (RTSP)"
-foreach ($c in $Cameras) {
-    $video = (Resolve-Path -LiteralPath (Join-Path $Root $c.video)).Path
-    Start-Logged "stream-$($c.stream)" "ffmpeg" @("-nostdin", "-loglevel", "error", "-re", "-stream_loop", "-1", "-i", "`"$video`"",
-        "-c", "copy", "-rtsp_transport", "tcp", "-f", "rtsp", "rtsp://localhost:8554/$($c.stream)") $Root | Out-Null
+Step "Starting the demo control service (127.0.0.1:$ControlPort)"
+$controlCfg = @{
+    port = $ControlPort; rtsp = "rtsp://localhost:8554"; logs = $Logs; autorun = [bool]$AutoRun
+    cameras = @($Cameras | ForEach-Object { @{ id = $_.id; stream = $_.stream; edgePort = $_.controlPort
+        video = (Resolve-Path -LiteralPath (Join-Path $Root $_.video)).Path } })
 }
-Start-Sleep -Seconds 3
+$controlFile = Join-Path $Demo "control.json"
+[IO.File]::WriteAllText($controlFile, ($controlCfg | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
+Start-Logged "demo-control" "node" @("`"$(Join-Path $Root 'scripts\demo_control.mjs')`"", "`"$controlFile`"") $Root | Out-Null
+Wait-Until { Test-Port $ControlPort } 30 "Demo control service"
+if ($AutoRun) { Start-Sleep -Seconds 3 }   # the video streams start at once with -AutoRun
 
 Step "Starting the edge processes (model loading takes ~30 s)"
 $edge = Join-Path $Root "edge"
 $py = Join-Path $edge ".venv\Scripts\python.exe"
 $runner = Join-Path $Root "scripts\edge_runner.py"
 foreach ($c in $Cameras) {
-    Start-Logged "edge-$($c.stream)" $py @("`"$runner`"", "`"$StopFile`"", "--config", $c.config, "--plate-format", $c.plates) $edge | Out-Null
+    $edgeArgs = @("`"$runner`"", "`"$StopFile`"", "--config", $c.config, "--plate-format", $c.plates, "--control-port", $c.controlPort)
+    if (-not $AutoRun) { $edgeArgs += "--detection-off" }
+    Start-Logged "edge-$($c.stream)" $py $edgeArgs $edge | Out-Null
 }
 foreach ($c in $Cameras) { Wait-Until { Test-Port $c.port } 180 "Edge $($c.id)" }
 
@@ -207,6 +231,8 @@ Write-Host "Demo is running." -ForegroundColor Green
 Write-Host "  Panel:      http://localhost:5173"
 foreach ($u in $DemoUsers) { Write-Host ("  {0,-9} {1} / {2}" -f $u.role, $u.email, $u.password) }
 if ($SingleCamera) { Write-Host "  Single camera mode: only CAM-01 runs; CAM-02 is shown as offline" }
+if ($AutoRun) { Write-Host "  AutoRun: videos and detection are running (the demo button still works)" }
+else { Write-Host "  Stopped: an Admin starts the $RunSeconds s live demo on the Live Monitor (Canli demoyu baslat)" }
 Write-Host ("  Live views: " + (($Cameras | ForEach-Object { "http://localhost:$($_.port)/stream/$($_.id).mjpg" }) -join " , "))
 Write-Host "  Logs:       .demo\logs\"
 Write-Host "  Stop:       powershell -ExecutionPolicy Bypass -File scripts\demo_stop.ps1"

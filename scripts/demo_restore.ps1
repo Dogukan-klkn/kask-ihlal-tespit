@@ -6,7 +6,8 @@
 param(
     [string]$From = "demo_backup",
     [switch]$Start,
-    [switch]$SingleCamera    # with -Start: run only CAM-01 (fallback for a slow computer)
+    [switch]$SingleCamera,   # with -Start: run only CAM-01 (fallback for a slow computer)
+    [switch]$AutoRun         # with -Start: videos and detection at once, without the demo button
 )
 
 $ErrorActionPreference = "Continue"
@@ -72,6 +73,7 @@ Write-Host "Demo state restored from $From." -ForegroundColor Green
 if ($Start) {
     $startArgs = @("-SkipBuild")
     if ($SingleCamera) { $startArgs += "-SingleCamera" }
+    if ($AutoRun) { $startArgs += "-AutoRun" }
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "demo_start.ps1") @startArgs
 }
 else { Write-Host "Start the demo: powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1 -SkipBuild" }
