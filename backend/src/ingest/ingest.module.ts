@@ -4,6 +4,7 @@ import { memoryStorage } from 'multer';
 import { AuditModule } from '../audit/audit.module.js';
 import { CamerasModule } from '../cameras/cameras.module.js';
 import { ENV, type Env } from '../config/env.js';
+import { DemoModule } from '../demo/demo.module.js';
 import { FILE_RULES } from './evidence-files.js';
 import { IngestController } from './ingest.controller.js';
 import { IngestService } from './ingest.service.js';
@@ -12,6 +13,7 @@ import { IngestService } from './ingest.service.js';
   imports: [
     AuditModule,
     CamerasModule,
+    DemoModule,
     MulterModule.registerAsync({
       inject: [ENV],
       useFactory: (env: Env) => ({

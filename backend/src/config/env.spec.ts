@@ -25,7 +25,7 @@ describe('readEnv', () => {
       databaseUrl: ENV_BASE.DATABASE_URL, jwtSecret: 's', jwtExpiresIn: '8h', corsOrigin: ENV_BASE.CORS_ORIGIN, port: 3000,
       storageDriver: 'local', storagePath: './storage/evidence', retentionDays: 30, retentionMode: 'purge_files',
       retentionCron: '0 3 * * *', loginRateLimitMax: 10, loginRateLimitWindowSeconds: 60, ingestMaxImageBytes: 5242880,
-      ingestMaxClipBytes: 26214400, ingestMaxManifestBytes: 262144, cameraOfflineAfterSeconds: 30, statsTimezone: 'Europe/Istanbul',
+      ingestMaxClipBytes: 26214400, ingestMaxManifestBytes: 262144, cameraOfflineAfterSeconds: 30, statsTimezone: 'Europe/Istanbul', demo: null,
     });
     expect(readEnv({ ...ENV_BASE, PORT: '4000' }).port).toBe(4000);
   });
@@ -46,6 +46,15 @@ describe('readEnv', () => {
     ['STORAGE_DRIVER', 'ftp'],
   ])('rejects invalid %s=%s', (key, value) => {
     expect(() => readEnv({ ...ENV_BASE, [key]: value })).toThrow(EnvError);
+  });
+
+  it('DEMO_MODE is off by default and needs the control values when on (decision 100)', () => {
+    expect(readEnv({ ...ENV_BASE, DEMO_MODE: 'false' }).demo).toBeNull();
+    const on = { ...ENV_BASE, DEMO_MODE: 'true', DEMO_CONTROL_URL: 'http://127.0.0.1:8090/', DEMO_CONTROL_SECRET: 'x', DEMO_RUN_SECONDS: '60' };
+    expect(readEnv(on).demo).toEqual({ controlUrl: 'http://127.0.0.1:8090', controlSecret: 'x', runSeconds: 60 });
+    expect(() => readEnv({ ...on, DEMO_CONTROL_SECRET: '' })).toThrow(/DEMO_CONTROL_SECRET/);
+    expect(() => readEnv({ ...on, DEMO_CONTROL_URL: 'http://10.0.0.5:8090' })).toThrow(/127.0.0.1/);
+    expect(() => readEnv({ ...on, DEMO_MODE: 'yes' })).toThrow(EnvError);
   });
 
   it('refuses the minio driver until it is implemented', () => {

@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { AuditAction, AuditService } from '../audit/audit.service.js';
 import type { AuthCamera } from '../cameras/camera-key.guard.js';
 import { ENV, type Env } from '../config/env.js';
+import { DEMO_LATE_REASON, DemoService } from '../demo/demo.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { EvidenceStorage } from '../storage/storage.js';
@@ -27,6 +28,7 @@ export class IngestService {
     private readonly storage: EvidenceStorage,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeGateway,
+    private readonly demo: DemoService,
   ) {}
 
   async ingest(camera: AuthCamera, manifestText: string | undefined, uploads: Record<string, Buffer[] | undefined>, ip: string | null): Promise<IngestResult> {
@@ -75,6 +77,8 @@ export class IngestService {
       ...files.map((f) => ({ key: `${prefix}/${f.rule.kind.toLowerCase()}.${f.rule.ext}`, kind: f.rule.kind, mime: f.rule.mime, data: f.data, sha: f.sha256 })),
       { key: `${prefix}/manifest.json`, kind: 'MANIFEST' as const, mime: 'application/json', data: manifestBytes, sha: sha256(manifestBytes) },
     ];
+    // Live demo (decision 100): tag the run; a package of an already reset run is kept, soft deleted.
+    const run = await this.demo.assign(camera.id, manifest.occurred_at);
     try {
       for (const s of stored) await this.storage.write(s.key, s.data);
       const created = await this.prisma.$transaction(async (tx) => {
@@ -103,17 +107,28 @@ export class IngestService {
             riders: { create: manifest.heads.map((h) => ({ label: h.label, conf: h.conf, bbox: h.bbox, position: h.position })) },
             ocrReads: { create: manifest.plate.reads.map((r) => ({ rawText: r.text, conf: r.conf, frameIndex: r.frame_index })) },
             files: { create: stored.map((s) => ({ kind: s.kind, storagePath: s.key, mimeType: s.mime, sizeBytes: BigInt(s.data.length), sha256: s.sha })) },
+            demoRunId: run.demoRunId,
+            ...(run.discard ? { deletedAt: new Date(), deletedById: null, deleteReason: DEMO_LATE_REASON } : {}),
           },
           include: { files: { select: { id: true, kind: true } } },
         });
         await tx.auditLog.create({
           data: {
             action: AuditAction.VIOLATION_INGESTED, actorType: 'CAMERA', entityType: 'violation', entityId: v.id, ip,
-            details: { cameraId: camera.id, plateStatus: v.plateStatus, files: stored.length },
+            details: { cameraId: camera.id, plateStatus: v.plateStatus, files: stored.length, ...(run.demoRunId ? { demoRunId: run.demoRunId } : {}) },
           },
         });
+        if (run.discard) {
+          await tx.auditLog.create({
+            data: {
+              action: AuditAction.DEMO_LATE_DISCARD, actorType: 'SYSTEM', entityType: 'violation', entityId: v.id, ip,
+              details: { cameraId: camera.id, demoRunId: run.demoRunId, deletedBy: 'SYSTEM', reason: DEMO_LATE_REASON },
+            },
+          });
+        }
         return v;
       });
+      if (run.discard) return { id: created.id, status: 'created' }; // no notification for a discarded run
       this.realtime.emitViolationNew({
         id: created.id,
         cameraId: created.cameraId,

@@ -73,6 +73,11 @@ export class RealtimeGateway implements OnGatewayConnection {
     this.server?.to([ROOM_ALL, cameraRoom(cameraId)]).emit('violation:updated', payload);
   }
 
+  /** Demo state (decision 100) to every connected panel, whatever room it watches. */
+  emitDemo(event: 'demo:status' | 'demo:reset', payload: object): void {
+    this.server?.emit(event, payload);
+  }
+
   emitCameraStatus(payload: { cameraId: string; status: string; fps: number | null; lastSeenAt: string | null }): void {
     this.server?.to([ROOM_ALL, cameraRoom(payload.cameraId)]).emit('camera:status', payload);
   }

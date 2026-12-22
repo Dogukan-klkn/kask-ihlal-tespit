@@ -70,6 +70,7 @@ model User {
 
   reviewedViolations Violation[] @relation("ReviewedBy")
   deletedViolations  Violation[] @relation("DeletedBy")
+  demoRuns           DemoRun[]
   auditLogs          AuditLog[]
 
   @@map("users")
@@ -122,10 +123,12 @@ model Violation {
   deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz
   deletedById      String?      @map("deleted_by") @db.Uuid
   deleteReason     String?      @map("delete_reason")
+  demoRunId        Int?         @map("demo_run_id") // live demo run that recorded it (decision 100); NULL = real / prepared data
 
   camera     Camera           @relation(fields: [cameraId], references: [id])
   reviewedBy User?            @relation("ReviewedBy", fields: [reviewedById], references: [id])
   deletedBy  User?            @relation("DeletedBy", fields: [deletedById], references: [id])
+  demoRun    DemoRun?         @relation(fields: [demoRunId], references: [id])
   riders     ViolationRider[]
   ocrReads   OcrRead[]
   files      EvidenceFile[]
@@ -135,6 +138,7 @@ model Violation {
   @@index([reviewStatus, occurredAt])
   @@index([occurredAt])
   @@index([cameraId, occurredAt])
+  @@index([demoRunId])
   @@map("violations")
 }
 
@@ -213,4 +217,23 @@ model AuditLog {
   @@index([at])
   @@index([action])
   @@map("audit_logs")
+}
+
+// "Canlı demoyu başlat" (decision 100, DEMO_MODE only). A violation whose occurred_at lies in
+// [started_at, ended_at] on one of the run's cameras belongs to the run. reset_at: the run's
+// violations were soft deleted by the next start; a late package of it is discarded on arrival.
+model DemoRun {
+  id          Int       @id @default(autoincrement())
+  startedAt   DateTime  @map("started_at") @db.Timestamptz
+  plannedEnd  DateTime  @map("planned_end") @db.Timestamptz
+  endedAt     DateTime? @map("ended_at") @db.Timestamptz
+  endReason   String?   @map("end_reason") // AUTO_STOP | RESTART | BACKEND_RESTART | CONTROL_FAILED
+  resetAt     DateTime? @map("reset_at") @db.Timestamptz
+  startedById String    @map("started_by") @db.Uuid
+  cameras     String[]
+
+  startedBy  User        @relation(fields: [startedById], references: [id])
+  violations Violation[]
+
+  @@map("demo_runs")
 }

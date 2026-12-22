@@ -6,6 +6,7 @@ import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CamerasModule } from './cameras/cameras.module.js';
 import type { Env } from './config/env.js';
+import { DemoModule } from './demo/demo.module.js';
 import { EvidenceModule } from './evidence/evidence.module.js';
 import { IngestModule } from './ingest/ingest.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -22,7 +23,7 @@ import { ViolationsModule } from './violations/violations.module.js';
   imports: [
     ScheduleModule.forRoot(),
     PrismaModule, StorageModule, RealtimeModule, AuditModule, AuthModule, UsersModule, CamerasModule,
-    IngestModule, ViolationsModule, EvidenceModule, SearchModule, StatsModule, RetentionModule,
+    DemoModule, IngestModule, ViolationsModule, EvidenceModule, SearchModule, StatsModule, RetentionModule,
   ],
 })
 export class AppModule {}

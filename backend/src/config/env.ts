@@ -24,6 +24,14 @@ export interface Env {
   ingestMaxManifestBytes: number;
   cameraOfflineAfterSeconds: number;
   statsTimezone: string;
+  /** "Canlı demoyu başlat" (decision 100). null = off (default): no demo routes, nothing changes. */
+  demo: DemoEnv | null;
+}
+
+export interface DemoEnv {
+  controlUrl: string; // the demo control service, 127.0.0.1 only
+  controlSecret: string;
+  runSeconds: number;
 }
 
 export class EnvError extends Error {}
@@ -78,6 +86,7 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (storageDriver === 'minio') throw new EnvError('STORAGE_DRIVER=minio is not implemented yet (PROJE.md 4: optional); use local');
 
   return {
+    demo: readDemo(source),
     databaseUrl: source.DATABASE_URL!,
     jwtSecret: source.JWT_SECRET!,
     jwtExpiresIn,
@@ -96,6 +105,24 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
     cameraOfflineAfterSeconds: positiveInt(source, 'CAMERA_OFFLINE_AFTER_SECONDS'),
     statsTimezone,
   };
+}
+
+/** DEMO_MODE is off unless it is exactly "true"; then the other DEMO_* values are required. */
+function readDemo(source: NodeJS.ProcessEnv): DemoEnv | null {
+  const mode = (source.DEMO_MODE ?? '').trim().toLowerCase();
+  if (mode === '' || mode === 'false') return null;
+  if (mode !== 'true') throw new EnvError(`DEMO_MODE must be true or false (got "${source.DEMO_MODE}")`);
+  const missing = ['DEMO_CONTROL_URL', 'DEMO_CONTROL_SECRET', 'DEMO_RUN_SECONDS'].filter((k) => !source[k]?.trim());
+  if (missing.length) throw new EnvError(`DEMO_MODE=true needs: ${missing.join(', ')}`);
+  const controlUrl = source.DEMO_CONTROL_URL!.trim();
+  let host: string;
+  try {
+    host = new URL(controlUrl).hostname;
+  } catch {
+    throw new EnvError(`DEMO_CONTROL_URL is not a URL: "${controlUrl}"`);
+  }
+  if (host !== '127.0.0.1' && host !== 'localhost') throw new EnvError('DEMO_CONTROL_URL must point to 127.0.0.1 (the demo control service is local only)');
+  return { controlUrl: controlUrl.replace(/\/+$/, ''), controlSecret: source.DEMO_CONTROL_SECRET!.trim(), runSeconds: positiveInt(source, 'DEMO_RUN_SECONDS') };
 }
 
 export const ENV = Symbol('ENV');

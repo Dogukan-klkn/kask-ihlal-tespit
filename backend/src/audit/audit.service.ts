@@ -19,6 +19,12 @@ export const AuditAction = {
   EVIDENCE_ACCESSED: 'EVIDENCE_ACCESSED',
   EVIDENCE_VERIFIED: 'EVIDENCE_VERIFIED',
   RETENTION_PURGE: 'RETENTION_PURGE',
+  // Live demo (decision 100, DEMO_MODE only)
+  DEMO_START: 'DEMO_START',
+  DEMO_RESTART: 'DEMO_RESTART',
+  DEMO_RESET: 'DEMO_RESET',
+  DEMO_AUTO_STOP: 'DEMO_AUTO_STOP',
+  DEMO_LATE_DISCARD: 'DEMO_LATE_DISCARD',
 } as const;
 export type AuditActionName = (typeof AuditAction)[keyof typeof AuditAction];
 
