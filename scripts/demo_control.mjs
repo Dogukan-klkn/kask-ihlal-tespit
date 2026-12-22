@@ -5,7 +5,8 @@
 // port (edge/app/control.py). No dependencies beyond Node.
 //
 //   node scripts/demo_control.mjs <config.json>
-//   config: { port, rtsp, logs, autorun, cameras: [{ id, stream, video, edgePort }] }
+//   config: { port, rtsp, logs, autorun, cameras: [{ id, stream, video, edgePort, loop }] }
+//   loop false: the video plays once per run and the stream ends (CAM-02, decision 102); default true.
 //
 //   POST /run/start  videos from the beginning, then detection on   -> { cameras }
 //   POST /run/stop   detection off, then videos stopped             -> { cameras }
@@ -31,7 +32,8 @@ const streams = new Map(); // camera id -> ffmpeg child process
 
 function startStream(cam) {
   const out = createWriteStream(join(cfg.logs, `stream-${cam.stream}.log`), { flags: 'a' });
-  const child = spawn('ffmpeg', ['-nostdin', '-loglevel', 'error', '-re', '-stream_loop', '-1', '-i', cam.video,
+  const loop = cam.loop === false ? [] : ['-stream_loop', '-1'];
+  const child = spawn('ffmpeg', ['-nostdin', '-loglevel', 'error', '-re', ...loop, '-i', cam.video,
     '-c', 'copy', '-rtsp_transport', 'tcp', '-f', 'rtsp', `${cfg.rtsp}/${cam.stream}`], { windowsHide: true });
   child.stdout.pipe(out);
   child.stderr.pipe(out);
@@ -40,7 +42,7 @@ function startStream(cam) {
     log(`${cam.id}: video stream ended (${code})`);
   });
   streams.set(cam.id, child);
-  log(`${cam.id}: video stream started from the beginning`);
+  log(`${cam.id}: video stream started from the beginning${loop.length ? '' : ' (plays once)'}`);
 }
 
 async function stopStream(cam) {

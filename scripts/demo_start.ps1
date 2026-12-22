@@ -1,6 +1,6 @@
 # Start the whole demo with one command (README "Sistemi nasil calistiririm").
 #   PostgreSQL + MediaMTX (Docker), backend (node dist/main), frontend (Vite dev server),
-#   two looping video streams (ffmpeg -> RTSP) and two edge processes (CAM-01, CAM-02).
+#   two video streams (ffmpeg -> RTSP; CAM-01 loops, CAM-02 plays once per run) and two edge processes.
 # "Canlı demoyu başlat" (decision 100): DEMO_MODE is on; the system starts stopped and an Admin
 # starts a 60 s run from the Live Monitor. The demo control service (scripts\demo_control.mjs)
 # owns the video streams. -AutoRun: videos and detection start at once, as before (button still works).
@@ -11,7 +11,7 @@
 #   auditor@demo.local / Demo-Auditor-2026
 param(
     [string]$Cam01Video = "samples\cam01.mp4",
-    [string]$Cam02Video = "samples\cam02.mp4",
+    [string]$Cam02Video = "samples\sentetik_birlesik.mp4",   # AI-generated test video (decision 102)
     [switch]$SkipBuild,         # reuse backend\dist (faster restart)
     [switch]$SingleCamera,      # fallback for a slow computer: only CAM-01 (one stream, one edge process)
     [switch]$AutoRun            # fallback for the demo button: videos and detection at once, as before
@@ -36,9 +36,14 @@ $DemoUsers = @(
 )
 # plates: country of the plate rules (decision 96), given to both the edge and the backend camera.
 # The CAM-01 demo video is from India; the default everywhere else is TR.
+# loop: the video starts over at its end. CAM-02 (32 s synthetic video, decision 102) plays once per
+# demo run and then stops; -AutoRun loops every video, as before.
+# Non-ASCII letters as char codes: Windows PowerShell 5.1 reads this BOM-less file as ANSI.
+$cam02Name = "CAM-02 Sentetik (yapay zek$([char]0xE2) ile $([char]0xFC)retildi), TR"
+$cam02Location = "Yapay zek$([char]0xE2) ile $([char]0xFC)retilmi$([char]0x15F) video, T$([char]0xFC)rk plakalar$([char]0x131)"
 $Cameras = @(
-    @{ id = "CAM-01"; name = "CAM-01 RideSafe (arka)";   stream = "cam01"; port = 8001; controlPort = 8101; video = $Cam01Video; config = "config/cam01.yaml"; plates = "IN"; envKey = "CAM01_API_KEY" },
-    @{ id = "CAM-02"; name = "CAM-02 HELMET (Mandalay)"; stream = "cam02"; port = 8002; controlPort = 8102; video = $Cam02Video; config = "config/cam02.yaml"; plates = "TR"; envKey = "CAM02_API_KEY" }
+    @{ id = "CAM-01"; name = "CAM-01 RideSafe (arka)"; location = $null; loop = $true; stream = "cam01"; port = 8001; controlPort = 8101; video = $Cam01Video; config = "config/cam01.yaml"; plates = "IN"; envKey = "CAM01_API_KEY" },
+    @{ id = "CAM-02"; name = $cam02Name; location = $cam02Location; loop = $false; stream = "cam02"; port = 8002; controlPort = 8102; video = $Cam02Video; config = "config/cam02.yaml"; plates = "TR"; envKey = "CAM02_API_KEY" }
 )
 if ($SingleCamera) { $Cameras = @($Cameras | Where-Object { $_.id -eq "CAM-01" }) }
 
@@ -183,6 +188,7 @@ $haveCams = @(Invoke-Api GET "/cameras" $null $token | ForEach-Object { $_.id })
 $envLines = @()
 foreach ($c in $Cameras) {
     $fields = @{ name = $c.name; streamUrl = "http://localhost:$($c.port)/stream/$($c.id).mjpg"; plateFormat = $c.plates }
+    if ($c.location) { $fields["location"] = $c.location }
     if ($haveCams -contains $c.id) {
         $fields["rotateKey"] = $true
         $r = Invoke-Api PATCH "/cameras/$($c.id)" $fields $token
@@ -206,7 +212,7 @@ Wait-Until { Test-Port 5173 } 90 "Frontend"
 Step "Starting the demo control service (127.0.0.1:$ControlPort)"
 $controlCfg = @{
     port = $ControlPort; rtsp = "rtsp://localhost:8554"; logs = $Logs; autorun = [bool]$AutoRun
-    cameras = @($Cameras | ForEach-Object { @{ id = $_.id; stream = $_.stream; edgePort = $_.controlPort
+    cameras = @($Cameras | ForEach-Object { @{ id = $_.id; stream = $_.stream; edgePort = $_.controlPort; loop = ([bool]$AutoRun -or $_.loop)
         video = (Resolve-Path -LiteralPath (Join-Path $Root $_.video)).Path } })
 }
 $controlFile = Join-Path $Demo "control.json"
