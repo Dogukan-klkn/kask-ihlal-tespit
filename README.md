@@ -61,9 +61,16 @@ Betik sırayla şunları yapar (~1–2 dk):
 2. Veritabanını hazırlar: migration, uygulamanın veritabanı kullanıcısı, ilk Admin.
 3. Backend'i derleyip başlatır.
 4. Demo kullanıcılarını oluşturur. Kameraları kaydeder; yeni API anahtarlarını `edge\.env`'e yazar.
-5. Frontend'i, iki video yayınını ve iki edge sürecini başlatır.
+5. Frontend'i, demo denetim servisini ve iki edge sürecini başlatır.
 
-Loglar ve süreç kimlikleri `.demo\` altındadır (git dışı). Hızlı yeniden başlatma için backend derlemesini atlayan `-SkipBuild` kullanılabilir. Bilgisayar zorlanırsa `-SingleCamera` yalnızca CAM-01'i çalıştırır (`demo_start.ps1` ve `demo_restore.ps1 -Start` ile).
+**Sistem "Durdu" durumunda açılır** (karar 100): video ve ihlal tespiti kapalıdır, hazır demo verisi listededir. Admin, **Canlı Monitör**'deki **Canlı demoyu başlat** düğmesine basınca önceki demo turunun ihlalleri sıfırlanır, videolar baştan başlar ve 60 sn sonra demo kendiliğinden durur. Ayrıntı: [DEMO.md](docs/DEMO.md) "Canlı demo düğmesi".
+
+Seçenekler (`demo_start.ps1` ve `demo_restore.ps1 -Start` ile):
+- `-SkipBuild`: backend derlemesini atlar (hızlı yeniden başlatma).
+- `-SingleCamera`: yalnızca CAM-01'i çalıştırır (bilgisayar zorlanırsa); düğme de yalnızca CAM-01'i yönetir.
+- `-AutoRun`: düğmeyi beklemeden video ve tespitle hemen başlar, eskisi gibi (düğme sorun çıkarırsa yedek). Düğme yine çalışır; basılırsa 60 sn'lik tur başlar ve sonunda sistem durur.
+
+Loglar ve süreç kimlikleri `.demo\` altındadır (git dışı).
 
 ### 3. Tarayıcı
 
@@ -128,6 +135,7 @@ Yedek, PostgreSQL'in özel biçiminde bir `pg_dump` dosyası ile kanıt klasör�
 - **Gerçek Türk motosiklet plakası verisi yok:** plaka sonuçları Brezilya, sentetik ve Türk otomobil plakalarından ([ML_SUMMARY.md](docs/reports/ML_SUMMARY.md) bölüm 6).
 - **Sistem tek başına ceza kesemez:** testte ihlallerin yaklaşık üçte biri yakalanıyor; kalabalık sahnede yanlış oranı yüksek. Her ihlal görevli onayından geçer.
 - **Docker imajları güncel değil:** backend ve frontend imajları F6b öncesidir; yeniden derlenmedi (ağ indirmesi gerekir). Sistem yerelde çalıştırılır.
+- **Canlı demo düğmesi (karar 100):** yalnızca `DEMO_MODE=true` ile açılır; demo betikleri bunu kendisi açar ve her başlatmada yeni bir paylaşılan anahtar üretir (yalnızca başlattığı süreçlerin ortamında; `backend\.env` değişmez, başka yolla başlatılan backend'de demo kapalıdır). Sıfırlama gerçek silme değildir: önceki turun ihlalleri soft delete edilir (`deleted_by` boş = SYSTEM, sebep `demo reset`), kanıt dosyaları ve audit log yerinde kalır. Tur numarası olmayan ihlallere (hazır demo verisi, `-AutoRun` ile gelenler) dokunulmaz. Önceki turdan sıfırlamadan sonra gelen paketler gizlenir ve `DEMO_LATE_DISCARD` olarak kaydedilir.
 - **Kaynak:** iki edge süreci birlikte ~6 GB RAM kullanır. Bellek yetmezse Windows sayfa dosyasını büyütür ve sistem diskinde ~10 GB daha yer kaplar.
 
 ## Geliştirici kurulumu
@@ -220,6 +228,7 @@ cd edge
 - **Bellek:** süreç başına ~3 GB ayrılır; iki kamera için en az ~6 GB boş RAM ve sistem diskinde ~15 GB boş yer bırakın (bellek sınırı aşılınca Windows sayfa dosyasını büyütüp diski doldurur).
 - **Ölçüm logu (F9):** `--measure-dir measure/ --run-note "video adı"` ile `edge/measure/` altına kamera başına JSON Lines yazılır (kare süreleri, OCR süreleri, ihlal zaman damgaları; görüntü ve plaka yok). Bildirim anı için `node infra/scripts/listen_violations.mjs <token dosyası> <çıktı.jsonl>`.
 - Pytest geçici dosyaları `edge/.test-tmp/` altına yazılır; gerçek PaddleOCR testi için `EDGE_PADDLE_TEST=1`.
+- **Demo kontrolü (karar 100):** `--control-port 8101` ile edge yalnızca 127.0.0.1'de `POST /control/detection {"enabled": true|false}` kabul eder; `X-Demo-Secret` başlığı `EDGE_CONTROL_SECRET` ile aynı olmalı. `--detection-off` tespit kapalı başlatır. Bu seçenekler verilmezse edge eskisi gibi hep tespit yapar. Karar mantığı, OCR ve eşikler değişmez.
 
 ### 7. ML
 
