@@ -10,7 +10,7 @@
 #   admin@demo.local / Demo-Admin-2026, operator@demo.local / Demo-Operator-2026,
 #   auditor@demo.local / Demo-Auditor-2026
 param(
-    [string]$Cam01Video = "samples\cam01.mp4",
+    [string]$Cam01Video = "samples\cam01_vs3_20220809135333.mp4",   # RideSafe videoset 3, 60 s, not used in training (decision 103)
     [string]$Cam02Video = "samples\sentetik_birlesik.mp4",   # AI-generated test video (decision 102)
     [switch]$SkipBuild,         # reuse backend\dist (faster restart)
     [switch]$SingleCamera,      # fallback for a slow computer: only CAM-01 (one stream, one edge process)
@@ -36,13 +36,15 @@ $DemoUsers = @(
 )
 # plates: country of the plate rules (decision 96), given to both the edge and the backend camera.
 # The CAM-01 demo video is from India; the default everywhere else is TR.
+# CAM-01 (decision 103): one 60 s RideSafe-400 videoset 3 video, never used in training; it fills one demo run.
 # loop: the video starts over at its end. CAM-02 (32 s synthetic video, decision 102) plays once per
 # demo run and then stops; -AutoRun loops every video, as before.
 # Non-ASCII letters as char codes: Windows PowerShell 5.1 reads this BOM-less file as ANSI.
+$cam01Location = "E$([char]0x11F)itimde kullan$([char]0x131)lmayan RideSafe videoseti 3'ten, Hindistan plakalar$([char]0x131)"
 $cam02Name = "CAM-02 Sentetik (yapay zek$([char]0xE2) ile $([char]0xFC)retildi), TR"
 $cam02Location = "Yapay zek$([char]0xE2) ile $([char]0xFC)retilmi$([char]0x15F) video, T$([char]0xFC)rk plakalar$([char]0x131)"
 $Cameras = @(
-    @{ id = "CAM-01"; name = "CAM-01 RideSafe (arka)"; location = $null; loop = $true; stream = "cam01"; port = 8001; controlPort = 8101; video = $Cam01Video; config = "config/cam01.yaml"; plates = "IN"; envKey = "CAM01_API_KEY" },
+    @{ id = "CAM-01"; name = "CAM-01 RideSafe (arka)"; location = $cam01Location; loop = $true; stream = "cam01"; port = 8001; controlPort = 8101; video = $Cam01Video; config = "config/cam01.yaml"; plates = "IN"; envKey = "CAM01_API_KEY" },
     @{ id = "CAM-02"; name = $cam02Name; location = $cam02Location; loop = $false; stream = "cam02"; port = 8002; controlPort = 8102; video = $Cam02Video; config = "config/cam02.yaml"; plates = "TR"; envKey = "CAM02_API_KEY" }
 )
 if ($SingleCamera) { $Cameras = @($Cameras | Where-Object { $_.id -eq "CAM-01" }) }
