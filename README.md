@@ -43,7 +43,7 @@ Trafik kamerası görüntüsünde motosikletleri ve üzerindeki tüm kişileri t
 | ffmpeg (PATH'te) | `ffmpeg -version` (`winget install Gyan.FFmpeg`) |
 | NVIDIA GPU + güncel sürücü | `nvidia-smi` |
 | Model | `models\yolo26s-helmet6-v2.pt` + `.json` |
-| Örnek videolar | `samples\cam01.mp4` (CAM-01), `samples\sentetik_birlesik.mp4` (CAM-02, yapay zekâyla üretilmiş; karar 102) (git dışı; seçim: [docs/DEMO.md](docs/DEMO.md)) |
+| Örnek videolar | `samples\cam01_vs3_20220809135333.mp4` (CAM-01, eğitimde kullanılmayan RideSafe videoseti 3'ten, 60 sn; karar 103; önceki birleşik video `samples\cam01.mp4`), `samples\sentetik_birlesik.mp4` (CAM-02, yapay zekâyla üretilmiş; karar 102) (git dışı; seçim: [docs/DEMO.md](docs/DEMO.md)) |
 | Ortam dosyaları | `infra\.env`, `backend\.env`, `frontend\.env` (`.env.example`'dan kopyalanır; "Geliştirici kurulumu" 1, 4, 5) |
 | Bağımlılıklar | `backend` ve `frontend` içinde `npm ci` |
 | Boş kaynak | ~6 GB boş RAM, sistem diskinde ~15 GB boş yer |
@@ -99,7 +99,7 @@ Edge süreçleri önce bekleyen ihlalleri paketleyip gönderir; bu en fazla `-Ed
 ### 6. Demo verisi, yedek ve geri yükleme
 
 `demo_backup\` klasöründe sunum için hazırlanmış bir demo durumu var (git dışı; kanıt görüntülerinde gerçek kişiler var):
-- 84 ihlal (CAM-01 82, CAM-02 2); her video bir kez oynatıldı, aynı geçiş iki kez kaydedilmedi. CAM-02 yapay zekâyla üretilmiş sentetik videodur (karar 102): iki ihlalinde Türk plakası okundu (`34 KZ 4821`, `41 HS 6245`), ikisi de inceleme bekliyor. Eski Myanmar videosunun 19 CAM-02 ihlali soft delete edildi. CAM-01'de 6 farklı motosikletin plakasını OCR okudu; hepsi gözle kontrol edildi (liste: [DEMO.md](docs/DEMO.md)). 3 ihlali Operator inceledi: 1 onaylı (`TS 17 C 3932`), 1 reddedildi (`AP 28 DV 7786`: sürücü kasklı), 1 "plaka tespit edilemedi". Kalanlar inceleme kuyruğunda.
+- 100 ihlal (CAM-01 98, CAM-02 2); her video bir kez oynatıldı, aynı geçiş iki kez kaydedilmedi. CAM-01'in 16 ihlali yeni videodan (karar 103; 5 okunmuş plaka, ikisi yanlış motora yazılmış `AP 28 CE 5133`), 82'si önceki birleşik videodan. CAM-02 yapay zekâyla üretilmiş sentetik videodur (karar 102): iki ihlalinde Türk plakası okundu (`34 KZ 4821`, `41 HS 6245`), ikisi de inceleme bekliyor. Eski Myanmar videosunun 19 CAM-02 ihlali soft delete edildi. Önceki videoda CAM-01'de 6 farklı motosikletin plakasını OCR okudu; yeni ve eski okumaların hepsi gözle kontrol edildi (liste: [DEMO.md](docs/DEMO.md)). 3 ihlali Operator inceledi: 1 onaylı (`TS 17 C 3932`), 1 reddedildi (`AP 28 DV 7786`: sürücü kasklı), 1 "plaka tespit edilemedi". Kalanlar inceleme kuyruğunda.
 - Ayrıca kanıt dosyaları ve saatlik araç sayaçları.
 
 Sunumdan önce bir şey bozulursa, tek komutla bu duruma dönüp sistemi başlatın (~1–2 dk):
