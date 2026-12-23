@@ -163,7 +163,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| – | boş | – |
+| DEV | RideSafe videoset3/4 aday videoları, edge taraması (çevrimdışı, ~15 dk) | 2026-12-23 |
 
 ---
 
