@@ -163,7 +163,7 @@
 
 | Session | İş | Başlangıç |
 |---|---|---|
-| – | boş | – |
+| DEV | CAM-01 yeni video: demo verisi turu ve tarayıcı denemesi | 2026-12-23 |
 
 ---
 
