@@ -2,7 +2,7 @@
 
 > Kurallar için kök `CLAUDE.md`. Her görevden önce oku, görev bitince **kendi bölümünü** güncelle. Ortak dosyadır: düzenlemeden hemen önce yeniden oku, küçük düzenle, hemen commit et.
 
-**Son güncelleme:** 2026-12-23 · **Güncelleyen:** DEV (karar 99–103)
+**Son güncelleme:** 2026-12-24 · **Güncelleyen:** DEV (README yenilendi)
 
 ---
 
@@ -61,6 +61,8 @@
 **Karar 102 (2026-12-22):** Demo CAM-02 = yapay zekâyla üretilmiş `samples/sentetik_birlesik.mp4` (TR plakalar; turda bir kez oynar). Hazır demo verisi 84 ihlal (CAM-01 82, CAM-02 2: `34 KZ 4821`, `41 HS 6245`); eski 19 CAM-02 ihlali soft delete; yedek yenilendi, önceki yedek `demo_backup_pre_sentetik\`. ML için bilgi: sentetik videoda (yukarıdan açı) 4 kasksız kişiden 2'si yakalandı; kaçanlar yukarıdan görünen yolcu ve şapkalı sürücü, ayrıntı DEMO.md. Kod değişmedi.
 
 **Karar 103 (2026-12-23):** Demo CAM-01 = `samples/cam01_vs3_20220809135333.mp4` (eğitimde kullanılmayan RideSafe videoseti 3'ten, 60 sn, IN). Hazır demo verisi 100 ihlal (CAM-01 98: 16'sı yeni videodan, 5 READ; CAM-02 2). Yeni yedek `demo_backup\`, önceki `demo_backup_pre_vs3\`. Tarayıcı: düğmeyle iki kamera 18/18, `-SingleCamera` 18/18. **Dikkat:** C: diski %100 doluyken edge bellek ayıramadı ve kare okuma iş parçacığı durdu (kendiliğinden başlamıyor); yer açılınca düzeldi. Kod değişmedi (dondurma).
+
+**README (2026-12-24):** Kök `README.md` sunum düzeninde yeniden yazıldı: ekran görüntüleri (`docs/images/`, demo panelinden; detay ve SHA-256 örneği sentetik CAM-02 ihlali), Mermaid mimari şeması, işleme hattı, model ve sonuç tabloları, teknolojiler. Çalıştırma talimatları ve kısıtlar korundu. Görüntüler için demo `-SingleCamera` ile bir tur açıldı, ardından `demo_restore.ps1` ile hazır veriye dönüldü (100 ihlal, 0 tur). Kod değişmedi.
 
 **Açık sorular / notlar:**
 - ffmpeg 9.1 kurulu (winget).
