@@ -479,6 +479,20 @@ Colab notebook'ları (`ml/notebooks/*.ipynb`) elle düzenlenmez: hücreleri `ml/
 - README görselleri demo panelinden alındı. CAM-01 karesi RideSafe-400 veri setinden; ihlal detayı ve plaka kırpması yapay zekâyla üretilmiş sentetik videodan.
 - RideSafe-400 veri seti CC BY-NC-SA lisanslıdır ve yalnızca ticari olmayan amaçlarla, atıf yapılarak kullanılır.
 
+## 📚 Veri Setleri
+
+| Veri seti | Projede kullanımı | İçerik | Link |
+|---|---|---|---|
+| **RideSafe-400** | Dedektör eğitimi, doğrulama ve test; demo videosu (CAM-01) | Hindistan'da çekilmiş 400 dashcam videosu (~1 dk, 1920×1080, 25 FPS); motosiklet, sürücü, kask, kasksız kafa ve plaka etiketli | [Proje sayfası](https://dash-cop.github.io/) · [Makale (WACV 2025)](https://openaccess.thecvf.com/content/WACV2025/html/Rawat_DashCop_Automated_E-Ticket_Generation_for_Two-Wheeler_Traffic_Violations_using_Dashcam_WACV_2025_paper.html) |
+| **COCO 2017** | `bicycle` sınıfı için ek eğitim görüntüleri | Genel nesne tespiti veri seti; projede üzerinde kimse olmayan bisiklet görüntüleri kullanıldı | [cocodataset.org](https://cocodataset.org/) |
+| **HELMET (Myanmar)** | Yalnızca sistem testi (eğitime girmedi) | Myanmar'da 12 noktada çekilmiş 910 trafik klibi (10 sn, 10 FPS); motosiklet başına kişi sayısı ve kask kullanımı etiketli | [OSF](https://osf.io/4pwj8/) |
+| **RodoSol-ALPR** | Plaka okuma (OCR) testi | Brezilya'da gişelerde çekilmiş 20.000 görüntü; 10.000'i iki satırlı motosiklet plakası | [GitHub](https://github.com/raysonlaroca/rodosol-alpr-dataset) |
+| **Turkish License Plate 250** | Gerçek Türk plakasında OCR testi | 250 gerçek Türk otomobil plakası | [Link](LINK_EKLE) |
+| **Sentetik Türk motosiklet plakası** | OCR ayarı ve uzlaşma denemeleri | Resmî düzene göre projede üretilmiş iki satırlı plakalar | Projede üretildi |
+
+> **Lisans notu:** RideSafe-400 CC BY-NC-SA lisanslıdır. RodoSol-ALPR yalnızca akademik ve ticari olmayan amaçlarla kullanılabilir. Ham veri ve görüntüler bu depoya eklenmemiştir.
+
+
 ---
 
 <div align="center">
